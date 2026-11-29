@@ -1,7 +1,7 @@
 /* grid.js — core constants, shared state, coordinate math */
 window.HP = {};
 
-HP.VERSION = 'v1.3.53';
+HP.VERSION = 'v1.3.54';
 HP.GRID_W = 64;          // cells wide  (32 m)
 HP.GRID_H = 44;          // cells tall  (22 m)
 HP.CELL   = 28;          // world px per cell (1 cell = 0.5 m)
@@ -715,8 +715,9 @@ HP.connectSelected = function () {
 };
 /* modular pieces snap together automatically when placed touching */
 HP.autoConnect = function (it) {
-  if (HP.itemDef(it.type).cat !== 'Modular') return;
-  const isLinkable = f => f.g || HP.itemDef(f.type).cat === 'Modular';
+  const isMod = d => !!(d && (d.modular || d.cat === 'Modular'));
+  if (!isMod(HP.itemDef(it.type))) return;
+  const isLinkable = f => f.g || isMod(HP.itemDef(f.type));
   if (!HP.cur().furniture.some(f => f !== it && isLinkable(f) && HP.touching(it, f))) return;
   const gid = (HP.cur().furniture.find(f => f !== it && f.g && HP.touching(it, f)) || {}).g
     || (HP.maxGroup() + 1);
@@ -1065,7 +1066,7 @@ HP.itemsClash = function (a, b) {
     const otherDef = at === 'greenhouse' ? bd : ad;
     const otherType = (other.type || '').toLowerCase();
     const otherCat = otherDef.cat || '';
-    if (otherCat === 'Outdoor' || otherCat === 'Plants' || /plant|tree|flower|pot|veggie|tomato|bench|seed|growshelf|compost|watering|shrub|bush/i.test(otherType)) {
+    if (otherCat === 'Outdoor' || otherCat === 'Garden' || otherCat === 'Plants' || /plant|tree|flower|pot|veggie|tomato|bench|seed|growshelf|compost|watering|shrub|bush/i.test(otherType)) {
       return false;
     }
   }

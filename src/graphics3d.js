@@ -510,6 +510,22 @@ function texture(kind) {
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
       ctx.fillRect(0, by, size, 1.2);
     }
+  } else if (kind === 'foliage') {
+    // Crisp botanical leaf relief bump map
+    ctx.fillStyle = '#555555';
+    ctx.fillRect(0, 0, size, size);
+    const leafCount = Math.min(size * 5, 3000);
+    for (let i = 0; i < leafCount; i++) {
+      const lx = rand() * size, ly = rand() * size;
+      const rx = 3.2 + rand() * 5.0, ry = rx * 0.65;
+      const ang = rand() * Math.PI * 2;
+      const v = Math.floor(130 + rand() * 115);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.beginPath();
+      if (ctx.ellipse) ctx.ellipse(lx, ly, rx, ry, ang, 0, Math.PI * 2);
+      else ctx.arc(lx, ly, rx * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (kind === 'brick_white') {
     // Painted Whitewashed Heritage Brick
     ctx.fillStyle = '#e5dfd5';
@@ -651,6 +667,34 @@ function texture(kind) {
     for (let i = 0; i < size * 0.25; i++) {
       ctx.fillStyle = rand() > 0.5 ? 'rgba(180,170,155,0.5)' : 'rgba(120,110,95,0.5)';
       ctx.beginPath(); ctx.arc(rand() * size, rand() * size, 1.2 + rand() * 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (kind === 'foliage') {
+    // High-density neutral botanical boxwood/oak leaf mosaic (multiplies cleanly by any foliage color)
+    ctx.fillStyle = '#52584e';
+    ctx.fillRect(0, 0, size, size);
+    const leafCount = Math.min(size * 6, 3600);
+    for (let i = 0; i < leafCount; i++) {
+      const lx = rand() * size, ly = rand() * size;
+      const rx = 3.2 + rand() * 5.2, ry = rx * (0.55 + rand() * 0.28);
+      const ang = rand() * Math.PI * 2;
+      const tone = Math.floor(135 + rand() * 115);
+      const col = `rgb(${tone},${Math.min(255, tone + 8)},${Math.max(0, tone - 6)})`;
+      for (const ox of [0, -size, size]) {
+        if (lx + ox < -14 || lx + ox > size + 14) continue;
+        for (const oy of [0, -size, size]) {
+          if (ly + oy < -14 || ly + oy > size + 14) continue;
+          ctx.fillStyle = 'rgba(20, 26, 18, 0.42)';
+          ctx.beginPath();
+          if (ctx.ellipse) ctx.ellipse(lx + ox + 1.0, ly + oy + 1.2, rx, ry, ang, 0, Math.PI * 2);
+          else ctx.arc(lx + ox + 1.0, ly + oy + 1.2, rx * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          if (ctx.ellipse) ctx.ellipse(lx + ox, ly + oy, rx, ry, ang, 0, Math.PI * 2);
+          else ctx.arc(lx + ox, ly + oy, rx * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
   } else {
     // Plaster / Default wall
@@ -902,6 +946,22 @@ function bumpTexture(kind) {
       ctx.fillStyle = '#' + v + v + v;
       ctx.fillRect(rand() * size, rand() * size, 1.4 + rand() * 1.8, 1.4 + rand() * 1.8);
     }
+  } else if (kind === 'foliage') {
+    // Crisp botanical leaf relief bump map
+    ctx.fillStyle = '#555555';
+    ctx.fillRect(0, 0, size, size);
+    const leafCount = Math.min(size * 5, 3000);
+    for (let i = 0; i < leafCount; i++) {
+      const lx = rand() * size, ly = rand() * size;
+      const rx = 3.2 + rand() * 5.0, ry = rx * 0.65;
+      const ang = rand() * Math.PI * 2;
+      const v = Math.floor(130 + rand() * 115);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.beginPath();
+      if (ctx.ellipse) ctx.ellipse(lx, ly, rx, ry, ang, 0, Math.PI * 2);
+      else ctx.arc(lx, ly, rx * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (kind === 'brick_white') {
     return bumpTexture('brick');
   } else {
@@ -935,14 +995,14 @@ G.material = function (kind, color) {
       kind === 'concrete' ? 'concrete' : kind === 'marble' ? 'marble' :
       kind === 'shiplap' ? 'shiplap' : kind === 'brick_white' ? 'brick_white' :
       kind === 'brick' ? 'brick' : kind === 'stone' ? 'stone' :
-      kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : 'plaster'),
+      kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : kind === 'foliage' ? 'foliage' : 'plaster'),
   });
   /* sky IBL is a fill, not a second sun — keeps shadows readable      */
   m.envMapIntensity = kind === 'glass' ? 1.4 : (smooth ? 0.95 : (kind === 'stone' || kind === 'gravel' ? 0.60 : (kind === 'dirt' ? 0.35 : (kind === 'concrete' ? 0.55 : (kind === 'brick' || kind === 'brick_white' ? 0.45 : 0.5)))));
   m.userData.envBase = m.envMapIntensity;
-  if (kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'wood' || kind === 'tile' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric') {
+  if (kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'wood' || kind === 'tile' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage') {
     m.bumpMap = bumpTexture(kind === 'brick_white' ? 'brick' : kind);
-    m.bumpScale = kind === 'grass' ? 0.12 : (kind === 'gravel' ? 0.26 : (kind === 'dirt' ? 0.24 : (kind === 'stone' ? 0.22 : (kind === 'marble' ? 0.18 : (kind === 'fabric' ? 0.14 : (kind === 'concrete' ? 0.14 : (kind === 'shiplap' ? 0.22 : (kind === 'brick' || kind === 'brick_white' ? 0.10 : (kind === 'wood' ? 0.20 : 0.25)))))))));
+    m.bumpScale = kind === 'foliage' ? 0.28 : (kind === 'grass' ? 0.12 : (kind === 'gravel' ? 0.26 : (kind === 'dirt' ? 0.24 : (kind === 'stone' ? 0.22 : (kind === 'marble' ? 0.18 : (kind === 'fabric' ? 0.14 : (kind === 'concrete' ? 0.14 : (kind === 'shiplap' ? 0.22 : (kind === 'brick' || kind === 'brick_white' ? 0.10 : (kind === 'wood' ? 0.20 : 0.25))))))))));
   }
   if (kind === 'glass') {
     m.transparent = true; m.opacity = 0.26; m.depthWrite = false;

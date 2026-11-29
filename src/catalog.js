@@ -6057,4 +6057,274 @@ HP.CATALOG = [
       g.fillStyle = '#5b6068'; g.fillRect(W * 0.36, H * 0.54, W * 0.28, H * 0.1);  // keys
     } },
 ];
+
+/* ================= TAXONOMY, ORDERING & SEARCH TAGS =================
+   Single source of truth for Room view (cat/subcat) and Type view (typeCat/typeSub).
+   Item IDs stay unchanged so saved houses & presets remain 100% compatible. */
+const MODULAR_IDS = new Set(['modseat', 'modarmL', 'modarmR', 'modcorner', 'modchaise', 'modtable']);
+
+const ROOM_GROUPS = [
+  ['Build', [
+    ['Stairs & Archways', ['stairs', 'archway1', 'archway', 'archway3']],
+    ['Porches & Canopies', ['porch', 'pergolacanopy', 'canopy_glass', 'awning_metal']],
+  ]],
+  ['Lighting', [
+    ['Chandeliers & Pendants', ['chandeliersputnik', 'chandelierrglobe', 'chandeliercrystal', 'cascadestd', 'cascadetall', 'pendantcage']],
+    ['Floor Lamps', ['floorlamp', 'lamparc', 'lamptripod', 'lamptorch', 'fllantern']],
+    ['Table & Accent Lamps', ['lamptable', 'lampbanker', 'lampmush', 'lamppaper', 'lampcandle', 'nightlight']],
+    ['Wall Lights & Switches', ['sconce', 'artneon', 'wallswitch']],
+    ['Outdoor Lights', ['lamppost', 'pathlight']],
+  ]],
+  ['Living', [
+    ['Sofas & Sectionals', [
+      'sofa2', 'sofa3', 'loveseat2', 'settee', 'nordicloveseat',
+      'sofaL', 'sofaU', 'sectional5', 'track4',
+      'chester2', 'chester3', 'tuxedo3', 'camel3', 'english3', 'midcen3',
+      'track2', 'track3', 'velvet3', 'boucle3', 'armless3',
+      'wavysofa', 'curvedSofa', 'reclinerSofa', 'futon', 'sleeper',
+      'daybed2', 'chaise', 'recamier',
+    ]],
+    ['Modular Sofa', ['modseat', 'modarmL', 'modarmR', 'modcorner', 'modchaise', 'modtable']],
+    ['Armchairs & Lounge', [
+      'armchair', 'accentchair', 'scallopchair', 'clubchair', 'tubchair',
+      'wingback', 'slipper', 'recliner', 'lazychair', 'swivelchair',
+      'rocker', 'papasan', 'pumpkinchair', 'beanbag',
+    ]],
+    ['Ottomans, Poufs & Benches', [
+      'ottoman', 'ottomanTuft', 'ottomanStor', 'pumpkinottoman',
+      'poufround', 'poufsq', 'footstool', 'bench',
+    ]],
+    ['Tables & Consoles', ['coffeeR', 'coffeeRound', 'sidetable', 'console', 'keytray', 'credenza']],
+    ['TV, Audio & Hearth', ['tvstand', 'tvwall', 'walltv', 'cinemaseats', 'projscreen', 'hifi', 'fireplace', 'woodstove']],
+    ['Entryway & Shelving', ['halltree', 'entrybench', 'coatrack', 'coathooks', 'shoecab', 'umbstand', 'bookshelf', 'cornershelf', 'wallshelf']],
+    ['Curtains, Fan & Pets', ['curtains', 'ceilingfan', 'petbed', 'cattree', 'flscratch', 'fldogbowl', 'birdcage', 'hamster']],
+  ]],
+  ['Dining', [
+    ['Dining Tables', ['tableDin', 'tableDin6', 'tableRound']],
+    ['Seating & Bar', ['chair', 'barcounter', 'barstool', 'barcart']],
+    ['Sideboards & Wine', ['buffet', 'china', 'winecab', 'flwinerack']],
+  ]],
+  ['Kitchen', [
+    ['Counters & Cabinets', ['counter', 'counter3', 'island', 'kitcart', 'pantry', 'wallcab']],
+    ['Major Appliances', ['fridge', 'fridgeXL', 'stove', 'rangehood', 'ksink', 'dishwash', 'trashbin']],
+    ['Countertop Appliances', ['microwave', 'coffeemach', 'toaster', 'kettle', 'blender', 'airfryer', 'mixer', 'ricecooker']],
+  ]],
+  ['Bedroom', [
+    ['Beds', ['bedSingle', 'bedDouble', 'bedQueen', 'bedKing', 'canopy', 'daybed', 'bunkbed', 'crib']],
+    ['Dressers, Wardrobes & Vanity', ['nightstand', 'dresser', 'wardrobe', 'wardrobeBig', 'vanity', 'bedbench', 'hamper', 'divider']],
+  ]],
+  ['Bathroom', [
+    ['Fixtures', ['toilet', 'bidet', 'bsink', 'bsink2', 'bathtub', 'shower']],
+    ['Storage & Accessories', ['mirrorcab', 'linen', 'towelrack', 'towelwarmer', 'showerbench', 'bathcaddy', 'bathmat', 'bathscale']],
+    ['Laundry', ['washer', 'dryer']],
+  ]],
+  ['Office', [
+    ['Desks & Chairs', ['desk', 'deskL', 'gamingdesk', 'drafting', 'offchair', 'gamingchair', 'kneelchair']],
+    ['Tech & Supplies', ['laptop', 'printer', 'scanner', 'shredder', 'serverrack', 'whiteboard', 'deskorganizer']],
+    ['Storage & Study', ['bookcase', 'filecab', 'safe', 'watercooler', 'globe', 'telescope']],
+  ]],
+  ['Kids', [
+    ['Nursery & Seating', ['changetable', 'highchair', 'rockchair', 'beanbag2', 'kidsdesk', 'kidstable']],
+    ['Play & Toys', ['teepee', 'ballpit', 'toykitchen', 'dollhouse', 'easel', 'rockhorse', 'toybox', 'playmat']],
+  ]],
+  ['Gym', [
+    ['Cardio & Strength', ['treadmill', 'exbike', 'elliptical', 'rower', 'weightbench', 'dumbbells', 'kettlebells', 'pullupbar', 'punchbag']],
+    ['Mat, Recovery & Sauna', ['yogamat', 'gymball', 'foamroller', 'stepplatform', 'massage', 'sauna']],
+  ]],
+  ['Games & Music', [
+    ['Games & Billiards', ['pooltable', 'poolcues', 'pingpong', 'foosball', 'airhockey', 'arcade', 'pinball', 'dartboard', 'chess', 'cardtable', 'chessclock']],
+    ['Musical Instruments', ['piano', 'drums', 'guitars', 'ampstack', 'synth', 'micstand', 'violinstand', 'jukebox']],
+  ]],
+  ['Utility', [
+    ['Climate & AC', ['acsplit', 'acwall', 'acportable', 'actower', 'acceiling', 'acwindow', 'fan', 'radiator', 'waterheater']],
+    ['Cleaning & Laundry', ['utilsink', 'ironboard', 'dryrack', 'laundrybasket', 'vacuum', 'robotvac', 'mopbucket', 'litterbox']],
+    ['Workshop & Storage', ['workbench', 'shelfunit', 'freezer', 'stepstool', 'bicycle', 'sewing', 'printer3d']],
+  ]],
+  ['Garage', [
+    ['Doors & Carport', ['garagedoor', 'garagedoor_wide', 'carport']],
+    ['Vehicles & EV', ['car', 'suv', 'car_ev', 'evcharger', 'motorcycle', 'scooter', 'ridemower']],
+    ['Tools & Gear', ['carlift', 'toolchest', 'pegboard', 'ladder', 'generator', 'compressor', 'tires', 'bball', 'kayak', 'surfboard', 'golfbag']],
+  ]],
+  ['Decor', [
+    ['Indoor Plants', ['plantBig', 'plantSm', 'plsnake', 'plmonstera', 'plfiddle', 'plpalm', 'plpothos', 'plcactus', 'plbonsai', 'plorchid', 'flplantstand']],
+    ['Rugs & Mats', ['rugA', 'rugRound', 'runner', 'doormat', 'rugshag', 'rugpersian', 'rugjute', 'ruggeo', 'rughide', 'rugbraid', 'rugplay']],
+    ['Wall Art & Mirrors', ['wallart', 'artabstract', 'artgeo', 'artland', 'artbotan', 'artline', 'arttriptych', 'artphoto', 'tapestry', 'floormirror', 'mirsun', 'miroval', 'mirarch', 'mirwavy']],
+    ['Clocks & Screens', ['clkround', 'clkroman', 'clock', 'clkgrand', 'shoji']],
+    ['Tabletop Decor', ['topvase', 'topcandles', 'topbooks', 'topbowl', 'topterra', 'topdiffuser', 'topframe', 'topsucculent', 'topalarm', 'topknot', 'topincense']],
+    ['Floor Accents & Statues', ['vase', 'flvase', 'flbasket', 'fllogbasket', 'flmagrack', 'flcrate', 'flspeaker', 'statue', 'stbust', 'stcolumn', 'stceramic', 'stfount', 'aquarium']],
+  ]],
+  ['Outdoor', [
+    ['Pools & Water', ['pool', 'roundpool', 'hottub', 'diveboard', 'poolfloat', 'pond', 'fountain', 'outshower']],
+    ['Patio, Lounge & BBQ', ['outsofa', 'patiotable', 'picnic', 'gardenbench', 'lounger', 'hammock', 'parasol', 'sunsail', 'pergola', 'bbq', 'firepit', 'patioheater', 'cooler']],
+    ['Greenhouses & Structures', ['greenhouse', 'greenhouse_grand', 'shed', 'ghbench', 'potting', 'growshelf', 'garch', 'gardwell']],
+    ['Plants, Trees & Gardening', ['tree', 'palmtree', 'hedge', 'topiary', 'planter', 'flowerbed', 'flowerbox', 'planterTall', 'plantermix', 'planterurn', 'cordylinepot', 'tomato', 'veggie', 'seedlings', 'compost', 'rainbarrel']],
+    ['Yard Fun, Pets & Decor', ['swingset', 'slide', 'sandbox', 'trampoline', 'playhouse', 'treehouse', 'goal', 'volleyball', 'skateramp', 'doghouse', 'rabbithutch', 'chickencoop', 'beehive', 'birdbath', 'birdhouse', 'birdfeeder', 'sundial', 'gnome', 'scarecrow']],
+    ['Yard Equipment & Utilities', ['mower', 'wheelbarrow', 'firewood', 'clothesline', 'mailbox', 'flagpole', 'wbins', 'acunit', 'satellite', 'solarpanel']],
+  ]],
+  ['Fences', [
+    ['Wood & Rustic', ['fencewood', 'picket', 'ranchfence', 'latticefence', 'bamboofence', 'reedfence', 'gate']],
+    ['Walls & Hedges', ['gardwall', 'brickfence', 'whitefencewall', 'stoneedge', 'hedgefence']],
+    ['Metal, Glass & Rope', ['ironfence', 'metalfence', 'chainlink', 'glassfence', 'ropefence']],
+  ]],
+];
+
+const TYPE_GROUPS = [
+  ['Sofas & Seating', [
+    ['Sofas & Sectionals', [
+      'sofa2', 'sofa3', 'loveseat2', 'settee', 'nordicloveseat',
+      'sofaL', 'sofaU', 'sectional5', 'track4',
+      'chester2', 'chester3', 'tuxedo3', 'camel3', 'english3', 'midcen3',
+      'track2', 'track3', 'velvet3', 'boucle3', 'armless3',
+      'wavysofa', 'curvedSofa', 'reclinerSofa', 'futon', 'sleeper',
+      'daybed2', 'chaise', 'recamier', 'outsofa',
+    ]],
+    ['Modular Sofa', ['modseat', 'modarmL', 'modarmR', 'modcorner', 'modchaise', 'modtable']],
+    ['Armchairs & Recliners', [
+      'armchair', 'accentchair', 'scallopchair', 'clubchair', 'tubchair',
+      'wingback', 'slipper', 'recliner', 'lazychair', 'swivelchair',
+      'rocker', 'papasan', 'pumpkinchair', 'beanbag', 'cinemaseats',
+    ]],
+    ['Ottomans & Poufs', ['ottoman', 'ottomanTuft', 'ottomanStor', 'pumpkinottoman', 'poufround', 'poufsq', 'footstool']],
+    ['Dining, Bar & Benches', ['chair', 'barstool', 'bench', 'entrybench', 'bedbench', 'gardenbench', 'lounger', 'hammock']],
+    ['Office & Kids Chairs', ['offchair', 'gamingchair', 'kneelchair', 'highchair', 'rockchair', 'beanbag2']],
+  ]],
+  ['Beds & Sleep', [
+    ['Beds', ['bedSingle', 'bedDouble', 'bedQueen', 'bedKing', 'canopy']],
+    ['Daybeds, Bunk & Cribs', ['daybed', 'bunkbed', 'crib']],
+  ]],
+  ['Tables & Desks', [
+    ['Coffee & Side Tables', ['coffeeR', 'coffeeRound', 'sidetable', 'console', 'keytray']],
+    ['Dining & Bar Tables', ['tableDin', 'tableDin6', 'tableRound', 'barcounter', 'barcart', 'patiotable', 'picnic']],
+    ['Desks & Workbenches', ['desk', 'deskL', 'gamingdesk', 'drafting', 'kidsdesk', 'kidstable', 'workbench', 'ghbench', 'potting']],
+    ['Counters & Vanities', ['counter', 'counter3', 'island', 'kitcart', 'vanity', 'changetable']],
+  ]],
+  ['Storage & Shelving', [
+    ['Bookcases & Shelves', ['bookshelf', 'bookcase', 'cornershelf', 'wallshelf', 'shelfunit', 'growshelf', 'flplantstand', 'flmagrack', 'flcrate']],
+    ['Cabinets & Sideboards', ['credenza', 'buffet', 'china', 'winecab', 'flwinerack', 'pantry', 'wallcab', 'filecab', 'linen', 'mirrorcab', 'safe', 'trashbin', 'wbins']],
+    ['Wardrobes & Dressers', ['wardrobe', 'wardrobeBig', 'dresser', 'nightstand', 'hamper', 'laundrybasket']],
+    ['Entryway & Garage Storage', ['halltree', 'coatrack', 'coathooks', 'shoecab', 'umbstand', 'toybox', 'toolchest', 'pegboard']],
+  ]],
+  ['Lighting', [
+    ['Chandeliers & Pendants', ['chandeliersputnik', 'chandelierrglobe', 'chandeliercrystal', 'cascadestd', 'cascadetall', 'pendantcage']],
+    ['Floor Lamps', ['floorlamp', 'lamparc', 'lamptripod', 'lamptorch', 'fllantern']],
+    ['Table & Accent Lamps', ['lamptable', 'lampbanker', 'lampmush', 'lamppaper', 'lampcandle', 'nightlight']],
+    ['Wall Lights & Switches', ['sconce', 'artneon', 'wallswitch']],
+    ['Outdoor Lights', ['lamppost', 'pathlight']],
+  ]],
+  ['Rugs & Textiles', [
+    ['Area Rugs', ['rugA', 'rugRound', 'rugshag', 'rugpersian', 'rugjute', 'ruggeo', 'rughide', 'rugbraid']],
+    ['Runners, Bath & Play Mats', ['runner', 'doormat', 'bathmat', 'playmat', 'rugplay']],
+    ['Curtains & Screens', ['curtains', 'divider', 'shoji']],
+  ]],
+  ['Wall Art & Mirrors', [
+    ['Paintings & Wall Art', ['wallart', 'artabstract', 'artgeo', 'artland', 'artbotan', 'artline', 'arttriptych', 'artphoto', 'tapestry']],
+    ['Mirrors', ['floormirror', 'mirsun', 'miroval', 'mirarch', 'mirwavy']],
+    ['Clocks', ['clkround', 'clkroman', 'clock', 'clkgrand']],
+  ]],
+  ['Plants & Nature', [
+    ['Indoor Plants', ['plantBig', 'plantSm', 'plsnake', 'plmonstera', 'plfiddle', 'plpalm', 'plpothos', 'plcactus', 'plbonsai', 'plorchid']],
+    ['Outdoor Trees & Hedges', ['tree', 'palmtree', 'hedge', 'topiary']],
+    ['Planters & Flower Beds', ['planter', 'flowerbed', 'flowerbox', 'planterTall', 'plantermix', 'planterurn', 'cordylinepot']],
+    ['Greenhouse & Gardening', ['greenhouse', 'greenhouse_grand', 'tomato', 'veggie', 'seedlings', 'compost', 'rainbarrel', 'mower', 'wheelbarrow', 'birdbath', 'birdhouse', 'birdfeeder', 'sundial', 'gnome', 'scarecrow']],
+  ]],
+  ['Decor & Pets', [
+    ['Tabletop Decor', ['topvase', 'topcandles', 'topbooks', 'topbowl', 'topterra', 'topdiffuser', 'topframe', 'topsucculent', 'topalarm', 'topknot', 'topincense']],
+    ['Floor Accents & Statues', ['vase', 'flvase', 'flbasket', 'fllogbasket', 'statue', 'stbust', 'stcolumn', 'stceramic', 'stfount', 'aquarium', 'globe', 'telescope']],
+    ['Pets & Yard Animals', ['petbed', 'cattree', 'flscratch', 'fldogbowl', 'litterbox', 'birdcage', 'hamster', 'doghouse', 'rabbithutch', 'chickencoop', 'beehive']],
+  ]],
+  ['Appliances & Tech', [
+    ['Kitchen Appliances', ['fridge', 'fridgeXL', 'freezer', 'stove', 'rangehood', 'ksink', 'dishwash', 'microwave', 'coffeemach', 'toaster', 'kettle', 'blender', 'airfryer', 'mixer', 'ricecooker']],
+    ['TV, Audio & Cinema', ['tvstand', 'tvwall', 'walltv', 'projscreen', 'hifi', 'flspeaker', 'jukebox']],
+    ['Office Tech & Workshop', ['laptop', 'printer', 'scanner', 'shredder', 'serverrack', 'whiteboard', 'deskorganizer', 'watercooler', 'sewing', 'printer3d']],
+    ['Climate, Fireplace & Fans', ['acsplit', 'acwall', 'acportable', 'actower', 'acceiling', 'acwindow', 'acunit', 'ceilingfan', 'fan', 'radiator', 'fireplace', 'woodstove', 'patioheater', 'waterheater']],
+    ['Laundry & Cleaning', ['washer', 'dryer', 'utilsink', 'ironboard', 'dryrack', 'vacuum', 'robotvac', 'mopbucket', 'clothesline']],
+  ]],
+  ['Bath & Plumbing', [
+    ['Toilets, Vanities & Tubs', ['toilet', 'bidet', 'bsink', 'bsink2', 'bathtub', 'shower', 'outshower', 'sauna']],
+    ['Bath Accessories', ['towelrack', 'towelwarmer', 'showerbench', 'bathcaddy', 'bathscale']],
+  ]],
+  ['Gym, Games & Music', [
+    ['Gym & Fitness', ['treadmill', 'exbike', 'elliptical', 'rower', 'weightbench', 'dumbbells', 'kettlebells', 'pullupbar', 'punchbag', 'yogamat', 'gymball', 'foamroller', 'stepplatform', 'massage']],
+    ['Games & Billiards', ['pooltable', 'poolcues', 'pingpong', 'foosball', 'airhockey', 'arcade', 'pinball', 'dartboard', 'chess', 'cardtable', 'chessclock']],
+    ['Musical Instruments', ['piano', 'drums', 'guitars', 'ampstack', 'synth', 'micstand', 'violinstand']],
+    ['Kids Play & Toys', ['teepee', 'ballpit', 'toykitchen', 'dollhouse', 'easel', 'rockhorse', 'swingset', 'slide', 'sandbox', 'trampoline', 'playhouse', 'treehouse']],
+  ]],
+  ['Build & Outdoor', [
+    ['Stairs, Archways & Canopies', ['stairs', 'archway1', 'archway', 'archway3', 'porch', 'pergolacanopy', 'canopy_glass', 'awning_metal', 'pergola', 'sunsail', 'parasol', 'garch']],
+    ['Fences & Walls', ['fencewood', 'picket', 'ranchfence', 'latticefence', 'bamboofence', 'reedfence', 'gate', 'gardwall', 'brickfence', 'whitefencewall', 'stoneedge', 'hedgefence', 'ironfence', 'metalfence', 'chainlink', 'glassfence', 'ropefence']],
+    ['Pools, Patio & BBQ', ['pool', 'roundpool', 'hottub', 'diveboard', 'poolfloat', 'pond', 'fountain', 'bbq', 'firepit', 'cooler']],
+    ['Yard Structures & Utilities', ['shed', 'gardwell', 'firewood', 'mailbox', 'flagpole', 'satellite', 'solarpanel']],
+    ['Garage, Vehicles & Gear', ['garagedoor', 'garagedoor_wide', 'carport', 'car', 'suv', 'car_ev', 'evcharger', 'motorcycle', 'scooter', 'bicycle', 'ridemower', 'carlift', 'ladder', 'stepstool', 'generator', 'compressor', 'tires', 'bball', 'goal', 'volleyball', 'skateramp', 'kayak', 'surfboard', 'golfbag']],
+  ]],
+];
+
+const EXTRA_TAGS = [
+  [/sofa|chester|tuxedo|camel|english|midcen|track|velvet|boucle|armless|wavy|curved|reclinerSofa|futon|sleeper|loveseat|settee|daybed|chaise|recamier|mod(seat|arm|corner|chaise)/i, 'couch sofa seating lounge'],
+  [/lamp|chandelier|pendant|cascade|sconce|lantern|nightlight|lamppost|pathlight|wallswitch|artneon/i, 'light lighting lamp fixture glow'],
+  [/rug|runner|doormat|bathmat|playmat/i, 'rug carpet mat floor'],
+  [/plant|pl[a-z]|tree|palm|hedge|topiary|flower|tomato|veggie|seedling|cordyline|succulent|bonsai|orchid|cactus/i, 'plant greenery flower pot'],
+  [/^ac|fan|radiator|heater|fireplace|woodstove/i, 'climate cooling aircon heater warm'],
+  [/tv|cinema|proj|hifi|speaker|jukebox/i, 'tv television audio media entertainment'],
+  [/clock|clk/i, 'clock time watch'],
+  [/mir/i, 'mirror glass reflection'],
+  [/art|tapestry|wallart/i, 'art painting picture frame wall'],
+  [/fridge|stove|oven|dishwash|microwave|toaster|kettle|coffee|blender|airfryer|mixer|ricecooker|rangehood/i, 'appliance kitchen cook'],
+  [/bike|bicycle|car|suv|moto|scooter|mower/i, 'vehicle transport ride'],
+];
+
+(function applyCatalogTaxonomy() {
+  const byId = Object.create(null);
+  for (const def of HP.CATALOG) byId[def.id] = def;
+
+  const roomOrder = new Map();
+  let rIdx = 0;
+  for (const [cat, subs] of ROOM_GROUPS) {
+    for (const [subcat, ids] of subs) {
+      for (const id of ids) {
+        const def = byId[id];
+        if (!def) continue;
+        def.cat = cat;
+        def.subcat = subcat;
+        if (MODULAR_IDS.has(id)) def.modular = true;
+        roomOrder.set(id, rIdx++);
+      }
+    }
+  }
+
+  const typeOrder = new Map();
+  let tIdx = 0;
+  for (const [typeCat, subs] of TYPE_GROUPS) {
+    for (const [typeSub, ids] of subs) {
+      for (const id of ids) {
+        const def = byId[id];
+        if (!def) continue;
+        def.typeCat = typeCat;
+        def.typeSub = typeSub;
+        typeOrder.set(id, tIdx++);
+      }
+    }
+  }
+
+  for (const def of HP.CATALOG) {
+    const tags = [];
+    if (def.hangs) tags.push('wall mounted hanging');
+    if (def.onTop) tags.push('tabletop surface counter');
+    if (def.ceilingLight) tags.push('ceiling light overhead');
+    if (def.modular) tags.push('modular sectional');
+    for (const [re, kw] of EXTRA_TAGS) {
+      if (re.test(def.id)) tags.push(kw);
+    }
+    def.tags = tags.join(' ');
+  }
+
+  // Keep HP.CATALOG ordered canonically by Room view order
+  HP.CATALOG.sort((a, b) => (roomOrder.get(a.id) ?? 9999) - (roomOrder.get(b.id) ?? 9999));
+
+  HP.CATALOG_VIEWS = {
+    room: ROOM_GROUPS.map(([cat, subs]) => ({ cat, subs: subs.map(([name]) => name) })),
+    type: TYPE_GROUPS.map(([cat, subs]) => ({ cat, subs: subs.map(([name]) => name) })),
+    roomOrder,
+    typeOrder,
+  };
+})();
 })();

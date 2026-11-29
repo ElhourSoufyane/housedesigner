@@ -2490,16 +2490,16 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
         addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, 3.5, 6.4, 1.6, 0.9);
         addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, -3.5, 6.4, 1.6, 0.9);
       }
-      addLocalPart('sphere', 'foliage', '#265324', isH, cx, cz, 0, 13.0, 0, 29.0, 24.0, 6.2);
-      for (let i = 0; i < 6; i++) {
-        const ui = -11.5 + i * 4.6;
+      addLocalPart('box', 'foliage', '#3b7a38', isH, cx, cz, 0, 13.0, 0, 28.4, 24.0, 5.4);
+      addLocalPart('box', 'foliage', '#4c8c44', isH, cx, cz, 0, 25.2, 0, 28.4, 3.6, 4.8);
+      for (let i = 0; i < 7; i++) {
+        const ui = -12.0 + i * 4.0;
         const jz = (i % 2 === 0 ? 0.5 : -0.5);
-        addLocalPart('sphere', 'foliage', '#3b7a38', isH, cx, cz, ui, 8.5, 2.3 + jz * 0.4, 6.4, 9.2, 4.6);
-        addLocalPart('sphere', 'foliage', '#3b7a38', isH, cx, cz, ui, 8.5, -2.3 - jz * 0.4, 6.4, 9.2, 4.6);
-        addLocalPart('sphere', 'foliage', '#4c8c44', isH, cx, cz, ui, 17.5, 2.0 - jz * 0.4, 6.2, 8.8, 4.4);
-        addLocalPart('sphere', 'foliage', '#4c8c44', isH, cx, cz, ui, 17.5, -2.0 + jz * 0.4, 6.2, 8.8, 4.4);
-        addLocalPart('sphere', 'foliage', '#65a30d', isH, cx, cz, ui, 25.5, jz * 0.6, 6.4, 6.2, 5.2);
-        addLocalPart('sphere', 'foliage', '#84cc16', isH, cx, cz, ui + 1.0, 27.2, -jz * 0.5, 4.2, 3.6, 3.4);
+        addLocalPart('sphere', 'foliage', '#3b7a38', isH, cx, cz, ui, 7.5, 2.7, 4.4, 5.4, 1.8);
+        addLocalPart('sphere', 'foliage', '#3b7a38', isH, cx, cz, ui, 7.5, -2.7, 4.4, 5.4, 1.8);
+        addLocalPart('sphere', 'foliage', '#4c8c44', isH, cx, cz, ui, 17.0, 2.6, 4.4, 5.4, 1.8);
+        addLocalPart('sphere', 'foliage', '#4c8c44', isH, cx, cz, ui, 17.0, -2.6, 4.4, 5.4, 1.8);
+        addLocalPart('sphere', 'foliage', '#65a30d', isH, cx, cz, ui, 26.8, jz, 4.8, 3.0, 3.4);
       }
     } else if (t === 'bamboo') {
       addLocalPart('box', 'wood', '#78350f', isH, cx, cz, 0, 2.5, 0, 27.6, 1.6, 2.0);

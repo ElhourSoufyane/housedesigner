@@ -421,20 +421,49 @@ button { font-family: inherit; color: inherit; }
 .style-live-info b { display: block; font-size: 12px; margin-bottom: 2px; color: var(--text); }
 
 /* furniture catalog grid */
+.cat-mode-bar {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px;
+  border-radius: 9px; background: var(--panel-2); border: 1.5px solid var(--border-soft);
+  margin-bottom: 8px;
+}
+.cat-mode-btn {
+  padding: 5px 8px; border-radius: 6px; border: none; background: transparent;
+  color: var(--text-dim); font: inherit; font-size: 10.5px; font-weight: 700;
+  cursor: pointer; transition: all .12s var(--ease);
+}
+.cat-mode-btn:hover { color: var(--text); }
+.cat-mode-btn.active { background: var(--ink); color: #fbfaf5; box-shadow: var(--sh-sm); }
 .cat-tabs {
-  display: flex; gap: 4px; overflow-x: auto; padding: 2px 0 8px; margin-bottom: 6px;
-  position: sticky; top: -1px; background: var(--panel); z-index: 3; scrollbar-width: none;
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0 9px; margin-bottom: 6px;
   border-bottom: 1px solid var(--border-soft);
 }
-.cat-tabs::-webkit-scrollbar { display: none; }
 .cat-tab {
+  display: inline-flex; align-items: center; gap: 4px;
   flex: none; padding: 4px 8px; border-radius: 999px; border: 1.5px solid var(--border-soft);
   background: var(--panel-2); color: var(--text-dim); font-size: 10px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  transition: all .1s var(--ease);
 }
+.cat-tab .cnt { font-size: 8.5px; font-weight: 600; opacity: .65; }
 .cat-tab:hover { border-color: var(--accent); color: var(--accent); }
+.cat-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cat-tab.active .cnt { opacity: .88; }
+.cat-search-info {
+  font-size: 10px; font-weight: 600; color: var(--text-dim); margin: 0 0 6px;
+}
+.cat-empty {
+  padding: 20px 10px; text-align: center; font-size: 11px; color: var(--text-dim);
+  border: 1.5px dashed var(--border-soft); border-radius: 10px; background: var(--panel-2);
+}
 .cat-title {
-  font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
-  color: var(--accent); margin: 12px 0 6px; scroll-margin-top: 38px;
+  display: flex; align-items: baseline; justify-content: space-between;
+  font-size: 10.5px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--accent); margin: 14px 0 4px; scroll-margin-top: 12px;
+}
+.cat-title .cnt { font-size: 9px; font-weight: 700; color: var(--text-dim); letter-spacing: 0; }
+.cat-sub {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 9.5px; font-weight: 700; color: var(--text-dim);
+  margin: 8px 0 5px; padding-bottom: 3px; border-bottom: 1px dashed var(--border-soft);
 }
 .cat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .cat-item {

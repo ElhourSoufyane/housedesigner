@@ -1877,65 +1877,154 @@ function lazyThumb(listWrap, el, id, make, immediate) {
 }
 
 /* ---------- catalog ---------- */
+let catViewMode = 'room';
+try {
+  const savedMode = localStorage.getItem('hp_cat_view');
+  if (savedMode === 'room' || savedMode === 'type') catViewMode = savedMode;
+} catch (_) {}
+const catSelected = { room: 'All', type: 'All' };
+
+function catMatches(def, terms) {
+  if (!terms.length) return true;
+  const hay = [
+    def.name, def.cat, def.subcat, def.typeCat, def.typeSub, def.brand, def.tags,
+  ].filter(Boolean).join(' ').toLowerCase();
+  return terms.every(t => hay.includes(t));
+}
+
 function buildCatalog(filter) {
   const wrap = $('#catalog-items');
+  if (!wrap) return;
   if (wrap._io) { wrap._io.disconnect(); wrap._io = null; }
   wrap.innerHTML = '';
-  const q = (filter || '').trim().toLowerCase();
-  const cats = [], byCat = {};
-  for (const def of HP.CATALOG) {
-    if (q && !def.name.toLowerCase().includes(q) && !def.cat.toLowerCase().includes(q)
-        && !(def.brand || '').toLowerCase().includes(q)) continue;
-    if (!byCat[def.cat]) { byCat[def.cat] = []; cats.push(def.cat); }
-    byCat[def.cat].push(def);
+
+  const mode = catViewMode === 'type' ? 'type' : 'room';
+  const isType = mode === 'type';
+  const catKey = isType ? 'typeCat' : 'cat';
+  const subKey = isType ? 'typeSub' : 'subcat';
+  const viewSpec = (HP.CATALOG_VIEWS && HP.CATALOG_VIEWS[mode]) || [];
+  const orderMap = HP.CATALOG_VIEWS && (isType ? HP.CATALOG_VIEWS.typeOrder : HP.CATALOG_VIEWS.roomOrder);
+
+  const q = (filter != null ? filter : ($('#cat-search')?.value || '')).trim().toLowerCase();
+  const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+
+  const items = HP.CATALOG
+    .filter(def => catMatches(def, terms))
+    .sort((a, b) => (orderMap ? ((orderMap.get(a.id) ?? 9999) - (orderMap.get(b.id) ?? 9999)) : 0));
+
+  const byCat = Object.create(null);
+  const catCounts = Object.create(null);
+  for (const def of items) {
+    const c = def[catKey] || def.cat || 'Other';
+    const s = def[subKey] || 'General';
+    if (!byCat[c]) { byCat[c] = Object.create(null); catCounts[c] = 0; }
+    if (!byCat[c][s]) byCat[c][s] = [];
+    byCat[c][s].push(def);
+    catCounts[c]++;
   }
-  if (!q && cats.length > 1) {
+
+  const orderedCats = [];
+  for (const entry of viewSpec) {
+    if (byCat[entry.cat]) orderedCats.push(entry.cat);
+  }
+  for (const c of Object.keys(byCat)) {
+    if (!orderedCats.includes(c)) orderedCats.push(c);
+  }
+
+  if (!terms.length && orderedCats.length > 1) {
     const tabs = document.createElement('div');
     tabs.className = 'cat-tabs';
-    for (const cat of cats) {
+    const activeCat = catSelected[mode] && byCat[catSelected[mode]] ? catSelected[mode] : 'All';
+    catSelected[mode] = activeCat;
+
+    const makePill = (label, count, isAll) => {
       const tb = document.createElement('button');
-      tb.className = 'cat-tab';
+      tb.className = 'cat-tab' + (activeCat === label ? ' active' : '');
       tb.type = 'button';
-      tb.textContent = cat;
+      tb.title = `${label} (${count})`;
+      tb.innerHTML = `${label}<span class="cnt">${count}</span>`;
       tb.onclick = () => {
-        const hdr = wrap.querySelector(`.cat-title[data-cat="${cat}"]`);
-        if (hdr) hdr.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        catSelected[mode] = (activeCat === label && !isAll) ? 'All' : label;
+        buildCatalog();
       };
-      tabs.appendChild(tb);
+      return tb;
+    };
+
+    tabs.appendChild(makePill('All', items.length, true));
+    for (const cat of orderedCats) {
+      tabs.appendChild(makePill(cat, catCounts[cat], false));
     }
     wrap.appendChild(tabs);
+  } else if (terms.length) {
+    const info = document.createElement('div');
+    info.className = 'cat-search-info';
+    info.textContent = items.length
+      ? `${items.length} ${items.length === 1 ? 'item' : 'items'} across all categories`
+      : '';
+    if (info.textContent) wrap.appendChild(info);
   }
+
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'cat-empty';
+    empty.textContent = 'No matching furniture found. Try "sofa", "lamp", "rug", "plant", or "wall".';
+    wrap.appendChild(empty);
+    return;
+  }
+
+  const activeCat = !terms.length ? (catSelected[mode] || 'All') : 'All';
+  const visibleCats = activeCat !== 'All' && byCat[activeCat] ? [activeCat] : orderedCats;
+
   let itemIdx = 0;
-  for (const cat of cats) {
+  for (const cat of visibleCats) {
     const h = document.createElement('div');
-    h.className = 'cat-title'; h.textContent = cat; h.dataset.cat = cat;
+    h.className = 'cat-title';
+    h.dataset.cat = cat;
+    h.innerHTML = `<span>${cat}</span><span class="cnt">${catCounts[cat]}</span>`;
     wrap.appendChild(h);
-    const grid = document.createElement('div'); grid.className = 'cat-grid';
-    wrap.appendChild(grid);
-    for (const def of byCat[cat]) {
-      const d = document.createElement('button');
-      d.className = 'cat-item';
-      const th = document.createElement('div'); th.className = 'cat-thumb';
-      d.appendChild(th);
-      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = def.name;
-      d.appendChild(nm);
-      if (def.brand) {
-        const br = document.createElement('div'); br.className = 'br'; br.textContent = def.brand;
-        d.appendChild(br);
+
+    const specSubs = (viewSpec.find(e => e.cat === cat)?.subs) || [];
+    const subKeys = [];
+    for (const s of specSubs) if (byCat[cat][s]) subKeys.push(s);
+    for (const s of Object.keys(byCat[cat])) if (!subKeys.includes(s)) subKeys.push(s);
+
+    for (const sub of subKeys) {
+      if (subKeys.length > 1 || activeCat !== 'All') {
+        const sh = document.createElement('div');
+        sh.className = 'cat-sub';
+        sh.innerHTML = `<span>${sub}</span><span>${byCat[cat][sub].length}</span>`;
+        wrap.appendChild(sh);
       }
-      d.onclick = () => {
-        HP.selectedRoom = null; HP.selected = null; HP.selectedSet = [];
-        HP.pending = { def, rot: 0, v: 0 };
-        HP.ghost = null;
-        HP.setTool('furniture');
-        closeInspector();
-        HP.status('Placing ' + def.name + ' — tap the plan');
-        refreshInspector();
-        HP.markDirty();
-      };
-      grid.appendChild(d);
-      lazyThumb(wrap, d, def.id, id => HP.itemPreview(id, 112, 80), itemIdx < 36 || !!q);
-      itemIdx++;
+
+      const grid = document.createElement('div');
+      grid.className = 'cat-grid';
+      wrap.appendChild(grid);
+
+      for (const def of byCat[cat][sub]) {
+        const d = document.createElement('button');
+        d.className = 'cat-item';
+        const th = document.createElement('div'); th.className = 'cat-thumb';
+        d.appendChild(th);
+        const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = def.name;
+        d.appendChild(nm);
+        if (def.brand) {
+          const br = document.createElement('div'); br.className = 'br'; br.textContent = def.brand;
+          d.appendChild(br);
+        }
+        d.onclick = () => {
+          HP.selectedRoom = null; HP.selected = null; HP.selectedSet = [];
+          HP.pending = { def, rot: 0, v: 0 };
+          HP.ghost = null;
+          HP.setTool('furniture');
+          closeInspector();
+          HP.status('Placing ' + def.name + ' — tap the plan');
+          refreshInspector();
+          HP.markDirty();
+        };
+        grid.appendChild(d);
+        lazyThumb(wrap, d, def.id, id => HP.itemPreview(id, 112, 80), itemIdx < 36 || !!terms.length);
+        itemIdx++;
+      }
     }
   }
 }
@@ -1981,6 +2070,28 @@ function presetCard(p) {
 
 /* ---------- wiring ---------- */
 HP.initUI = function () {
+  const modeBar = $('#cat-mode-bar');
+  const syncModeButtons = () => {
+    if (!modeBar) return;
+    modeBar.querySelectorAll('.cat-mode-btn').forEach(b => {
+      const on = b.dataset.mode === catViewMode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  };
+  if (modeBar) {
+    syncModeButtons();
+    modeBar.querySelectorAll('.cat-mode-btn').forEach(b => {
+      b.onclick = () => {
+        const next = b.dataset.mode === 'type' ? 'type' : 'room';
+        if (next === catViewMode) return;
+        catViewMode = next;
+        try { localStorage.setItem('hp_cat_view', catViewMode); } catch (_) {}
+        syncModeButtons();
+        buildCatalog();
+      };
+    });
+  }
   buildCatalog();
   $('#cat-search').addEventListener('input', e => buildCatalog(e.target.value));
 
