@@ -4298,7 +4298,7 @@ F.builder = function (group) {
 
       } else if (/^hedge(fence)?$/i.test(t)) {
         // Photorealistic Boxwood Hedge: Deep Shaded Inner Branch Core + Dense 3D Alpha-Cutout Leaf Sprig Cards + Brick Border
-        const darkSoil = '#3b281a';
+        const darkSoil = '#231b13';
         const midGreen = color || '#6ea844';
         const deepShadow = HP.shade(midGreen, 0.36);
         const shadeGreen = HP.shade(midGreen, 0.66);
@@ -4320,8 +4320,10 @@ F.builder = function (group) {
         const cxMid = (x0 + x1) * 0.5, spanX = x1 - x0;
         const czMid = (z0 + z1) * 0.5, spanZ = z1 - z0;
 
-        // 1. Soil Bed Inside Brick Border (NO solid inner core box — true woody branches & twigs inside)
-        box('soil', cxMid, 0.02, czMid, spanX, 0.04, spanZ * 1.10, darkSoil);
+        // 1. Dark Mulch Bed Tucked Inside Foliage Base (NO solid inner core box — true woody branches & twigs inside)
+        const soilX0 = (m & 4) ? x0 : x0 + 0.02;
+        const soilX1 = (m & 1) ? x1 : x1 - 0.02;
+        box('soil', (soilX0 + soilX1) * 0.5, 0.015, czMid, soilX1 - soilX0, 0.03, spanZ * 0.94, darkSoil);
 
         const cellU = 1 / bw;
         const bridgeSpanW = cellU * (20.0 / 28.0);
@@ -4332,7 +4334,9 @@ F.builder = function (group) {
           const rz = Math.cos(seed * 2.3) * 0.38;
           partRotEuler('leafSprig', 'leaf_cards', px, py, pz, sprigW * sc, sprigH * sc, sprigD * sc, rx, ry, rz, col, det);
         };
-        const barkDark = '#3b2a1c', barkMid = '#4c3726', barkTwig = '#5b432f';
+        // Realistic Buxus (boxwood) bark gradient: weathered pale ash-tan base -> corky tan forks -> olive-tan twigs -> young green shoots
+        const barkBase = '#7a6f60', barkFork = '#8e8270', barkTwig = '#736f4f', shootGreen = '#4d6b2b';
+        const innerShade = HP.shade(midGreen, 0.48);
         const addBranch = (bx0, by0, bz0, bx1, by1, bz1, diaPx, col, det) => {
           partSlope('cylinderX', 'wood', bx0, by0, bz0, bx1, by1, bz1, diaPx / height, diaPx / depth, col, det);
         };
@@ -4340,50 +4344,74 @@ F.builder = function (group) {
           const sW = sx1 - sx0, sD = sz1 - sz0;
           if (sW <= 0.01 || sD <= 0.01) return;
           const zMid = (sz0 + sz1) * 0.5;
+          const clampX = x => Math.max(sx0 + 0.025, Math.min(sx1 - 0.025, x));
+          const clampZ = z => Math.max(sz0 + 0.04, Math.min(sz1 - 0.04, z));
 
-          // Organic woody trunks -> hand-like splayed finger branches -> interwoven cross-twigs & inner leaf pockets
-          const nStems = Math.max(2, Math.round(nX * 0.48));
+          // Slender dichotomous Y-branching boxwood stems (~1.6cm -> 1.0cm -> 0.6cm -> 0.4cm green shoots) + interior shade leaves
+          const nStems = Math.max(2, Math.round(nX * 0.52));
           const stepX = sW / nStems;
           for (let si = 0; si < nStems; si++) {
-            const baseX = sx0 + (si + 0.5) * stepX + Math.sin(si * 3.7 + sx0 * 13) * stepX * 0.14;
-            const baseZ = zMid + Math.cos(si * 2.9 + sz0 * 9) * sD * 0.12;
-            const forkX = baseX + Math.sin(si * 5.1) * stepX * 0.18;
-            const forkY = 0.25 + ((si % 3) * 0.035);
-            const forkZ = baseZ + Math.cos(si * 4.3) * sD * 0.08;
-            addBranch(baseX, 0.04, baseZ, forkX, forkY, forkZ, 2.0, barkDark, false);
+            const seed = si * 7.3 + sx0 * 19 + sz0 * 11;
+            const j1 = Math.sin(seed * 1.7), j2 = Math.cos(seed * 2.3), j3 = Math.sin(seed * 3.1);
+            const baseX = sx0 + (si + 0.5) * stepX + j1 * stepX * 0.16;
+            const baseZ = zMid + j2 * sD * 0.12;
+            const forkX = clampX(baseX + j3 * stepX * 0.14);
+            const forkY = 0.16 + ((si % 3) * 0.025);
+            const forkZ = clampZ(baseZ + j1 * sD * 0.06);
+            addBranch(baseX, 0.03, baseZ, forkX, forkY, forkZ, 0.95, barkBase, false);
 
-            // 5 hand-like splayed branches fanning upward & outward from each fork
-            const fingers = [
-              [-0.36, 0.30, -0.32], [-0.14, 0.42,  0.32], [0.02, 0.44, -0.10],
-              [ 0.22, 0.38,  0.30], [ 0.38, 0.28, -0.26]
-            ];
-            for (let fi = 0; fi < fingers.length; fi++) {
-              const [dxF, dyF, dzF] = fingers[fi];
-              const tipX = Math.max(sx0 + 0.03, Math.min(sx1 - 0.03, forkX + dxF * stepX));
-              const tipY = forkY + dyF;
-              const tipZ = zMid + dzF * sD;
-              addBranch(forkX, forkY, forkZ, tipX, tipY, tipZ, 1.15, fi % 2 === 0 ? barkMid : barkDark, false);
+            // 2 asymmetric primary Y-forks from the root crown
+            for (let f1 = 0; f1 < 2; f1++) {
+              const dir1 = f1 === 0 ? -1 : 1;
+              const s1 = seed + f1 * 5.7;
+              const p1x = clampX(forkX + dir1 * stepX * (0.20 + Math.abs(Math.sin(s1)) * 0.16));
+              const p1y = forkY + 0.18 + Math.abs(Math.cos(s1)) * 0.08;
+              const p1z = clampZ(forkZ + dir1 * sD * (0.14 + Math.sin(s1 * 1.9) * 0.08));
+              addBranch(forkX, forkY, forkZ, p1x, p1y, p1z, 0.56, barkFork, false);
 
-              // Secondary fine interwoven twig arching to neighbor / opposite side (tucked just beneath crown leaves)
-              const subX = Math.max(sx0 + 0.02, Math.min(sx1 - 0.02, tipX + (fi % 2 === 0 ? 0.42 : -0.42) * stepX));
-              const subY = Math.min(0.78, tipY + 0.10 + (fi % 2) * 0.03);
-              const subZ = zMid - dzF * sD * 0.65;
-              addBranch(tipX, tipY, tipZ, subX, subY, subZ, 0.65, barkTwig, true);
+              // Interior shaded leaf cluster nestled at lower/mid fork
+              addSprig(p1x, p1y + 0.04, clampZ(p1z * 0.6 + zMid * 0.4), 0.96, s1 * 3 + 1, f1 === 0 ? deepShadow : innerShade, false);
+
+              // 2 diverging olive-tan secondary branchlets per primary fork
+              for (let f2 = 0; f2 < 2; f2++) {
+                const dir2 = f2 === 0 ? -1 : 1;
+                const s2 = s1 * 1.3 + f2 * 3.9;
+                const p2x = clampX(p1x + dir2 * stepX * (0.16 + Math.abs(Math.cos(s2)) * 0.14));
+                const p2y = Math.min(0.68, p1y + 0.16 + Math.abs(Math.sin(s2)) * 0.08);
+                const p2z = clampZ(p1z + (f2 === 0 ? -dir1 : dir1) * sD * 0.12);
+                addBranch(p1x, p1y, p1z, p2x, p2y, p2z, 0.34, barkTwig, false);
+
+                // 2 fine young green shoots reaching into interior shade foliage tufts
+                for (let f3 = 0; f3 < 2; f3++) {
+                  const s3 = s2 * 1.7 + f3 * 4.1;
+                  const p3x = clampX(p2x + (f3 === 0 ? -1 : 1) * stepX * 0.14);
+                  const p3y = Math.min(0.80, p2y + 0.12 + (f3 % 2) * 0.04);
+                  const p3z = clampZ(p2z + Math.sin(s3) * sD * 0.12);
+                  addBranch(p2x, p2y, p2z, p3x, p3y, p3z, 0.22, shootGreen, true);
+                  if ((si + f1 + f2 + f3) % 2 === 0) {
+                    addSprig(p3x, p3y - 0.02, p3z, 0.92, s3 * 5, f3 === 0 ? shadeGreen : innerShade, true);
+                  }
+                }
+              }
             }
 
-            // Inner shaded foliage depth nestled around the branch forks (no solid box)
-            addSprig(forkX, 0.26, zMid, 1.04, si * 7 + 2, deepShadow, false);
-            addSprig(forkX, 0.54, zMid - sD * 0.12, 1.06, si * 11 + 5, shadeGreen, false);
-            addSprig(forkX + stepX * 0.25, 0.62, zMid + sD * 0.12, 1.02, si * 13 + 9, deepShadow, true);
+            // Lush interior shade foliage bed from root base through center canopy
+            addSprig(forkX, 0.14, zMid - sD * 0.16, 1.04, si * 5 + 1, deepShadow, false);
+            addSprig(forkX + stepX * 0.22, 0.16, zMid + sD * 0.16, 1.04, si * 5 + 3, deepShadow, false);
+            addSprig(forkX, 0.28, zMid, 1.04, si * 6 + 4, innerShade, false);
+            addSprig(forkX, 0.40, zMid + j2 * sD * 0.14, 1.02, si * 7 + 2, deepShadow, false);
+            addSprig(forkX + j1 * stepX * 0.18, 0.56, zMid - j1 * sD * 0.14, 1.00, si * 11 + 5, shadeGreen, false);
+            addSprig(clampX(forkX + stepX * 0.28), 0.68, zMid + j3 * sD * 0.12, 0.98, si * 13 + 9, innerShade, false);
           }
 
           for (let i = 0; i < nX; i++) {
             const fx = sx0 + ((i + 0.5) / nX) * sW;
             const j = Math.sin(i * 2.9 + sx0 * 11) * 0.018;
-            // Front & back vertical leaf curtains (shaded base -> mid -> bright top shoulder)
+            // Front & back vertical leaf curtains (dense basal skirt -> mid -> bright top shoulder)
             for (const side of [-1, 1]) {
               const bz = side < 0 ? sz0 : sz1;
-              addSprig(fx, 0.16 + j * 0.5, bz + side * 0.02, 1.06, i * 3 + side, shadeGreen, false);
+              addSprig(fx, 0.13 + j * 0.3, bz + side * 0.02, 1.10, i * 3 + side, shadeGreen, false);
+              addSprig(fx - j * 0.4, 0.24, bz, 1.04, i * 4 + 7 + side, deepShadow, false);
               addSprig(fx + j, 0.44, bz + side * 0.03, 1.10, i * 5 + 11 + side, i % 2 === 0 ? midGreen : shadeGreen, false);
               addSprig(fx - j, 0.72, bz + side * 0.025, 1.08, i * 7 + 23 + side, i % 2 === 0 ? lightGreen : midGreen, false);
               addSprig(fx + j * 0.5, 0.84, bz + side * 0.01, 1.00, i * 9 + 31 + side, lightGreen, false);
@@ -4397,9 +4425,13 @@ F.builder = function (group) {
             addSprig(fx + j * 0.5, 0.91, zMid + sD * 0.14, 1.02, i * 29 + 19, i % 2 === 0 ? sunGreen : lightGreen, true);
             addSprig(fx + j * 0.3, 0.92, zMid, 1.06, i * 31 + 7, i % 2 === 0 ? sunGreen : lightGreen, false);
           }
-          // Exposed ends (full 6-tier density matching front/back walls so end-caps never show gaps)
+          // Exposed ends (full 6-tier density matching front/back walls + anchored corner sprigs)
           for (const [doEnd, ex, dir] of [[endL, sx0, -1], [endR, sx1, 1]]) {
             if (!doEnd) continue;
+            addSprig(ex + dir * 0.01, 0.13, sz0, 1.08, ex * 9 + 1, shadeGreen, false);
+            addSprig(ex + dir * 0.01, 0.13, sz1, 1.08, ex * 9 + 3, shadeGreen, false);
+            addSprig(ex - dir * 0.02, 0.18, sz0 * 0.5 + zMid * 0.5, 1.04, ex * 7 + 5, deepShadow, false);
+            addSprig(ex - dir * 0.02, 0.18, sz1 * 0.5 + zMid * 0.5, 1.04, ex * 7 + 7, deepShadow, false);
             for (let zi = 0; zi < 5; zi++) {
               const ez = sz0 + ((zi + 0.5) / 5) * sD;
               const j = Math.sin(zi * 3.1 + ex * 7) * 0.015;
