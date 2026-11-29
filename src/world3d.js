@@ -2491,23 +2491,24 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
         addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, 3.8, 6.4, 1.6, 0.9);
         addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, -3.8, 6.4, 1.6, 0.9);
       }
-      // Continuous smooth matte pale gray-tan boxwood stems + woven cross-twigs & shoot-anchored interior shade foliage
+      // Non-repeating world-seeded pale gray-olive boxwood stems + interwoven twigs & shoot foliage
+      const fh = s0 => { const v = Math.sin((cx * 0.37 + cz * 0.71) + s0 * 12.9898) * 43758.5453; return v - Math.floor(v); };
       for (let si = 0; si < 3; si++) {
-        const su = -8.5 + si * 8.5;
-        addLocalPart('cyl', 'plaster', '#9e9584', isH, cx, cz, su, 2.5, 0, 0.85, 4.4, 0.85, { rz: isH ? (si % 2 === 0 ? 0.12 : -0.12) : 0, rx: isH ? 0 : (si % 2 === 0 ? 0.12 : -0.12) });
-        addLocalPart('cyl', 'plaster', '#918972', isH, cx, cz, su - 1.2, 7.2, 0.9, 0.50, 7.8, 0.50, { rx: isH ? 0.35 : -0.35, rz: isH ? 0.35 : 0.35 });
-        addLocalPart('cyl', 'plaster', '#918972', isH, cx, cz, su + 1.2, 7.2, -0.9, 0.50, 7.8, 0.50, { rx: isH ? -0.35 : 0.35, rz: isH ? -0.35 : -0.35 });
-        addLocalPart('cyl', 'plaster', '#73764d', isH, cx, cz, su - 2.0, 13.0, -0.6, 0.30, 7.2, 0.30, { rx: isH ? -0.40 : 0.32, rz: isH ? 0.42 : -0.32, detail: true });
-        addLocalPart('cyl', 'plaster', '#577633', isH, cx, cz, su + 1.8, 15.0, 0.7, 0.20, 6.5, 0.20, { rx: isH ? 0.32 : -0.42, rz: isH ? -0.45 : 0.35, detail: true });
-        addLocalPart('leafSprig', 'leaf_cards', '#254215', isH, cx, cz, su, 8.0, 0, 6.6, 6.6, 6.6, { rx: 0.25, ry: si * 1.9, rz: -0.25 });
-        addLocalPart('leafSprig', 'leaf_cards', '#365a20', isH, cx, cz, su + 2.0, 14.0, 0.4, 6.6, 6.6, 6.6, { rx: -0.2, ry: si * 2.7 + 1.0, rz: 0.2 });
-        addLocalPart('leafSprig', 'leaf_cards', '#446e26', isH, cx, cz, su - 1.5, 16.8, -0.4, 6.4, 6.4, 6.4, { rx: 0.2, ry: si * 1.3 + 2.1, rz: -0.2, detail: true });
-        addLocalPart('leafSprig', 'leaf_cards', '#88c448', isH, cx, cz, su, 22.0, 0, 6.8, 6.4, 6.8, { rx: 0.15, ry: si * 1.4, rz: -0.15 });
+        const su = -8.5 + si * 8.5 + (fh(si * 5 + 1) - 0.5) * 3.0;
+        addLocalPart('cyl', 'plaster', '#787162', isH, cx, cz, su, 2.5, (fh(si + 2) - 0.5) * 1.4, 0.62, 4.4, 0.62, { rz: (fh(si + 3) - 0.5) * 0.35, rx: (fh(si + 4) - 0.5) * 0.35 });
+        addLocalPart('cyl', 'plaster', '#6d6e55', isH, cx, cz, su - 1.2, 7.2, 0.9, 0.38, 7.8, 0.38, { rx: (fh(si + 5) - 0.5) * 0.9, rz: (fh(si + 6) - 0.5) * 0.9 });
+        addLocalPart('cyl', 'plaster', '#6d6e55', isH, cx, cz, su + 1.2, 7.2, -0.9, 0.38, 7.8, 0.38, { rx: (fh(si + 7) - 0.5) * 0.9, rz: (fh(si + 8) - 0.5) * 0.9 });
+        addLocalPart('cyl', 'plaster', '#59663d', isH, cx, cz, su - 1.8, 13.0, -0.6, 0.24, 7.2, 0.24, { rx: (fh(si + 9) - 0.5) * 1.1, rz: (fh(si + 10) - 0.5) * 1.1, detail: true });
+        addLocalPart('cyl', 'plaster', '#4b692a', isH, cx, cz, su + 1.8, 15.0, 0.7, 0.16, 6.5, 0.16, { rx: (fh(si + 11) - 0.5) * 1.1, rz: (fh(si + 12) - 0.5) * 1.1, detail: true });
+        addLocalPart('leafSprig', 'leaf_cards', '#254215', isH, cx, cz, su, 7.5 + fh(si + 13) * 2.0, 0, 6.6, 6.6, 6.6, { rx: (fh(si + 14) - 0.5) * 0.9, ry: fh(si + 15) * 6.28, rz: (fh(si + 16) - 0.5) * 0.9 });
+        addLocalPart('leafSprig', 'leaf_cards', '#365a20', isH, cx, cz, su + (fh(si + 17) - 0.5) * 3.0, 14.0, 0.4, 6.6, 6.6, 6.6, { rx: (fh(si + 18) - 0.5) * 0.9, ry: fh(si + 19) * 6.28, rz: (fh(si + 20) - 0.5) * 0.9 });
+        addLocalPart('leafSprig', 'leaf_cards', '#446e26', isH, cx, cz, su - 1.5, 16.8, -0.4, 6.4, 6.4, 6.4, { rx: (fh(si + 21) - 0.5) * 0.9, ry: fh(si + 22) * 6.28, rz: (fh(si + 23) - 0.5) * 0.9, detail: true });
+        addLocalPart('leafSprig', 'leaf_cards', '#88c448', isH, cx, cz, su, 22.0, 0, 6.8, 6.4, 6.8, { rx: (fh(si + 24) - 0.5) * 0.6, ry: fh(si + 25) * 6.28, rz: (fh(si + 26) - 0.5) * 0.6 });
       }
       for (let i = 0; i < 6; i++) {
-        const ui = -11.5 + i * 4.6;
-        const jz = (i % 2 === 0 ? 0.3 : -0.3);
-        const ryA = (i * 1.37) % 6.28, rxA = Math.sin(i * 1.7) * 0.34, rzA = Math.cos(i * 2.3) * 0.34;
+        const ui = -11.5 + i * 4.6 + (fh(i * 9 + 1) - 0.5) * 1.4;
+        const jz = (fh(i * 9 + 2) - 0.5) * 0.8;
+        const ryA = fh(i * 9 + 3) * 6.28, rxA = (fh(i * 9 + 4) - 0.5) * 1.0, rzA = (fh(i * 9 + 5) - 0.5) * 1.0;
         addLocalPart('leafSprig', 'leaf_cards', '#447224', isH, cx, cz, ui, 4.5, 2.5, 6.8, 6.8, 6.8, { rx: rxA, ry: ryA, rz: rzA });
         addLocalPart('leafSprig', 'leaf_cards', '#447224', isH, cx, cz, ui, 4.5, -2.5, 6.8, 6.8, 6.8, { rx: -rxA, ry: ryA + 1.1, rz: rzA });
         addLocalPart('leafSprig', 'leaf_cards', '#6ea844', isH, cx, cz, ui + jz, 11.5, 2.7, 7.0, 7.0, 7.0, { rx: rxA, ry: ryA + 2.2, rz: -rzA });
@@ -4984,18 +4985,28 @@ function unitSphere() {
 function unitLeafSprig() {
   if (W3._uSprig) return W3._uSprig;
   const pos = [], norm = [], uvs = [], idx = [];
-  const addQ = (corners, n) => {
+  const addPlane = (yaw, tiltX, u0, v0, u1, v1) => {
     const b = pos.length / 3;
-    for (const p of corners) { pos.push(p[0], p[1], p[2]); norm.push(n[0], n[1], n[2]); }
-    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cx = Math.cos(tiltX), sx = Math.sin(tiltX);
+    const pts = [[-0.48, -0.46, 0], [0.48, -0.46, 0], [0.48, 0.46, 0], [-0.48, 0.46, 0]];
+    const rot = ([x, y, z]) => {
+      const y1 = y * cx - z * sx, z1 = y * sx + z * cx;
+      return [x * cy + z1 * sy, y1, -x * sy + z1 * cy];
+    };
+    const nr = rot([0, 0, 1]);
+    for (const p of pts) {
+      const rp = rot(p);
+      pos.push(rp[0], rp[1], rp[2]);
+      norm.push(nr[0], nr[1], nr[2]);
+    }
+    uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
-  for (let k = 0; k < 3; k++) {
-    const a = k * (Math.PI / 3);
-    const ca = Math.cos(a) * 0.48, sa = Math.sin(a) * 0.48;
-    addQ([[-ca, -0.48, -sa], [ca, -0.48, sa], [ca * 0.92, 0.48, sa * 0.92], [-ca * 0.92, 0.48, -sa * 0.92]], [-Math.sin(a), 0.25, Math.cos(a)]);
-  }
-  addQ([[-0.48, 0.08, -0.42], [0.48, -0.04, -0.42], [0.48, -0.04, 0.42], [-0.48, 0.08, 0.42]], [0, 1, 0]);
+  addPlane(0.12,  0.38, 0.01, 0.51, 0.49, 0.99);
+  addPlane(1.18, -0.52, 0.51, 0.51, 0.99, 0.99);
+  addPlane(2.15,  1.05, 0.01, 0.01, 0.49, 0.49);
+  addPlane(2.85, -0.26, 0.51, 0.01, 0.99, 0.49);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norm), 3));

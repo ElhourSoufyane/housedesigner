@@ -367,21 +367,31 @@ F.builder = function (group) {
     return geom;
   }
   function createLeafSprigGeometry() {
-    // 3 intersecting angled quads + 1 tilted crown quad for volumetric 3D alpha-cutout leaves
+    // 4 tilted multi-angle intersecting planes sampling distinct quadrants of the 2x2 botanical Buxus shoot atlas (breaks repetition & upright pattern)
     const pos = [], norm = [], uvs = [], idx = [];
-    const addQuad = (corners, n) => {
+    const addPlane = (yaw, tiltX, u0, v0, u1, v1) => {
       const b = pos.length / 3;
-      for (const p of corners) { pos.push(p[0], p[1], p[2]); norm.push(n[0], n[1], n[2]); }
-      uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cx = Math.cos(tiltX), sx = Math.sin(tiltX);
+      const pts = [[-0.48, -0.46, 0], [0.48, -0.46, 0], [0.48, 0.46, 0], [-0.48, 0.46, 0]];
+      const n0 = [0, 0, 1];
+      const rot = ([x, y, z]) => {
+        const y1 = y * cx - z * sx, z1 = y * sx + z * cx;
+        return [x * cy + z1 * sy, y1, -x * sy + z1 * cy];
+      };
+      const nr = rot(n0);
+      for (const p of pts) {
+        const rp = rot(p);
+        pos.push(rp[0], rp[1], rp[2]);
+        norm.push(nr[0], nr[1], nr[2]);
+      }
+      uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
       idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     };
-    for (let k = 0; k < 3; k++) {
-      const a = k * (Math.PI / 3);
-      const ca = Math.cos(a) * 0.48, sa = Math.sin(a) * 0.48;
-      const nx = -Math.sin(a), nz = Math.cos(a);
-      addQuad([[-ca, -0.48, -sa], [ca, -0.48, sa], [ca * 0.92, 0.48, sa * 0.92], [-ca * 0.92, 0.48, -sa * 0.92]], [nx, 0.25, nz]);
-    }
-    addQuad([[-0.48, 0.08, -0.42], [0.48, -0.04, -0.42], [0.48, -0.04, 0.42], [-0.48, 0.08, 0.42]], [0, 1, 0]);
+    addPlane(0.12,  0.38, 0.01, 0.51, 0.49, 0.99); // Q0 diagonal spray
+    addPlane(1.18, -0.52, 0.51, 0.51, 0.99, 0.99); // Q1 Y-forked spray
+    addPlane(2.15,  1.05, 0.01, 0.01, 0.49, 0.49); // Q2 low lateral arching shoot
+    addPlane(2.85, -0.26, 0.51, 0.01, 0.99, 0.49); // Q3 tangled crown rosette
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
     geom.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norm), 3));
@@ -4327,18 +4337,24 @@ F.builder = function (group) {
 
         const cellU = 1 / bw;
         const bridgeSpanW = cellU * (20.0 / 28.0);
-        const sprigW = 7.4 / width, sprigH = 7.0 / height, sprigD = 7.4 / depth;
-        const addSprig = (px, py, pz, sc, seed, col, det) => {
-          const rx = Math.sin(seed * 1.7) * 0.32;
-          const ry = (seed * 1.37) % 6.28;
-          const rz = Math.cos(seed * 2.3) * 0.32;
-          partRotEuler('leafSprig', 'leaf_cards', px, py, pz, sprigW * sc, sprigH * sc, sprigD * sc, rx, ry, rz, col, det);
+        const worldSeed = ((it && it.x) || 0) * 73.17 + ((it && it.y) || 0) * 139.73 + ((it && it.rot) || 0) * 41.31;
+        const hRand = (s) => {
+          const v = Math.sin(s * 12.9898 + worldSeed * 0.137) * 43758.5453;
+          return v - Math.floor(v);
         };
-        // Smooth matte Buxus (boxwood) bark gradient: silvery pale gray-tan base -> corky beige forks -> olive-tan twigs -> green shoots
-        const barkBase = '#9e9584', barkFork = '#918972', barkTwig = '#73764d', shootGreen = '#577633';
+        const sprigW = 7.6 / width, sprigH = 7.2 / height, sprigD = 7.6 / depth;
+        const addSprig = (px, py, pz, sc, seed, col, det) => {
+          const rx = (hRand(seed + 1.1) - 0.5) * 1.10;
+          const ry = hRand(seed + 2.3) * 6.283;
+          const rz = (hRand(seed + 3.7) - 0.5) * 1.10;
+          const flipX = hRand(seed + 4.9) > 0.5 ? 1 : -1;
+          partRotEuler('leafSprig', 'leaf_cards', px, py, pz, sprigW * sc * flipX, sprigH * sc, sprigD * sc, rx, ry, rz, col, det);
+        };
+        // Natural weathered dusty gray-olive Buxus bark gradient (slender, non-repeating across placed pieces)
+        const barkBase = '#787162', barkFork = '#6d6e55', barkTwig = '#59663d', shootGreen = '#4b692a';
         const innerShade = HP.shade(midGreen, 0.50);
         const addNode = (jx, jy, jz, diaPx, col, det) => {
-          part('sphere', 'plaster', jx, jy, jz, (diaPx * 1.04) / width, (diaPx * 1.04) / height, (diaPx * 1.04) / depth, col, det);
+          part('sphere', 'plaster', jx, jy, jz, (diaPx * 1.05) / width, (diaPx * 1.05) / height, (diaPx * 1.05) / depth, col, det);
         };
         const addBranch = (bx0, by0, bz0, bx1, by1, bz1, diaPx, col, det) => {
           partSlope('cylinderX', 'plaster', bx0, by0, bz0, bx1, by1, bz1, diaPx / height, diaPx / depth, col, det);
@@ -4350,85 +4366,79 @@ F.builder = function (group) {
           const clampX = x => Math.max(sx0 + 0.025, Math.min(sx1 - 0.025, x));
           const clampZ = z => Math.max(sz0 + 0.04, Math.min(sz1 - 0.04, z));
 
-          // Continuous curved boxwood stems + welded nodal joints + interwoven neighbor cross-branches + shoot-anchored foliage
-          const nStems = Math.max(2, Math.round(nX * 0.52));
+          // Non-repeating irregular curved stems + low sprawling lateral arches + interwoven twigs
+          const nStems = Math.max(2, Math.round(nX * 0.48));
           const stepX = sW / nStems;
           const forks = [];
           for (let si = 0; si < nStems; si++) {
-            const seed = si * 7.3 + sx0 * 19 + sz0 * 11;
-            const j1 = Math.sin(seed * 1.7), j2 = Math.cos(seed * 2.3), j3 = Math.sin(seed * 3.1);
-            const baseX = sx0 + (si + 0.5) * stepX + j1 * stepX * 0.14;
-            const baseZ = zMid + j2 * sD * 0.12;
-            const bendX = clampX(baseX + j2 * stepX * 0.08);
-            const bendY = 0.10;
-            const bendZ = clampZ(baseZ - j1 * sD * 0.05);
-            const forkX = clampX(baseX + j3 * stepX * 0.14);
-            const forkY = 0.20 + ((si % 3) * 0.025);
-            const forkZ = clampZ(baseZ + j1 * sD * 0.07);
-            addBranch(baseX, 0.02, baseZ, bendX, bendY, bendZ, 0.88, barkBase, false);
-            addNode(bendX, bendY, bendZ, 0.86, barkBase, false);
-            addBranch(bendX, bendY, bendZ, forkX, forkY, forkZ, 0.78, barkBase, false);
-            addNode(forkX, forkY, forkZ, 0.76, barkFork, false);
+            const sBase = si * 13.7 + sx0 * 29.3 + sz0 * 17.9;
+            const baseX = clampX(sx0 + (si + 0.25 + hRand(sBase) * 0.55) * stepX);
+            const baseZ = clampZ(zMid + (hRand(sBase + 1) - 0.5) * sD * 0.34);
+            const leanDir = hRand(sBase + 2) > 0.5 ? 1 : -1;
+            const bendX = clampX(baseX + leanDir * stepX * (0.08 + hRand(sBase + 3) * 0.14));
+            const bendY = 0.08 + hRand(sBase + 4) * 0.06;
+            const bendZ = clampZ(baseZ + (hRand(sBase + 5) - 0.5) * sD * 0.16);
+            const forkX = clampX(bendX + (hRand(sBase + 6) - 0.45) * stepX * 0.24);
+            const forkY = 0.16 + hRand(sBase + 7) * 0.10;
+            const forkZ = clampZ(bendZ + (hRand(sBase + 8) - 0.5) * sD * 0.18);
+            addBranch(baseX, 0.02, baseZ, bendX, bendY, bendZ, 0.62, barkBase, false);
+            addNode(bendX, bendY, bendZ, 0.60, barkBase, false);
+            addBranch(bendX, bendY, bendZ, forkX, forkY, forkZ, 0.54, barkBase, false);
+            addNode(forkX, forkY, forkZ, 0.52, barkFork, false);
             forks.push([forkX, forkY, forkZ]);
 
-            // 2 curved asymmetric primary branches from the nodal collar
-            for (let f1 = 0; f1 < 2; f1++) {
-              const dir1 = f1 === 0 ? -1 : 1;
-              const s1 = seed + f1 * 5.7;
-              const p1x = clampX(forkX + dir1 * stepX * (0.20 + Math.abs(Math.sin(s1)) * 0.16));
-              const p1y = forkY + 0.18 + Math.abs(Math.cos(s1)) * 0.07;
-              const p1z = clampZ(forkZ + dir1 * sD * (0.14 + Math.sin(s1 * 1.9) * 0.07));
-              const m1x = (forkX + p1x) * 0.5 + dir1 * stepX * 0.04;
-              const m1y = (forkY + p1y) * 0.5 - 0.02;
-              const m1z = (forkZ + p1z) * 0.5 + Math.cos(s1) * sD * 0.03;
-              addBranch(forkX, forkY, forkZ, m1x, m1y, m1z, 0.56, barkFork, false);
-              addNode(m1x, m1y, m1z, 0.52, barkFork, false);
-              addBranch(m1x, m1y, m1z, p1x, p1y, p1z, 0.46, barkFork, false);
-              addNode(p1x, p1y, p1z, 0.44, barkTwig, false);
+            const branchCount = hRand(sBase + 9) > 0.65 ? 3 : 2;
+            for (let f1 = 0; f1 < branchCount; f1++) {
+              const s1 = sBase * 1.9 + f1 * 9.3;
+              const reachX = (hRand(s1) - 0.45) * stepX * 0.72;
+              const p1x = clampX(forkX + reachX);
+              const p1y = Math.min(0.56, forkY + 0.12 + hRand(s1 + 1) * 0.18);
+              const p1z = clampZ(forkZ + (hRand(s1 + 2) - 0.5) * sD * 0.55);
+              const m1x = clampX((forkX + p1x) * 0.5 + (hRand(s1 + 3) - 0.5) * stepX * 0.14);
+              const m1y = (forkY + p1y) * 0.5 - 0.02 + hRand(s1 + 4) * 0.03;
+              const m1z = clampZ((forkZ + p1z) * 0.5 + (hRand(s1 + 5) - 0.5) * sD * 0.12);
+              addBranch(forkX, forkY, forkZ, m1x, m1y, m1z, 0.38, barkFork, false);
+              addNode(m1x, m1y, m1z, 0.36, barkFork, false);
+              addBranch(m1x, m1y, m1z, p1x, p1y, p1z, 0.32, barkTwig, false);
+              addNode(p1x, p1y, p1z, 0.30, barkTwig, false);
 
-              // Shoot cluster sprouting right out of primary fork node
-              addSprig(p1x, p1y + 0.05, p1z, 0.96, s1 * 3 + 1, f1 === 0 ? shadeGreen : innerShade, false);
+              addSprig(p1x, p1y + 0.03, p1z, 0.96 + hRand(s1 + 6) * 0.12, s1 * 3.1, f1 % 2 === 0 ? shadeGreen : innerShade, false);
 
-              // 2 diverging olive-tan branchlets per primary fork
-              for (let f2 = 0; f2 < 2; f2++) {
-                const dir2 = f2 === 0 ? -1 : 1;
-                const s2 = s1 * 1.3 + f2 * 3.9;
-                const p2x = clampX(p1x + dir2 * stepX * (0.16 + Math.abs(Math.cos(s2)) * 0.14));
-                const p2y = Math.min(0.68, p1y + 0.16 + Math.abs(Math.sin(s2)) * 0.07);
-                const p2z = clampZ(p1z + (f2 === 0 ? -dir1 : dir1) * sD * 0.12);
-                addBranch(p1x, p1y, p1z, p2x, p2y, p2z, 0.30, barkTwig, false);
-                addNode(p2x, p2y, p2z, 0.28, barkTwig, false);
+              const subCount = hRand(s1 + 7) > 0.4 ? 2 : 1;
+              for (let f2 = 0; f2 < subCount; f2++) {
+                const s2 = s1 * 2.3 + f2 * 7.1;
+                const p2x = clampX(p1x + (hRand(s2) - 0.5) * stepX * 0.58);
+                const p2y = Math.min(0.76, p1y + 0.08 + hRand(s2 + 1) * 0.18);
+                const p2z = clampZ(p1z + (hRand(s2 + 2) - 0.5) * sD * 0.45);
+                addBranch(p1x, p1y, p1z, p2x, p2y, p2z, 0.22, barkTwig, false);
+                addNode(p2x, p2y, p2z, 0.20, shootGreen, false);
 
-                // 2 fine young green shoots ending directly inside interior leafy shoot cards
-                for (let f3 = 0; f3 < 2; f3++) {
-                  const s3 = s2 * 1.7 + f3 * 4.1;
-                  const p3x = clampX(p2x + (f3 === 0 ? -1 : 1) * stepX * 0.14);
-                  const p3y = Math.min(0.79, p2y + 0.11 + (f3 % 2) * 0.03);
-                  const p3z = clampZ(p2z + Math.sin(s3) * sD * 0.12);
-                  addBranch(p2x, p2y, p2z, p3x, p3y, p3z, 0.18, shootGreen, true);
-                  addSprig(p3x, p3y + 0.03, p3z, 0.94, s3 * 5, f3 === 0 ? shadeGreen : innerShade, false);
-                }
+                const p3x = clampX(p2x + (hRand(s2 + 3) - 0.5) * stepX * 0.42);
+                const p3y = Math.min(0.82, p2y + 0.05 + hRand(s2 + 4) * 0.11);
+                const p3z = clampZ(p2z + (hRand(s2 + 5) - 0.5) * sD * 0.36);
+                addBranch(p2x, p2y, p2z, p3x, p3y, p3z, 0.15, shootGreen, true);
+                addSprig(p3x, p3y, p3z, 0.94, s2 * 4.7, f2 === 0 ? shadeGreen : innerShade, false);
               }
             }
 
-            // Interlocking lateral cross-branch bridging to previous stem so hedge framework weaves continuously
+            // Sweeping horizontal/diagonal cross-branches tying neighbor stems together irregularly
             if (si > 0) {
               const prev = forks[si - 1];
-              const weaveY = (prev[1] + forkY) * 0.5 + 0.16;
-              const weaveZ = zMid + (si % 2 === 0 ? 1 : -1) * sD * 0.10;
-              const weaveX = (prev[0] + forkX) * 0.5;
-              addBranch(prev[0], prev[1], prev[2], weaveX, weaveY, weaveZ, 0.36, barkFork, false);
-              addBranch(weaveX, weaveY, weaveZ, forkX, forkY + 0.22, zMid - (si % 2 === 0 ? 1 : -1) * sD * 0.08, 0.30, barkTwig, false);
-              addSprig(weaveX, weaveY + 0.04, weaveZ, 0.98, si * 19 + 3, deepShadow, false);
+              const sWov = sBase + 31.1;
+              const wx = clampX((prev[0] + forkX) * 0.5 + (hRand(sWov) - 0.5) * stepX * 0.2);
+              const wy = 0.26 + hRand(sWov + 1) * 0.28;
+              const wz = clampZ(zMid + (hRand(sWov + 2) - 0.5) * sD * 0.36);
+              addBranch(prev[0], prev[1], prev[2], wx, wy, wz, 0.26, barkFork, false);
+              addNode(wx, wy, wz, 0.24, barkTwig, false);
+              addBranch(wx, wy, wz, forkX, Math.min(0.68, wy + 0.12 + hRand(sWov + 3) * 0.12), clampZ(wz + (hRand(sWov + 4) - 0.5) * sD * 0.25), 0.20, barkTwig, false);
+              addSprig(wx, wy + 0.02, wz, 0.98, sWov * 2.7, deepShadow, false);
             }
 
-            // Lush interior shade shoots from root base through center canopy
-            addSprig(forkX, 0.14, zMid - sD * 0.16, 1.04, si * 5 + 1, deepShadow, false);
-            addSprig(forkX + stepX * 0.22, 0.16, zMid + sD * 0.16, 1.04, si * 5 + 3, deepShadow, false);
-            addSprig(forkX, 0.28, zMid, 1.04, si * 6 + 4, innerShade, false);
-            addSprig(forkX, 0.40, zMid + j2 * sD * 0.14, 1.02, si * 7 + 2, deepShadow, false);
-            addSprig(forkX + j1 * stepX * 0.18, 0.56, zMid - j1 * sD * 0.14, 1.00, si * 11 + 5, shadeGreen, false);
-            addSprig(clampX(forkX + stepX * 0.28), 0.68, zMid + j3 * sD * 0.12, 0.98, si * 13 + 9, innerShade, false);
+            // Irregular interior shade foliage pockets (no flat grid alignment)
+            addSprig(clampX(forkX + (hRand(sBase + 40) - 0.5) * stepX * 0.3), 0.13 + hRand(sBase + 41) * 0.05, clampZ(zMid - sD * 0.18), 1.06, sBase + 42, deepShadow, false);
+            addSprig(clampX(forkX + (hRand(sBase + 43) - 0.5) * stepX * 0.3), 0.16 + hRand(sBase + 44) * 0.05, clampZ(zMid + sD * 0.18), 1.06, sBase + 45, deepShadow, false);
+            addSprig(clampX(forkX + (hRand(sBase + 46) - 0.5) * stepX * 0.35), 0.34 + hRand(sBase + 47) * 0.12, clampZ(zMid + (hRand(sBase + 48) - 0.5) * sD * 0.25), 1.02, sBase + 49, innerShade, false);
+            addSprig(clampX(forkX + (hRand(sBase + 50) - 0.5) * stepX * 0.35), 0.58 + hRand(sBase + 51) * 0.12, clampZ(zMid + (hRand(sBase + 52) - 0.5) * sD * 0.28), 1.00, sBase + 53, shadeGreen, false);
           }
 
           for (let i = 0; i < nX; i++) {
