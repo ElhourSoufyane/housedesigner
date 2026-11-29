@@ -4273,74 +4273,79 @@ F.builder = function (group) {
         });
 
       } else if (/^hedge(fence)?$/i.test(t)) {
-        // Manicured Boxwood Hedge with Fine Leaf Texture, Brick Edging Border & Zero-Gap Auto-Connected Corners
-        const darkSoil = '#2a1c11';
-        const deepGreen = HP.shade(color || '#3b7a38', 0.64);
-        const midGreen = color || '#3b7a38';
-        const lightGreen = HP.shade(midGreen, 1.24);
-        const sunGreen = HP.shade(midGreen, 1.42);
-        const brickA = '#9a7b63', brickB = '#82654f', mortar = '#5e4939';
+        // Fresh Sunlit Organic Boxwood Hedge with Brick Edging & Uniform-Width L/T/Cross Corners
+        const darkSoil = '#3b281a';
+        const midGreen = color || '#6ea844';
+        const deepGreen = HP.shade(midGreen, 0.72);
+        const lightGreen = HP.shade(midGreen, 1.18);
+        const sunGreen = HP.shade(midGreen, 1.34);
+        const brickA = '#a6876d', brickB = '#8e7058', mortar = '#695240';
 
         const bw = Math.max(1, Math.min(4, Math.round((it.w || def.w || 2))));
         const m = (HP.state && HP.cur && HP.cur() && HP._joinMask && it && it.x !== undefined)
           ? HP._joinMask(it) : 0;
         const padX = (width + 3.0) / width;
         const padZ = (depth + 3.0) / depth;
-        // Extend connected ends slightly past the cell seam so adjacent hedges fuse cleanly with zero split
+        // Hedge foliage thickness is 20px (z = -0.39..+0.39 inside depth=25px) so 4px brick border fits cleanly around it
         const ovX = 1.6 / width;
         const ovZ = 1.6 / depth;
-        const x0 = (m & 4) ? -0.5 * padX - ovX : -0.45;
-        const x1 = (m & 1) ?  0.5 * padX + ovX :  0.45;
-        const z0 = (m & 8) ? -0.5 * padZ - ovZ : -0.39;
-        const z1 = (m & 2) ?  0.5 * padZ + ovZ :  0.39;
+        const x0 = (m & 4) ? -0.5 * padX - ovX : -0.44;
+        const x1 = (m & 1) ?  0.5 * padX + ovX :  0.44;
+        const z0 = -0.38;
+        const z1 =  0.38;
         const cxMid = (x0 + x1) * 0.5, spanX = x1 - x0;
         const czMid = (z0 + z1) * 0.5, spanZ = z1 - z0;
 
-        // 1. Soil Trench + Finely Trimmed Manicured Boxwood Core (uses procedural botanical leaf texture + bump!)
-        box('soil', cxMid, 0.025, czMid, spanX, 0.05, spanZ, darkSoil);
-        box('foliage', cxMid, 0.44, czMid, spanX, 0.80, spanZ, deepGreen);
-        box('foliage', cxMid, 0.48, czMid, spanX * 0.99, 0.78, spanZ * 0.94, midGreen);
-        box('foliage', cxMid, 0.86, czMid, spanX * 0.98, 0.16, spanZ * 0.86, lightGreen);
+        // 1. Soil Trench + Recessed Inner Core (strictly smaller than outer foliage clusters so zero flat box edges show!)
+        box('soil', cxMid, 0.025, czMid, spanX, 0.05, spanZ * 1.08, darkSoil);
+        box('foliage', cxMid, 0.42, czMid, spanX * 0.94, 0.68, spanZ * 0.70, deepGreen);
 
-        // Extend manicured boxwood body & soil flush across every per-cell side connection (L-corners & T-junctions)
+        // Bridge seamlessly across per-cell side connections using EXACT 20px hedge width (never widening the corner!)
         const cellU = 1 / bw;
+        const bridgeSpanW = cellU * (20.0 / 28.0);
+        const addOrganicSegment = (sx0, sx1, sz0, sz1, nSteps, denseZ) => {
+          const sW = sx1 - sx0, sD = sz1 - sz0;
+          if (sW <= 0.01 || sD <= 0.01) return;
+          for (let i = 0; i < nSteps; i++) {
+            const fx = sx0 + ((i + 0.5) / nSteps) * sW;
+            const stepW = (sW / nSteps) * 1.48;
+            const jit = Math.sin(i * 2.1 + sx0 * 7) * 0.03;
+            const zRows = denseZ ? [-sD * 0.24, sD * 0.24] : [0];
+            for (const rz of zRows) {
+              const cz = (sz0 + sz1) * 0.5 + rz;
+              const zd = denseZ ? sD * 0.62 : sD * 0.98;
+              round('foliage', fx, 0.28 + (i % 2) * 0.05, cz + jit * 0.3, stepW, 0.46, zd, deepGreen);
+              round('foliage', fx + jit * 0.4, 0.56 + ((i + 1) % 2) * 0.05, cz - jit * 0.3, stepW * 0.96, 0.48, zd * 0.95, midGreen);
+              round('foliage', fx, 0.80 + (i % 3) * 0.03, cz * 0.85, stepW * 0.92, 0.34, zd * 0.84, i % 2 === 0 ? lightGreen : midGreen);
+            }
+            round('foliage', fx, 0.88 + (i % 2) * 0.03, (sz0 + sz1) * 0.5 + jit * 0.2, stepW * 0.96, 0.26, sD * 0.64, lightGreen);
+            round('foliage', fx - jit * 0.3, 0.94 + (i % 3) * 0.02, (sz0 + sz1) * 0.5 - jit * 0.2, stepW * 0.72, 0.18, sD * 0.44, sunGreen);
+          }
+        };
+
+        // Main organic leafy body along the hedge
+        addOrganicSegment(x0, x1, z0, z1, bw * 5, true);
+
+        // Side-bridges for L-corners & T-junctions (strictly matching 20px hedge width so corners never bulge!)
         for (let ci = 0; ci < bw; ci++) {
           const cellCx = -0.5 + (ci + 0.5) * cellU;
-          const cellW = cellU + (ci === 0 && (m & 4) ? ovX : 0) + (ci === bw - 1 && (m & 1) ? ovX : 0);
-          const cellXMid = cellCx + (ci === 0 && (m & 4) ? -ovX * 0.5 : 0) + (ci === bw - 1 && (m & 1) ? ovX * 0.5 : 0);
           if (m & (1 << (4 + ci))) {
             const targetZ = -0.5 * padZ - ovZ;
-            const bridgeZ = z0 - targetZ;
-            if (bridgeZ > 0.01) {
-              const bzMid = (targetZ + z0) * 0.5;
-              box('soil', cellXMid, 0.025, bzMid, cellW, 0.05, bridgeZ + 0.04, darkSoil);
-              box('foliage', cellXMid, 0.44, bzMid, cellW, 0.80, bridgeZ + 0.06, deepGreen);
-              box('foliage', cellXMid, 0.48, bzMid, cellW, 0.78, bridgeZ + 0.05, midGreen);
-              box('foliage', cellXMid, 0.86, bzMid, cellW, 0.16, bridgeZ + 0.04, lightGreen);
-              for (let ti = 0; ti < 3; ti++) {
-                const tx = cellXMid + (ti - 1) * cellU * 0.32;
-                round('foliage', tx, 0.90, bzMid, cellU * 0.34, 0.18, 0.24, sunGreen);
-              }
-            }
+            const bx0 = cellCx - bridgeSpanW * 0.5, bx1 = cellCx + bridgeSpanW * 0.5;
+            box('soil', cellCx, 0.025, (targetZ + z0) * 0.5, bridgeSpanW, 0.05, z0 - targetZ + 0.04, darkSoil);
+            box('foliage', cellCx, 0.42, (targetZ + z0) * 0.5, bridgeSpanW * 0.86, 0.68, z0 - targetZ, deepGreen);
+            addOrganicSegment(bx0, bx1, targetZ, z0 + 0.04, 3, false);
           }
           if (m & (1 << (8 + ci))) {
             const targetZ = 0.5 * padZ + ovZ;
-            const bridgeZ = targetZ - z1;
-            if (bridgeZ > 0.01) {
-              const bzMid = (z1 + targetZ) * 0.5;
-              box('soil', cellXMid, 0.025, bzMid, cellW, 0.05, bridgeZ + 0.04, darkSoil);
-              box('foliage', cellXMid, 0.44, bzMid, cellW, 0.80, bridgeZ + 0.06, deepGreen);
-              box('foliage', cellXMid, 0.48, bzMid, cellW, 0.78, bridgeZ + 0.05, midGreen);
-              box('foliage', cellXMid, 0.86, bzMid, cellW, 0.16, bridgeZ + 0.04, lightGreen);
-              for (let ti = 0; ti < 3; ti++) {
-                const tx = cellXMid + (ti - 1) * cellU * 0.32;
-                round('foliage', tx, 0.90, bzMid, cellU * 0.34, 0.18, 0.24, sunGreen);
-              }
-            }
+            const bx0 = cellCx - bridgeSpanW * 0.5, bx1 = cellCx + bridgeSpanW * 0.5;
+            box('soil', cellCx, 0.025, (z1 + targetZ) * 0.5, bridgeSpanW, 0.05, targetZ - z1 + 0.04, darkSoil);
+            box('foliage', cellCx, 0.42, (z1 + targetZ) * 0.5, bridgeSpanW * 0.86, 0.68, targetZ - z1, deepGreen);
+            addOrganicSegment(bx0, bx1, z1 - 0.04, targetZ, 3, false);
           }
         }
 
-        // 2. Crisp Brick / Stone Edging Curb along every exposed cell edge (flush around outer corners)
+        // 2. Crisp Weathered Brick Edging Curb along every exposed edge (wraps cleanly around L-corners)
         const addBrickRowX = (bx0, bx1, bz, bCount) => {
           const runW = bx1 - bx0;
           if (runW <= 0.02) return;
@@ -4363,32 +4368,19 @@ F.builder = function (group) {
           const cx0 = ci === 0 ? ((m & 4) ? -0.5 * padX : -0.48) : (-0.5 + ci * cellU);
           const cx1 = ci === bw - 1 ? ((m & 1) ? 0.5 * padX : 0.48) : (-0.5 + (ci + 1) * cellU);
           if (!(m & (1 << (4 + ci)))) addBrickRowX(cx0, cx1, -0.455, 4);
-          if (!(m & (1 << (8 + ci)))) addBrickRowX(cx0, cx1,  0.455, 4);
-        }
-        if (!(m & 4)) {
-          const bz0 = (m & (1 << 4)) ? -0.5 * padZ : -0.495;
-          const bz1 = (m & (1 << 8)) ?  0.5 * padZ :  0.495;
-          addBrickRowZ(-0.475, bz0, bz1, 4);
-        }
-        if (!(m & 1)) {
-          const bz0 = (m & (1 << (4 + bw - 1))) ? -0.5 * padZ : -0.495;
-          const bz1 = (m & (1 << (8 + bw - 1))) ?  0.5 * padZ :  0.495;
-          addBrickRowZ(0.475, bz0, bz1, 4);
-        }
-
-        // 3. Fine Surface Boxwood Leaf Sprigs (tiny organic 4-6px tufts breaking up edges & top crown — never balloon balls)
-        const nTufts = bw * 6;
-        for (let i = 0; i < nTufts; i++) {
-          const fx = x0 + ((i + 0.5) / nTufts) * spanX;
-          const wUnit = (spanX / nTufts) * 1.45;
-          const j = Math.sin(i * 2.7);
-          for (const sz of [-spanZ * 0.48, spanZ * 0.48]) {
-            round('foliage', fx, 0.24 + (i % 3) * 0.08, sz, wUnit, 0.24, 0.14, i % 2 === 0 ? midGreen : deepGreen);
-            round('foliage', fx + j * 0.02, 0.62 + ((i + 1) % 3) * 0.08, sz, wUnit, 0.22, 0.14, i % 2 === 0 ? lightGreen : midGreen);
+          else {
+            // Side cell bridged across -Z: keep thin brick strips along the 4px exposed shoulders of this cell
+            addBrickRowX(-0.5 + ci * cellU, -0.5 + ci * cellU + (cellU - bridgeSpanW) * 0.5, -0.455, 1);
+            addBrickRowX(-0.5 + (ci + 1) * cellU - (cellU - bridgeSpanW) * 0.5, -0.5 + (ci + 1) * cellU, -0.455, 1);
           }
-          round('foliage', fx, 0.92 + (i % 2) * 0.03, j * spanZ * 0.22, wUnit * 1.15, 0.16, spanZ * 0.42, i % 2 === 0 ? lightGreen : sunGreen);
-          round('foliage', fx, 0.95, -j * spanZ * 0.24, wUnit * 0.9, 0.12, spanZ * 0.34, sunGreen);
+          if (!(m & (1 << (8 + ci)))) addBrickRowX(cx0, cx1, 0.455, 4);
+          else {
+            addBrickRowX(-0.5 + ci * cellU, -0.5 + ci * cellU + (cellU - bridgeSpanW) * 0.5, 0.455, 1);
+            addBrickRowX(-0.5 + (ci + 1) * cellU - (cellU - bridgeSpanW) * 0.5, -0.5 + (ci + 1) * cellU, 0.455, 1);
+          }
         }
+        if (!(m & 4)) addBrickRowZ(-0.475, -0.485, 0.485, 4);
+        if (!(m & 1)) addBrickRowZ( 0.475, -0.485, 0.485, 4);
 
       } else if (/^fountain$/i.test(t)) {
         // Classical 2-Tier Limestone Garden Fountain (2x2 footprint, carved pedestal, cascading water sheets)

@@ -2343,7 +2343,7 @@ HP.CATALOG = [
         g.beginPath(); g.arc(px - 0.8, py - 0.8, Math.max(1.0, R * 0.032), 0, 7); g.fill();
       }
     } },
-  { id: 'hedge', name: 'Hedge', cat: 'Outdoor', w: 2, h: 1, joins: true, colors: ['#3b7a38', '#2d6342', '#4c8c44'],
+  { id: 'hedge', name: 'Hedge', cat: 'Outdoor', w: 2, h: 1, joins: true, colors: ['#6ea844', '#568d3e', '#82bd52'],
     draw(g, W, H, v, mask) {
       const c = this.colors[v], m = mask || 0;
       const bw = Math.max(1, Math.round(W / H));
@@ -3992,7 +3992,7 @@ HP.CATALOG = [
       g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 1; g.setLineDash([3, 3]);    // swing arc
       g.beginPath(); g.arc(12, H * 0.5, W * 0.55, -0.9, 0.9); g.stroke(); g.setLineDash([]);
     } },
-  { id: 'hedgefence', name: 'Hedge Row', cat: 'Fences', w: 4, h: 1, joins: true, colors: ['#3b7a38', '#2d6342', '#4c8c44'],
+  { id: 'hedgefence', name: 'Hedge Row', cat: 'Fences', w: 4, h: 1, joins: true, colors: ['#6ea844', '#568d3e', '#82bd52'],
     draw(g, W, H, v, mask) {
       return HP.itemDef('hedge').draw.call(this, g, W, H, v, mask);
     } },

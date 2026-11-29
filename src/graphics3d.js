@@ -669,21 +669,21 @@ function texture(kind) {
       ctx.beginPath(); ctx.arc(rand() * size, rand() * size, 1.2 + rand() * 1.8, 0, Math.PI * 2); ctx.fill();
     }
   } else if (kind === 'foliage') {
-    // High-density neutral botanical boxwood/oak leaf mosaic (multiplies cleanly by any foliage color)
-    ctx.fillStyle = '#52584e';
+    // Bright neutral botanical boxwood/oak leaf mosaic (never darkens foliage colors)
+    ctx.fillStyle = '#b4beac';
     ctx.fillRect(0, 0, size, size);
     const leafCount = Math.min(size * 6, 3600);
     for (let i = 0; i < leafCount; i++) {
       const lx = rand() * size, ly = rand() * size;
-      const rx = 3.2 + rand() * 5.2, ry = rx * (0.55 + rand() * 0.28);
+      const rx = 3.0 + rand() * 4.8, ry = rx * (0.55 + rand() * 0.28);
       const ang = rand() * Math.PI * 2;
-      const tone = Math.floor(135 + rand() * 115);
-      const col = `rgb(${tone},${Math.min(255, tone + 8)},${Math.max(0, tone - 6)})`;
+      const tone = Math.floor(195 + rand() * 60);
+      const col = `rgb(${tone},${Math.min(255, tone + 6)},${Math.max(0, tone - 8)})`;
       for (const ox of [0, -size, size]) {
         if (lx + ox < -14 || lx + ox > size + 14) continue;
         for (const oy of [0, -size, size]) {
           if (ly + oy < -14 || ly + oy > size + 14) continue;
-          ctx.fillStyle = 'rgba(20, 26, 18, 0.42)';
+          ctx.fillStyle = 'rgba(55, 68, 48, 0.28)';
           ctx.beginPath();
           if (ctx.ellipse) ctx.ellipse(lx + ox + 1.0, ly + oy + 1.2, rx, ry, ang, 0, Math.PI * 2);
           else ctx.arc(lx + ox + 1.0, ly + oy + 1.2, rx * 0.8, 0, Math.PI * 2);
