@@ -366,6 +366,29 @@ F.builder = function (group) {
     geom.setIndex(new THREE.BufferAttribute(new Uint16Array(indices), 1));
     return geom;
   }
+  function createLeafSprigGeometry() {
+    // 3 intersecting angled quads + 1 tilted crown quad for volumetric 3D alpha-cutout leaves
+    const pos = [], norm = [], uvs = [], idx = [];
+    const addQuad = (corners, n) => {
+      const b = pos.length / 3;
+      for (const p of corners) { pos.push(p[0], p[1], p[2]); norm.push(n[0], n[1], n[2]); }
+      uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    };
+    for (let k = 0; k < 3; k++) {
+      const a = k * (Math.PI / 3);
+      const ca = Math.cos(a) * 0.48, sa = Math.sin(a) * 0.48;
+      const nx = -Math.sin(a), nz = Math.cos(a);
+      addQuad([[-ca, -0.48, -sa], [ca, -0.48, sa], [ca * 0.92, 0.48, sa * 0.92], [-ca * 0.92, 0.48, -sa * 0.92]], [nx, 0.25, nz]);
+    }
+    addQuad([[-0.48, 0.08, -0.42], [0.48, -0.04, -0.42], [0.48, -0.04, 0.42], [-0.48, 0.08, 0.42]], [0, 1, 0]);
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geom.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norm), 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geom.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    return geom;
+  }
   const geometries = {
     box: new THREE.BoxGeometry(1, 1, 1),
     wedge: createWedgeGeometry(),
@@ -379,6 +402,7 @@ F.builder = function (group) {
     gable: createGableGeometry(),
     hipRoof: createHipRoofGeometry(),
     oakLeaf: createOakLeafGeometry(),
+    leafSprig: createLeafSprigGeometry(),
     shadow: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     archTop: createArchTopGeometry(G.current.detail ? 36 : 24),
     archCasing: createArchCasingGeometry(G.current.detail ? 36 : 24, 0.08, 1.0),
@@ -410,12 +434,12 @@ F.builder = function (group) {
   }
   let index, width, depth, height, fp, small;
   const base = { wood: '#c3a383', fabric: '#e4ded1', metal: '#8b918c',
-    ceramic: '#f1eee5', foliage: '#60845a', dark: '#343c3d', glass: '#92bbc0',
+    ceramic: '#f1eee5', foliage: '#ffffff', leaf_cards: '#ffffff', dark: '#343c3d', glass: '#92bbc0',
     water: '#b6e0db', stone: '#bdb5a5', soil: '#5c4839', art: '#ffffff', glow: '#fff1d6',
     led_red: '#dc2626', led_white: '#f8fafc',
     plaster: '#f4efe4', brick: '#ffffff', brick_white: '#ffffff', tile: '#ffffff', concrete: '#ffffff', shiplap: '#ffffff' };
   /* see-through or decal parts never cast a shadow                    */
-  const NO_CAST = { glass: 1, water: 1, art: 1 };
+  const NO_CAST = { glass: 1, water: 1, art: 1, leaf_cards: 1 };
   /* render the item's own 2D sprite onto the canvas face of wall art —
      each painting hangs its real picture, not a generic panel        */
   function artFace(it, def) {
@@ -4273,10 +4297,11 @@ F.builder = function (group) {
         });
 
       } else if (/^hedge(fence)?$/i.test(t)) {
-        // Fresh Sunlit Organic Boxwood Hedge with Brick Edging & Uniform-Width L/T/Cross Corners
+        // Photorealistic Boxwood Hedge: Deep Shaded Inner Branch Core + Dense 3D Alpha-Cutout Leaf Sprig Cards + Brick Border
         const darkSoil = '#3b281a';
         const midGreen = color || '#6ea844';
-        const deepGreen = HP.shade(midGreen, 0.72);
+        const deepShadow = HP.shade(midGreen, 0.36);
+        const shadeGreen = HP.shade(midGreen, 0.66);
         const lightGreen = HP.shade(midGreen, 1.18);
         const sunGreen = HP.shade(midGreen, 1.34);
         const brickA = '#a6876d', brickB = '#8e7058', mortar = '#695240';
@@ -4286,66 +4311,93 @@ F.builder = function (group) {
           ? HP._joinMask(it) : 0;
         const padX = (width + 3.0) / width;
         const padZ = (depth + 3.0) / depth;
-        // Hedge foliage thickness is 20px (z = -0.39..+0.39 inside depth=25px) so 4px brick border fits cleanly around it
         const ovX = 1.6 / width;
         const ovZ = 1.6 / depth;
         const x0 = (m & 4) ? -0.5 * padX - ovX : -0.44;
         const x1 = (m & 1) ?  0.5 * padX + ovX :  0.44;
-        const z0 = -0.38;
-        const z1 =  0.38;
+        const z0 = -0.37;
+        const z1 =  0.37;
         const cxMid = (x0 + x1) * 0.5, spanX = x1 - x0;
         const czMid = (z0 + z1) * 0.5, spanZ = z1 - z0;
 
-        // 1. Soil Trench + Recessed Inner Core (strictly smaller than outer foliage clusters so zero flat box edges show!)
-        box('soil', cxMid, 0.025, czMid, spanX, 0.05, spanZ * 1.08, darkSoil);
-        box('foliage', cxMid, 0.42, czMid, spanX * 0.94, 0.68, spanZ * 0.70, deepGreen);
+        // 1. Soil Trench & Deep Shaded Inner Branch Core (inset from exposed ends & recessed well below top canopy)
+        box('soil', cxMid, 0.025, czMid, spanX, 0.05, spanZ * 1.12, darkSoil);
+        const coreX0 = (m & 4) ? x0 : x0 + 0.08;
+        const coreX1 = (m & 1) ? x1 : x1 - 0.08;
+        if (coreX1 > coreX0 + 0.02) {
+          box('foliage', (coreX0 + coreX1) * 0.5, 0.35, czMid, coreX1 - coreX0, 0.58, spanZ * 0.56, deepShadow);
+        }
 
-        // Bridge seamlessly across per-cell side connections using EXACT 20px hedge width (never widening the corner!)
         const cellU = 1 / bw;
         const bridgeSpanW = cellU * (20.0 / 28.0);
-        const addOrganicSegment = (sx0, sx1, sz0, sz1, nSteps, denseZ) => {
+        const sprigW = 7.4 / width, sprigH = 7.0 / height, sprigD = 7.4 / depth;
+        const addSprig = (px, py, pz, sc, seed, col, det) => {
+          const rx = Math.sin(seed * 1.7) * 0.38;
+          const ry = (seed * 1.37) % 6.28;
+          const rz = Math.cos(seed * 2.3) * 0.38;
+          partRotEuler('leafSprig', 'leaf_cards', px, py, pz, sprigW * sc, sprigH * sc, sprigD * sc, rx, ry, rz, col, det);
+        };
+        const populateLeafSegment = (sx0, sx1, sz0, sz1, nX, endL, endR) => {
           const sW = sx1 - sx0, sD = sz1 - sz0;
           if (sW <= 0.01 || sD <= 0.01) return;
-          for (let i = 0; i < nSteps; i++) {
-            const fx = sx0 + ((i + 0.5) / nSteps) * sW;
-            const stepW = (sW / nSteps) * 1.48;
-            const jit = Math.sin(i * 2.1 + sx0 * 7) * 0.03;
-            const zRows = denseZ ? [-sD * 0.24, sD * 0.24] : [0];
-            for (const rz of zRows) {
-              const cz = (sz0 + sz1) * 0.5 + rz;
-              const zd = denseZ ? sD * 0.62 : sD * 0.98;
-              round('foliage', fx, 0.28 + (i % 2) * 0.05, cz + jit * 0.3, stepW, 0.46, zd, deepGreen);
-              round('foliage', fx + jit * 0.4, 0.56 + ((i + 1) % 2) * 0.05, cz - jit * 0.3, stepW * 0.96, 0.48, zd * 0.95, midGreen);
-              round('foliage', fx, 0.80 + (i % 3) * 0.03, cz * 0.85, stepW * 0.92, 0.34, zd * 0.84, i % 2 === 0 ? lightGreen : midGreen);
+          const zMid = (sz0 + sz1) * 0.5;
+          for (let i = 0; i < nX; i++) {
+            const fx = sx0 + ((i + 0.5) / nX) * sW;
+            const j = Math.sin(i * 2.9 + sx0 * 11) * 0.018;
+            // Front & back vertical leaf curtains (shaded base -> mid -> bright top shoulder)
+            for (const side of [-1, 1]) {
+              const bz = side < 0 ? sz0 : sz1;
+              addSprig(fx, 0.16 + j * 0.5, bz + side * 0.02, 1.06, i * 3 + side, shadeGreen, false);
+              addSprig(fx + j, 0.44, bz + side * 0.03, 1.10, i * 5 + 11 + side, i % 2 === 0 ? midGreen : shadeGreen, false);
+              addSprig(fx - j, 0.72, bz + side * 0.025, 1.08, i * 7 + 23 + side, i % 2 === 0 ? lightGreen : midGreen, false);
+              addSprig(fx + j * 0.5, 0.84, bz + side * 0.01, 1.00, i * 9 + 31 + side, lightGreen, false);
+              addSprig(fx + j * 0.6, 0.30, bz + side * 0.04, 0.94, i * 11 + 3 + side, midGreen, true);
+              addSprig(fx - j * 0.6, 0.58, bz + side * 0.04, 0.96, i * 13 + 17 + side, lightGreen, true);
             }
-            round('foliage', fx, 0.88 + (i % 2) * 0.03, (sz0 + sz1) * 0.5 + jit * 0.2, stepW * 0.96, 0.26, sD * 0.64, lightGreen);
-            round('foliage', fx - jit * 0.3, 0.94 + (i % 3) * 0.02, (sz0 + sz1) * 0.5 - jit * 0.2, stepW * 0.72, 0.18, sD * 0.44, sunGreen);
+            // Sunlit top sheared crown extending cleanly out to shoulders
+            addSprig(fx, 0.87 + j * 0.4, zMid - sD * 0.34, 1.04, i * 17 + 5, i % 2 === 0 ? sunGreen : lightGreen, false);
+            addSprig(fx + j, 0.87 - j * 0.4, zMid + sD * 0.34, 1.04, i * 19 + 9, i % 2 === 0 ? lightGreen : sunGreen, false);
+            addSprig(fx - j * 0.5, 0.91, zMid - sD * 0.12, 1.04, i * 23 + 13, sunGreen, false);
+            addSprig(fx + j * 0.5, 0.91, zMid + sD * 0.12, 1.02, i * 29 + 19, i % 2 === 0 ? sunGreen : lightGreen, true);
+          }
+          // Exposed ends (full 6-tier density matching front/back walls so end-caps never reveal core)
+          for (const [doEnd, ex, dir] of [[endL, sx0, -1], [endR, sx1, 1]]) {
+            if (!doEnd) continue;
+            for (let zi = 0; zi < 5; zi++) {
+              const ez = sz0 + ((zi + 0.5) / 5) * sD;
+              const j = Math.sin(zi * 3.1 + ex * 7) * 0.015;
+              addSprig(ex + dir * 0.02, 0.16 + j * 0.4, ez, 1.06, zi * 7 + 1, shadeGreen, false);
+              addSprig(ex + dir * 0.03, 0.44, ez + j, 1.10, zi * 11 + 3, zi % 2 === 0 ? midGreen : shadeGreen, false);
+              addSprig(ex + dir * 0.025, 0.72, ez - j, 1.08, zi * 13 + 5, zi % 2 === 0 ? lightGreen : midGreen, false);
+              addSprig(ex + dir * 0.01, 0.84, ez + j * 0.5, 1.00, zi * 17 + 7, lightGreen, false);
+              addSprig(ex + dir * 0.035, 0.30, ez + j * 0.5, 0.96, zi * 19 + 9, midGreen, false);
+              addSprig(ex + dir * 0.035, 0.58, ez - j * 0.5, 0.98, zi * 23 + 11, lightGreen, false);
+            }
           }
         };
 
-        // Main organic leafy body along the hedge
-        addOrganicSegment(x0, x1, z0, z1, bw * 5, true);
+        populateLeafSegment(x0, x1, z0, z1, bw * 9, !(m & 4), !(m & 1));
 
-        // Side-bridges for L-corners & T-junctions (strictly matching 20px hedge width so corners never bulge!)
+        // Side-bridges for L-corners & T-junctions (exact 20px width, recessed dark core + 3D leaf sprigs)
         for (let ci = 0; ci < bw; ci++) {
           const cellCx = -0.5 + (ci + 0.5) * cellU;
           if (m & (1 << (4 + ci))) {
             const targetZ = -0.5 * padZ - ovZ;
             const bx0 = cellCx - bridgeSpanW * 0.5, bx1 = cellCx + bridgeSpanW * 0.5;
             box('soil', cellCx, 0.025, (targetZ + z0) * 0.5, bridgeSpanW, 0.05, z0 - targetZ + 0.04, darkSoil);
-            box('foliage', cellCx, 0.42, (targetZ + z0) * 0.5, bridgeSpanW * 0.86, 0.68, z0 - targetZ, deepGreen);
-            addOrganicSegment(bx0, bx1, targetZ, z0 + 0.04, 3, false);
+            box('foliage', cellCx, 0.35, (targetZ + z0) * 0.5, bridgeSpanW * 0.54, 0.58, z0 - targetZ, deepShadow);
+            populateLeafSegment(bx0, bx1, targetZ, z0, 4, true, true);
           }
           if (m & (1 << (8 + ci))) {
             const targetZ = 0.5 * padZ + ovZ;
             const bx0 = cellCx - bridgeSpanW * 0.5, bx1 = cellCx + bridgeSpanW * 0.5;
             box('soil', cellCx, 0.025, (z1 + targetZ) * 0.5, bridgeSpanW, 0.05, targetZ - z1 + 0.04, darkSoil);
-            box('foliage', cellCx, 0.42, (z1 + targetZ) * 0.5, bridgeSpanW * 0.86, 0.68, targetZ - z1, deepGreen);
-            addOrganicSegment(bx0, bx1, z1 - 0.04, targetZ, 3, false);
+            box('foliage', cellCx, 0.35, (z1 + targetZ) * 0.5, bridgeSpanW * 0.54, 0.58, targetZ - z1, deepShadow);
+            populateLeafSegment(bx0, bx1, z1, targetZ, 4, true, true);
           }
         }
 
-        // 2. Crisp Weathered Brick Edging Curb along every exposed edge (wraps cleanly around L-corners)
+        // 2. Crisp Weathered Brick Edging Curb tucked tightly against base of leaves
         const addBrickRowX = (bx0, bx1, bz, bCount) => {
           const runW = bx1 - bx0;
           if (runW <= 0.02) return;
@@ -4367,20 +4419,19 @@ F.builder = function (group) {
         for (let ci = 0; ci < bw; ci++) {
           const cx0 = ci === 0 ? ((m & 4) ? -0.5 * padX : -0.48) : (-0.5 + ci * cellU);
           const cx1 = ci === bw - 1 ? ((m & 1) ? 0.5 * padX : 0.48) : (-0.5 + (ci + 1) * cellU);
-          if (!(m & (1 << (4 + ci)))) addBrickRowX(cx0, cx1, -0.455, 4);
+          if (!(m & (1 << (4 + ci)))) addBrickRowX(cx0, cx1, -0.445, 4);
           else {
-            // Side cell bridged across -Z: keep thin brick strips along the 4px exposed shoulders of this cell
-            addBrickRowX(-0.5 + ci * cellU, -0.5 + ci * cellU + (cellU - bridgeSpanW) * 0.5, -0.455, 1);
-            addBrickRowX(-0.5 + (ci + 1) * cellU - (cellU - bridgeSpanW) * 0.5, -0.5 + (ci + 1) * cellU, -0.455, 1);
+            addBrickRowX(-0.5 + ci * cellU, -0.5 + ci * cellU + (cellU - bridgeSpanW) * 0.5, -0.445, 1);
+            addBrickRowX(-0.5 + (ci + 1) * cellU - (cellU - bridgeSpanW) * 0.5, -0.5 + (ci + 1) * cellU, -0.445, 1);
           }
-          if (!(m & (1 << (8 + ci)))) addBrickRowX(cx0, cx1, 0.455, 4);
+          if (!(m & (1 << (8 + ci)))) addBrickRowX(cx0, cx1, 0.445, 4);
           else {
-            addBrickRowX(-0.5 + ci * cellU, -0.5 + ci * cellU + (cellU - bridgeSpanW) * 0.5, 0.455, 1);
-            addBrickRowX(-0.5 + (ci + 1) * cellU - (cellU - bridgeSpanW) * 0.5, -0.5 + (ci + 1) * cellU, 0.455, 1);
+            addBrickRowX(-0.5 + ci * cellU, -0.5 + ci * cellU + (cellU - bridgeSpanW) * 0.5, 0.445, 1);
+            addBrickRowX(-0.5 + (ci + 1) * cellU - (cellU - bridgeSpanW) * 0.5, -0.5 + (ci + 1) * cellU, 0.445, 1);
           }
         }
-        if (!(m & 4)) addBrickRowZ(-0.475, -0.485, 0.485, 4);
-        if (!(m & 1)) addBrickRowZ( 0.475, -0.485, 0.485, 4);
+        if (!(m & 4)) addBrickRowZ(-0.475, -0.475, 0.475, 4);
+        if (!(m & 1)) addBrickRowZ( 0.475, -0.475, 0.475, 4);
 
       } else if (/^fountain$/i.test(t)) {
         // Classical 2-Tier Limestone Garden Fountain (2x2 footprint, carved pedestal, cascading water sheets)

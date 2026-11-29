@@ -2341,10 +2341,11 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
       else if (geoName === 'roof') geo = unitRoof();
       else if (geoName === 'cone') geo = unitCone();
       else if (geoName === 'sphere') geo = unitSphere();
+      else if (geoName === 'leafSprig') geo = unitLeafSprig();
       else if (geoName === 'cylX') geo = unitCylX();
       else if (geoName === 'cylZ') geo = unitCylZ();
       const mat = getFenceMat(matKind, col);
-      batch = { geo, mat, parts: [], cast: matKind !== 'glass', detail: !!(opts && opts.detail) };
+      batch = { geo, mat, parts: [], cast: matKind !== 'glass' && matKind !== 'leaf_cards', detail: !!(opts && opts.detail) };
       fenceBatches.set(bKey, batch);
     }
     const m = new THREE.Matrix4();
@@ -2483,23 +2484,26 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
       addLocalPart('box', 'plaster', '#efe9da', isH, cx, cz, 0, 11.5, 0, 27.6, 23.0, 3.8);
       addLocalPart('box', 'plaster', '#ddd5c2', isH, cx, cz, 0, 24.0, 0, 27.8, 2.0, 4.4);
     } else if (t === 'hedge') {
-      addLocalPart('box', 'dirt', '#3b281a', isH, cx, cz, 0, 0.5, 0, 28.0, 1.0, 6.8);
+      addLocalPart('box', 'dirt', '#3b281a', isH, cx, cz, 0, 0.5, 0, 28.0, 1.0, 7.8);
       for (let bi = 0; bi < 4; bi++) {
         const bx = -10.5 + bi * 7.0;
         const bCol = bi % 2 === 0 ? '#a6876d' : '#8e7058';
-        addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, 3.5, 6.4, 1.6, 0.9);
-        addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, -3.5, 6.4, 1.6, 0.9);
+        addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, 3.8, 6.4, 1.6, 0.9);
+        addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, -3.8, 6.4, 1.6, 0.9);
       }
-      addLocalPart('box', 'foliage', '#568d3e', isH, cx, cz, 0, 11.0, 0, 28.0, 18.0, 3.8);
+      addLocalPart('box', 'foliage', '#264215', isH, cx, cz, 0, 8.5, 0, 26.0, 15.0, 3.2);
       for (let i = 0; i < 6; i++) {
         const ui = -11.5 + i * 4.6;
-        const jz = (i % 2 === 0 ? 0.4 : -0.4);
-        addLocalPart('sphere', 'foliage', '#568d3e', isH, cx, cz, ui, 7.5, 1.6, 5.8, 10.5, 3.8);
-        addLocalPart('sphere', 'foliage', '#568d3e', isH, cx, cz, ui, 7.5, -1.6, 5.8, 10.5, 3.8);
-        addLocalPart('sphere', 'foliage', '#6ea844', isH, cx, cz, ui, 16.5, 1.4, 5.6, 10.5, 3.6);
-        addLocalPart('sphere', 'foliage', '#6ea844', isH, cx, cz, ui, 16.5, -1.4, 5.6, 10.5, 3.6);
-        addLocalPart('sphere', 'foliage', '#82bd52', isH, cx, cz, ui, 24.5, jz, 5.6, 6.4, 4.4);
-        addLocalPart('sphere', 'foliage', '#98d262', isH, cx, cz, ui + 0.8, 26.8, -jz, 4.4, 3.8, 3.2);
+        const jz = (i % 2 === 0 ? 0.3 : -0.3);
+        const ryA = (i * 1.37) % 6.28, rxA = Math.sin(i * 1.7) * 0.34, rzA = Math.cos(i * 2.3) * 0.34;
+        addLocalPart('leafSprig', 'leaf_cards', '#447224', isH, cx, cz, ui, 4.5, 2.5, 6.8, 6.8, 6.8, { rx: rxA, ry: ryA, rz: rzA });
+        addLocalPart('leafSprig', 'leaf_cards', '#447224', isH, cx, cz, ui, 4.5, -2.5, 6.8, 6.8, 6.8, { rx: -rxA, ry: ryA + 1.1, rz: rzA });
+        addLocalPart('leafSprig', 'leaf_cards', '#6ea844', isH, cx, cz, ui + jz, 11.5, 2.7, 7.0, 7.0, 7.0, { rx: rxA, ry: ryA + 2.2, rz: -rzA });
+        addLocalPart('leafSprig', 'leaf_cards', '#6ea844', isH, cx, cz, ui - jz, 11.5, -2.7, 7.0, 7.0, 7.0, { rx: -rxA, ry: ryA + 3.3, rz: rzA });
+        addLocalPart('leafSprig', 'leaf_cards', '#82bd52', isH, cx, cz, ui, 18.5, 2.4, 6.8, 6.8, 6.8, { rx: rxA, ry: ryA + 4.4, rz: rzA, detail: true });
+        addLocalPart('leafSprig', 'leaf_cards', '#82bd52', isH, cx, cz, ui, 18.5, -2.4, 6.8, 6.8, 6.8, { rx: -rxA, ry: ryA + 5.1, rz: -rzA, detail: true });
+        addLocalPart('leafSprig', 'leaf_cards', '#92cc54', isH, cx, cz, ui + jz, 21.8, 1.8, 6.6, 6.2, 6.6, { rx: rxA * 0.5, ry: ryA + 0.7, rz: rzA * 0.5 });
+        addLocalPart('leafSprig', 'leaf_cards', '#92cc54', isH, cx, cz, ui - jz, 21.8, -1.8, 6.6, 6.2, 6.6, { rx: -rxA * 0.5, ry: ryA + 2.5, rz: -rzA * 0.5 });
       }
     } else if (t === 'bamboo') {
       addLocalPart('box', 'wood', '#78350f', isH, cx, cz, 0, 2.5, 0, 27.6, 1.6, 2.0);
@@ -4965,6 +4969,28 @@ function unitSphere() {
   if (!W3._uSph) { W3._uSph = new THREE.SphereGeometry(0.5, 8, 6); }
   return W3._uSph;
 }
+function unitLeafSprig() {
+  if (W3._uSprig) return W3._uSprig;
+  const pos = [], norm = [], uvs = [], idx = [];
+  const addQ = (corners, n) => {
+    const b = pos.length / 3;
+    for (const p of corners) { pos.push(p[0], p[1], p[2]); norm.push(n[0], n[1], n[2]); }
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  };
+  for (let k = 0; k < 3; k++) {
+    const a = k * (Math.PI / 3);
+    const ca = Math.cos(a) * 0.48, sa = Math.sin(a) * 0.48;
+    addQ([[-ca, -0.48, -sa], [ca, -0.48, sa], [ca * 0.92, 0.48, sa * 0.92], [-ca * 0.92, 0.48, -sa * 0.92]], [-Math.sin(a), 0.25, Math.cos(a)]);
+  }
+  addQ([[-0.48, 0.08, -0.42], [0.48, -0.04, -0.42], [0.48, -0.04, 0.42], [-0.48, 0.08, 0.42]], [0, 1, 0]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norm), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+  return (W3._uSprig = g);
+}
 function unitCylX() {
   if (!W3._uCylX) { W3._uCylX = new THREE.CylinderGeometry(0.5, 0.5, 1, 8).rotateZ(Math.PI / 2); }
   return W3._uCylX;
@@ -4975,7 +5001,7 @@ function unitCylZ() {
 }
 function disposeGroup(gr) {
   const geometries = new Set(), materials = new Set();
-  const sharedGeo = new Set([W3._ub, W3._fq, W3._cq, W3._uCyl, W3._uRoof, W3._uCone, W3._uSph, W3._uCylX, W3._uCylZ]);
+  const sharedGeo = new Set([W3._ub, W3._fq, W3._cq, W3._uCyl, W3._uRoof, W3._uCone, W3._uSph, W3._uSprig, W3._uCylX, W3._uCylZ]);
   gr.traverse(o => {
     if (o.geometry && !sharedGeo.has(o.geometry)) geometries.add(o.geometry);
     if (o.material && !o.material.userData.shared3d) materials.add(o.material);

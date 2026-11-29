@@ -118,7 +118,7 @@ for (const def of HP.CATALOG) for (let rot = 0; rot < 4; rot++) {
 }
 const visuals = builder.finish();
 // 1656 items in one tile bake into one mesh per material — not one per part.
-assert(group.children.length <= visuals.batchCount && visuals.batchCount < 25,
+assert(group.children.length <= visuals.batchCount && visuals.batchCount < 30,
   `Baked furniture must be ~1 draw per material (${group.children.length} meshes)`);
 for (const obj of group.children)
   for (const v of obj.geometry.attributes.position.array) assert(Number.isFinite(v));

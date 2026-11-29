@@ -510,22 +510,6 @@ function texture(kind) {
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
       ctx.fillRect(0, by, size, 1.2);
     }
-  } else if (kind === 'foliage') {
-    // Crisp botanical leaf relief bump map
-    ctx.fillStyle = '#555555';
-    ctx.fillRect(0, 0, size, size);
-    const leafCount = Math.min(size * 5, 3000);
-    for (let i = 0; i < leafCount; i++) {
-      const lx = rand() * size, ly = rand() * size;
-      const rx = 3.2 + rand() * 5.0, ry = rx * 0.65;
-      const ang = rand() * Math.PI * 2;
-      const v = Math.floor(130 + rand() * 115);
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.beginPath();
-      if (ctx.ellipse) ctx.ellipse(lx, ly, rx, ry, ang, 0, Math.PI * 2);
-      else ctx.arc(lx, ly, rx * 0.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
   } else if (kind === 'brick_white') {
     // Painted Whitewashed Heritage Brick
     ctx.fillStyle = '#e5dfd5';
@@ -667,6 +651,49 @@ function texture(kind) {
     for (let i = 0; i < size * 0.25; i++) {
       ctx.fillStyle = rand() > 0.5 ? 'rgba(180,170,155,0.5)' : 'rgba(120,110,95,0.5)';
       ctx.beginPath(); ctx.arc(rand() * size, rand() * size, 1.2 + rand() * 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (kind === 'leaf_cards') {
+    // Crisp alpha-cutout boxwood leaf sprig cluster (dense small oval leaves + transparent gaps)
+    ctx.clearRect(0, 0, size, size);
+    const drawLeaf = (lx, ly, len, wid, ang, shade) => {
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.48, 0);
+      ctx.quadraticCurveTo(0, -wid, len * 0.50, 0);
+      ctx.quadraticCurveTo(0, wid, -len * 0.48, 0);
+      ctx.closePath();
+      ctx.fillStyle = shade;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(22, 38, 14, 0.58)';
+      ctx.lineWidth = Math.max(1.0, size * 0.003);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.30, 0);
+      ctx.lineTo(len * 0.28, 0);
+      ctx.strokeStyle = 'rgba(218, 240, 168, 0.32)';
+      ctx.lineWidth = Math.max(0.9, size * 0.0025);
+      ctx.stroke();
+      ctx.restore();
+    };
+    const twigCenters = [
+      [0.50, 0.50, 1.0], [0.32, 0.58, 0.92], [0.68, 0.58, 0.92],
+      [0.48, 0.30, 0.92], [0.30, 0.34, 0.86], [0.70, 0.34, 0.86],
+      [0.50, 0.72, 0.88], [0.22, 0.48, 0.82], [0.78, 0.48, 0.82],
+      [0.36, 0.72, 0.80], [0.64, 0.72, 0.80]
+    ];
+    for (const [cxn, cyn, sc] of twigCenters) {
+      const cxp = cxn * size, cyp = cyn * size;
+      for (let k = 0; k < 7; k++) {
+        const ang = (k / 7) * Math.PI * 2 + (rand() - 0.5) * 0.55;
+        const dist = size * (0.025 + rand() * 0.055) * sc;
+        const lLen = size * (0.068 + rand() * 0.028) * sc;
+        const lWid = lLen * (0.62 + rand() * 0.14);
+        const v = Math.floor(190 + rand() * 52);
+        const sh = `rgb(${v},${Math.min(255, v + 14)},${Math.max(0, v - 36)})`;
+        drawLeaf(cxp + Math.cos(ang) * dist, cyp + Math.sin(ang) * dist, lLen, lWid, ang, sh);
+      }
     }
   } else if (kind === 'foliage') {
     // Bright neutral botanical boxwood/oak leaf mosaic (never darkens foliage colors)
@@ -995,11 +1022,18 @@ G.material = function (kind, color) {
       kind === 'concrete' ? 'concrete' : kind === 'marble' ? 'marble' :
       kind === 'shiplap' ? 'shiplap' : kind === 'brick_white' ? 'brick_white' :
       kind === 'brick' ? 'brick' : kind === 'stone' ? 'stone' :
-      kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : kind === 'foliage' ? 'foliage' : 'plaster'),
+      kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : kind === 'foliage' ? 'foliage' : kind === 'leaf_cards' ? 'leaf_cards' : 'plaster'),
   });
   /* sky IBL is a fill, not a second sun — keeps shadows readable      */
   m.envMapIntensity = kind === 'glass' ? 1.4 : (smooth ? 0.95 : (kind === 'stone' || kind === 'gravel' ? 0.60 : (kind === 'dirt' ? 0.35 : (kind === 'concrete' ? 0.55 : (kind === 'brick' || kind === 'brick_white' ? 0.45 : 0.5)))));
   m.userData.envBase = m.envMapIntensity;
+  if (kind === 'leaf_cards') {
+    m.alphaTest = 0.45;
+    m.side = THREE.DoubleSide;
+    m.roughness = 0.78;
+    m.envMapIntensity = 0.24;
+    m.userData.envBase = m.envMapIntensity;
+  }
   if (kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'wood' || kind === 'tile' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage') {
     m.bumpMap = bumpTexture(kind === 'brick_white' ? 'brick' : kind);
     m.bumpScale = kind === 'foliage' ? 0.28 : (kind === 'grass' ? 0.12 : (kind === 'gravel' ? 0.26 : (kind === 'dirt' ? 0.24 : (kind === 'stone' ? 0.22 : (kind === 'marble' ? 0.18 : (kind === 'fabric' ? 0.14 : (kind === 'concrete' ? 0.14 : (kind === 'shiplap' ? 0.22 : (kind === 'brick' || kind === 'brick_white' ? 0.10 : (kind === 'wood' ? 0.20 : 0.25))))))))));
@@ -1121,7 +1155,7 @@ G.vertexColorMaterial = function (kind, color) {
   const m = G.material(kind, color).clone();
   m.vertexColors = true;
   m.userData.shared3d = true;
-  if (kind === 'foliage') G.windify(m);
+  if (kind === 'foliage' || kind === 'leaf_cards') G.windify(m);
   materials.set(key, m); return m;
 };
 /* ---------- living-world hooks ---------- */
