@@ -2767,12 +2767,12 @@ function drawFenceSeg(g, s, f) {
       g.save(); g.translate(L, 0); g.fillRect(-2.2, -hb - 1.6, 4.4, Ht + 3.2); g.restore();
       break;
     case 'hedge':
-      for (let x = 2, i = 0; x < L + 3; x += 6.5, i++) {
-        g.fillStyle = HP.shade(f.c, 0.86 + (i % 3) * 0.1);
-        g.beginPath(); g.ellipse(x, (i % 2 ? 1 : -1) * 1.2, 5.2, hb * 0.95, 0, 0, 7); g.fill();
+      g.fillStyle = '#9a7b63';
+      g.fillRect(0, -hb - 1.4, L, Ht + 2.8);
+      for (let x = 2, i = 0; x < L + 2; x += 5.5, i++) {
+        g.fillStyle = HP.shade('#3b7a38', 0.88 + (i % 3) * 0.14);
+        g.beginPath(); g.ellipse(x, (i % 2 ? 1.1 : -1.1), 5.0, hb * 0.92, 0, 0, 7); g.fill();
       }
-      g.strokeStyle = HP.shade(f.c, 0.6); g.lineWidth = 1;
-      g.beginPath(); g.ellipse(L / 2, 0, L / 2 + 2, hb * 0.95, 0, 0, 7); g.stroke();
       break;
     case 'gate': {
       g.fillStyle = f.post; post(); g.save(); g.translate(L, 0); post(); g.restore();

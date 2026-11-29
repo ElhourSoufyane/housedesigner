@@ -4239,17 +4239,16 @@ F.builder = function (group) {
         const fruitCol = isLemon ? '#facc15' : '#f97316';
         const fruitDark = isLemon ? '#ca8a04' : '#ea580c';
 
-        // 1. Natural tapered tree trunk with root buttresses & boughs
-        cyl('wood', 0, 0.30, 0, 0.20, 0.60, 0.20, trunkCol);
-        cyl('wood', 0, 0.56, 0, 0.14, 0.36, 0.14, barkDark);
-        boxSlope('wood', 0, 0.15, 0.07, 0, 0.02, 0.22, 0.07, 0.07, barkDark);
-        boxSlope('wood', 0, 0.15, -0.07, 0, 0.02, -0.22, 0.07, 0.07, barkDark);
-        boxSlope('wood', 0.07, 0.15, 0, 0.22, 0.02, 0, 0.07, 0.07, barkDark);
-        boxSlope('wood', -0.07, 0.15, 0, -0.22, 0.02, 0, 0.07, 0.07, barkDark);
-        boxSlope('wood', 0, 0.50, 0, 0.16, 0.70, 0.14, 0.055, 0.055, trunkCol);
-        boxSlope('wood', 0, 0.50, 0, -0.16, 0.72, -0.12, 0.055, 0.055, trunkCol);
-        boxSlope('wood', 0, 0.54, 0, -0.14, 0.74, 0.14, 0.048, 0.048, trunkCol);
-        boxSlope('wood', 0, 0.54, 0, 0.14, 0.72, -0.14, 0.048, 0.048, trunkCol);
+        // 1. Natural tapered tree trunk with smooth organic root flare & mulch collar (no boxy tripod sticks)
+        cyl('soil', 0, 0.015, 0, 0.34, 0.03, 0.34, '#362216');
+        part('cone', 'wood', 0, 0.09, 0, 0.25, 0.18, 0.25, barkDark);
+        cyl('wood', 0, 0.34, 0, 0.17, 0.60, 0.17, trunkCol);
+        cyl('wood', 0, 0.58, 0, 0.13, 0.34, 0.13, barkDark);
+        // Smooth cylindrical upper scaffold boughs tucked into canopy
+        partSlope('cylinderX', 'wood', 0, 0.52, 0, 0.15, 0.70, 0.13, 0.055, 0.055, trunkCol);
+        partSlope('cylinderX', 'wood', 0, 0.52, 0, -0.15, 0.72, -0.11, 0.055, 0.055, trunkCol);
+        partSlope('cylinderX', 'wood', 0, 0.56, 0, -0.13, 0.74, 0.13, 0.048, 0.048, trunkCol);
+        partSlope('cylinderX', 'wood', 0, 0.56, 0, 0.13, 0.72, -0.13, 0.048, 0.048, trunkCol);
 
         // 2. Dense layered leafy citrus foliage crown
         round('foliage', 0.16, 0.64, 0.14, 0.58, 0.34, 0.58, leafDark);
@@ -4274,57 +4273,53 @@ F.builder = function (group) {
         });
 
       } else if (/^hedge(fence)?$/i.test(t)) {
-        // Manicured Boxwood Hedge with Brick Edging Border & Auto-Connected L/T/Cross Corners
+        // Lush Organic Boxwood Hedge with Brick Edging Border & Seamless L/T/Cross Corners (zero blocky boxes)
         const darkSoil = '#2a1c11';
-        const deepGreen = HP.shade(color || '#3b7a38', 0.62);
+        const deepGreen = HP.shade(color || '#3b7a38', 0.58);
         const midGreen = color || '#3b7a38';
-        const lightGreen = HP.shade(midGreen, 1.22);
-        const sunGreen = HP.shade(midGreen, 1.38);
+        const lightGreen = HP.shade(midGreen, 1.24);
+        const sunGreen = HP.shade(midGreen, 1.46);
         const brickA = '#9a7b63', brickB = '#82654f', mortar = '#5e4939';
 
         const bw = Math.max(1, Math.min(4, Math.round((it.w || def.w || 2))));
         const m = (HP.state && HP.cur && HP.cur() && HP._joinMask && it && it.x !== undefined)
           ? HP._joinMask(it) : 0;
-        // Seamless full-cell bridge extension factor across the 3px furniture inset on connected edges
         const padX = (width + 3.0) / width;
         const padZ = (depth + 3.0) / depth;
-        const x0 = (m & 4) ? -0.5 * padX : -0.46;
-        const x1 = (m & 1) ?  0.5 * padX :  0.46;
-        const z0 = (m & 8) ? -0.5 * padZ : -0.42;
-        const z1 = (m & 2) ?  0.5 * padZ :  0.42;
+        const x0 = (m & 4) ? -0.5 * padX : -0.45;
+        const x1 = (m & 1) ?  0.5 * padX :  0.45;
+        const z0 = (m & 8) ? -0.5 * padZ : -0.40;
+        const z1 = (m & 2) ?  0.5 * padZ :  0.40;
         const cxMid = (x0 + x1) * 0.5, spanX = x1 - x0;
         const czMid = (z0 + z1) * 0.5, spanZ = z1 - z0;
 
-        // 1. Organic Dark Soil Trench & Continuous Manicured Core
-        box('soil', cxMid, 0.03, czMid, spanX, 0.06, spanZ, darkSoil);
-        box('foliage', cxMid, 0.50, czMid, spanX * 0.98, 0.84, spanZ * 0.90, deepGreen);
-        box('foliage', cxMid, 0.54, czMid, spanX, 0.78, spanZ * 0.84, midGreen);
-        box('foliage', cxMid, 0.90, czMid, spanX * 0.98, 0.12, spanZ * 0.78, lightGreen);
+        // 1. Organic Dark Soil Trench + Inner Shadow Foliage Core (rounded organic mounds, no flat cube edges)
+        box('soil', cxMid, 0.025, czMid, spanX, 0.05, spanZ, darkSoil);
+        round('foliage', cxMid, 0.46, czMid, spanX * 0.94, 0.80, spanZ * 0.88, deepGreen);
 
-        // Extend foliage flush across any per-cell side connections (for L-corners & T-junctions)
+        // Extend soil & foliage seamlessly across per-cell side connections (for L-corners & T-junctions)
         const cellU = 1 / bw;
         for (let ci = 0; ci < bw; ci++) {
           const cellCx = -0.5 + (ci + 0.5) * cellU;
-          const cellW = cellU * (ci === 0 && (m & 4) || ci === bw - 1 && (m & 1) ? padX : 1.0);
           if (m & (1 << (4 + ci))) {
             const bridgeZ = (z0 - (-0.5 * padZ));
             if (bridgeZ > 0.01) {
-              box('soil', cellCx, 0.03, (-0.5 * padZ + z0) * 0.5, cellU, 0.06, bridgeZ, darkSoil);
-              box('foliage', cellCx, 0.52, (-0.5 * padZ + z0) * 0.5, cellU * 0.98, 0.82, bridgeZ + 0.06, midGreen);
-              box('foliage', cellCx, 0.90, (-0.5 * padZ + z0) * 0.5, cellU * 0.96, 0.12, bridgeZ + 0.04, lightGreen);
+              box('soil', cellCx, 0.025, (-0.5 * padZ + z0) * 0.5, cellU, 0.05, bridgeZ, darkSoil);
+              round('foliage', cellCx, 0.48, (-0.5 * padZ + z0) * 0.52, cellU * 0.95, 0.84, bridgeZ + 0.28, midGreen);
+              round('foliage', cellCx, 0.78, (-0.5 * padZ + z0) * 0.50, cellU * 0.82, 0.38, bridgeZ + 0.20, lightGreen);
             }
           }
           if (m & (1 << (8 + ci))) {
             const bridgeZ = (0.5 * padZ - z1);
             if (bridgeZ > 0.01) {
-              box('soil', cellCx, 0.03, (z1 + 0.5 * padZ) * 0.5, cellU, 0.06, bridgeZ, darkSoil);
-              box('foliage', cellCx, 0.52, (z1 + 0.5 * padZ) * 0.5, cellU * 0.98, 0.82, bridgeZ + 0.06, midGreen);
-              box('foliage', cellCx, 0.90, (z1 + 0.5 * padZ) * 0.5, cellU * 0.96, 0.12, bridgeZ + 0.04, lightGreen);
+              box('soil', cellCx, 0.025, (z1 + 0.5 * padZ) * 0.5, cellU, 0.05, bridgeZ, darkSoil);
+              round('foliage', cellCx, 0.48, (z1 + 0.5 * padZ) * 0.52, cellU * 0.95, 0.84, bridgeZ + 0.28, midGreen);
+              round('foliage', cellCx, 0.78, (z1 + 0.5 * padZ) * 0.50, cellU * 0.82, 0.38, bridgeZ + 0.20, lightGreen);
             }
           }
         }
 
-        // 2. Crisp Brick / Stone Edging Curb along every exposed cell edge
+        // 2. Crisp Brick / Stone Edging Curb along every exposed cell edge (extends cleanly across corner joins)
         const addBrickRowX = (bx0, bx1, bz, bCount) => {
           const runW = bx1 - bx0;
           if (runW <= 0.02) return;
@@ -4337,10 +4332,10 @@ F.builder = function (group) {
         const addBrickRowZ = (bx, bz0, bz1, bCount) => {
           const runD = bz1 - bz0;
           if (runD <= 0.02) return;
-          box('stone', bx, 0.025, (bz0 + bz1) * 0.5, 0.045, 0.05, runD, mortar);
+          box('stone', bx, 0.025, (bz0 + bz1) * 0.5, 0.055, 0.05, runD, mortar);
           const step = runD / bCount;
           for (let bi = 0; bi < bCount; bi++) {
-            box('stone', bx, 0.055, bz0 + (bi + 0.5) * step, 0.04, 0.07, step * 0.88, bi % 2 === 0 ? brickA : brickB);
+            box('stone', bx, 0.055, bz0 + (bi + 0.5) * step, 0.048, 0.07, step * 0.88, bi % 2 === 0 ? brickA : brickB);
           }
         };
         for (let ci = 0; ci < bw; ci++) {
@@ -4349,22 +4344,32 @@ F.builder = function (group) {
           if (!(m & (1 << (4 + ci)))) addBrickRowX(cx0, cx1, -0.455, 4);
           if (!(m & (1 << (8 + ci)))) addBrickRowX(cx0, cx1,  0.455, 4);
         }
-        if (!(m & 4)) addBrickRowZ(-0.475, -0.455, 0.455, 4);
-        if (!(m & 1)) addBrickRowZ( 0.475, -0.455, 0.455, 4);
+        if (!(m & 4)) addBrickRowZ(-0.475, z0 - 0.03, z1 + 0.03, 4);
+        if (!(m & 1)) addBrickRowZ( 0.475, z0 - 0.03, z1 + 0.03, 4);
 
-        // 3. Crisp Sculpted Boxwood Leaf Clusters along Sides & Sunlit Crown
-        const nClus = bw * 3;
-        for (let i = 0; i < nClus; i++) {
-          const fx = x0 + (i + 0.5) * (spanX / nClus);
-          const segW = (spanX / nClus) * 1.05;
-          for (const sz of [-spanZ * 0.40, spanZ * 0.40]) {
-            boxRot('foliage', fx, 0.40 + (i % 2) * 0.08, sz, segW, 0.34, spanZ * 0.22, (i * 0.25) + (sz > 0 ? 0.14 : -0.14), midGreen);
-            boxRot('foliage', fx, 0.72 - (i % 2) * 0.06, sz * 0.94, segW * 0.95, 0.28, spanZ * 0.20, (-i * 0.21) + 0.25, lightGreen);
+        // 3. Dense Multi-Scale Organic Boxwood Leaf Clusters (bushy rounded foliage with sunlit leaf tips)
+        const nCols = bw * 4;
+        for (let i = 0; i < nCols; i++) {
+          const tFrac = (i + 0.5) / nCols;
+          const fx = x0 + tFrac * spanX;
+          const wUnit = spanX / nCols;
+          const jitter = Math.sin(i * 2.3) * 0.04;
+          for (const sz of [-spanZ * 0.28, spanZ * 0.28]) {
+            round('foliage', fx, 0.28 + (i % 2) * 0.05, sz + jitter * 0.4, wUnit * 1.35, 0.46, spanZ * 0.48, deepGreen);
+            round('foliage', fx + jitter * 0.5, 0.54 + ((i + 1) % 2) * 0.06, sz, wUnit * 1.28, 0.48, spanZ * 0.46, midGreen);
+            round('foliage', fx - jitter * 0.4, 0.76 + (i % 3) * 0.03, sz * 0.78, wUnit * 1.18, 0.36, spanZ * 0.40, i % 2 === 0 ? lightGreen : midGreen);
           }
-          boxRot('foliage', fx, 0.94, (i % 2 === 0 ? 0.06 : -0.06) * spanZ, segW, 0.14, spanZ * 0.44, i * 0.18, i % 2 === 0 ? sunGreen : lightGreen);
+          round('foliage', fx, 0.86 + (i % 2) * 0.04, jitter, wUnit * 1.24, 0.30, spanZ * 0.62, lightGreen);
+          round('foliage', fx + jitter * 0.6, 0.94 + (i % 3) * 0.02, -jitter, wUnit * 0.78, 0.20, spanZ * 0.38, sunGreen);
         }
-        if (!(m & 4)) box('foliage', x0 + 0.03, 0.54, czMid, 0.07, 0.72, spanZ * 0.78, midGreen);
-        if (!(m & 1)) box('foliage', x1 - 0.03, 0.54, czMid, 0.07, 0.72, spanZ * 0.78, midGreen);
+        if (!(m & 4)) {
+          round('foliage', x0 + 0.08, 0.48, czMid, 0.22, 0.68, spanZ * 0.78, midGreen);
+          round('foliage', x0 + 0.10, 0.76, czMid, 0.18, 0.36, spanZ * 0.62, lightGreen);
+        }
+        if (!(m & 1)) {
+          round('foliage', x1 - 0.08, 0.48, czMid, 0.22, 0.68, spanZ * 0.78, midGreen);
+          round('foliage', x1 - 0.10, 0.76, czMid, 0.18, 0.36, spanZ * 0.62, lightGreen);
+        }
 
       } else if (/^fountain$/i.test(t)) {
         // Classical 2-Tier Limestone Garden Fountain (2x2 footprint, carved pedestal, cascading water sheets)
@@ -5221,12 +5226,13 @@ F.builder = function (group) {
             6.5, f % 2 === 0 ? barkDark : barkLight);
         }
 
-        // 8 Sweeping Buttress Roots anchored into yard turf
-        for (let r = 0; r < 8; r++) {
-          const ang = (r / 8) * Math.PI * 2 + 0.25;
-          const rLen = trD * (1.05 + (r % 2) * 0.28);
-          pCylSlope('wood', tx + Math.cos(ang) * trD * 0.34, 17 - (r % 2) * 3, tz + Math.sin(ang) * trD * 0.34,
-            tx + Math.cos(ang + 0.08) * rLen, 2.0, tz + Math.sin(ang + 0.08) * rLen, 8.2, barkDark);
+        // Gentle organic root flare tucked naturally into lawn turf (no awkward pipes sticking far out)
+        pCone('wood', tx, 5, tz, trD * 1.24, 10, barkDark);
+        for (let r = 0; r < 5; r++) {
+          const ang = (r / 5) * Math.PI * 2 + 0.35;
+          const rLen = trD * (0.76 + (r % 2) * 0.12);
+          pCylSlope('wood', tx + Math.cos(ang) * trD * 0.32, 9, tz + Math.sin(ang) * trD * 0.32,
+            tx + Math.cos(ang + 0.06) * rLen, 1.5, tz + Math.sin(ang + 0.06) * rLen, 6.4, barkDark);
         }
 
         // Clean Reduced Oak Boughs (just 2 balanced rising limbs — airy, unobstructed treehouse & deck):
