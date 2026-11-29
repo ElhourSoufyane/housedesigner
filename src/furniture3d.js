@@ -5183,8 +5183,10 @@ F.builder = function (group) {
           part('gable', k, px / width, py / height, pz / depth, pw / width, ph / height, pd / depth, c);
         const pHip = (k, px, py, pz, pw, ph, pd, c) =>
           part('hipRoof', k, px / width, py / height, pz / depth, pw / width, ph / height, pd / depth, c);
+        const pRound = (k, px, py, pz, sx, sy, sz, c) =>
+          round(k, px / width, py / height, pz / depth, sx / width, sy / height, sz / depth, c);
         const pLeaf = (px, py, pz, sx, sy, sz, rx, ry, rz, c) =>
-          partRotEuler('oakLeaf', 'foliage', px / width, py / height, pz / depth, sx / width, sy / height, sz / depth, rx, ry, rz, c);
+          round('foliage', px / width, py / height, pz / depth, sx / width, sy / height, sz / depth, c);
 
         const CELL = (HP && HP.CELL) || 28;
         const bw = Math.max(3, Math.round(width / CELL));
@@ -5269,30 +5271,29 @@ F.builder = function (group) {
             const ov = dPx * 0.26 / segLen;
             const col = li % 2 === 0 ? barkCol : barkDark;
             pCylSlope('wood', x0 - dx * ov, y0 - dy * ov, z0 - dz * ov, x1 + dx * ov, y1 + dy * ov, z1 + dz * ov, dPx, col);
-            pRot('wood', x1, y1, z1, dPx * 0.74, dPx * 0.74, dPx * 0.74, li * 0.8 + 0.3, col);
+            pRound('wood', x1, y1, z1, dPx * 0.94, dPx * 0.94, dPx * 0.94, col);
           }
         }
 
-        // Botanical Airy Oak Leaf Crown (spanning y=178..270 cleanly above the roof)
+        // Botanical Airy Oak Leaf Crown (smooth layered organic foliage clusters, zero polygon blocks)
         const leafPalette = ['#1e461a', '#2a5a22', '#38702b', '#498836', '#5aa042'];
         const leafCenters = [
-          [ W * 0.00, 260, -D * 0.10, 56], [ W * 0.22, 254, -D * 0.04, 50], [-W * 0.22, 252,  D * 0.00, 50],
-          [-W * 0.06, 242, -D * 0.30, 50], [ W * 0.10, 238,  D * 0.10, 46], [ W * 0.00, 272, -D * 0.08, 44],
-          [ W * 0.30, 232, -D * 0.14, 46], [-W * 0.30, 232, -D * 0.14, 46],
+          [ W * 0.00, 260, -D * 0.10, 58], [ W * 0.22, 254, -D * 0.04, 52], [-W * 0.22, 252,  D * 0.00, 52],
+          [-W * 0.06, 242, -D * 0.30, 52], [ W * 0.10, 238,  D * 0.10, 48], [ W * 0.00, 272, -D * 0.08, 46],
+          [ W * 0.30, 232, -D * 0.14, 48], [-W * 0.30, 232, -D * 0.14, 48],
           [safeX0 - 12, 198, -D * 0.04, 46], [safeX0 - 22, 206,  D * 0.10, 42],
           [safeX1 + 10, 198, -D * 0.16, 46], [safeX1 + 18, 204,  D * 0.02, 42]
         ];
         const leafScale = Math.max(0.98, Math.min(1.48, Math.min(W, D) / 160));
         leafCenters.forEach(([cx, cy, cz, baseD], ci) => {
           const s = baseD * leafScale;
-          for (let sub = 0; sub < 2; sub++) {
+          for (let sub = 0; sub < 3; sub++) {
             const seed = ci * 7 + sub * 13;
-            const ox = Math.sin(seed * 1.7) * s * 0.22;
-            const oy = Math.cos(seed * 1.3) * s * 0.10;
-            const oz = Math.cos(seed * 2.1) * s * 0.22;
+            const ox = Math.sin(seed * 1.7) * s * 0.24;
+            const oy = Math.cos(seed * 1.3) * s * 0.12;
+            const oz = Math.cos(seed * 2.1) * s * 0.24;
             const col = leafPalette[(ci + sub * 2) % leafPalette.length];
-            pLeaf(cx + ox, cy + oy, cz + oz, s * (1.12 - sub * 0.10), s * (0.66 + (sub % 2) * 0.10), s * (1.08 - sub * 0.10),
-              Math.sin(seed) * 0.26, seed * 0.72, Math.cos(seed) * 0.24, col);
+            pRound('foliage', cx + ox, cy + oy, cz + oz, s * (1.02 - sub * 0.14), s * (0.64 + (sub % 2) * 0.08), s * (0.98 - sub * 0.14), col);
           }
         });
 
