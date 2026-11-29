@@ -4329,16 +4329,19 @@ F.builder = function (group) {
         const bridgeSpanW = cellU * (20.0 / 28.0);
         const sprigW = 7.4 / width, sprigH = 7.0 / height, sprigD = 7.4 / depth;
         const addSprig = (px, py, pz, sc, seed, col, det) => {
-          const rx = Math.sin(seed * 1.7) * 0.38;
+          const rx = Math.sin(seed * 1.7) * 0.32;
           const ry = (seed * 1.37) % 6.28;
-          const rz = Math.cos(seed * 2.3) * 0.38;
+          const rz = Math.cos(seed * 2.3) * 0.32;
           partRotEuler('leafSprig', 'leaf_cards', px, py, pz, sprigW * sc, sprigH * sc, sprigD * sc, rx, ry, rz, col, det);
         };
-        // Realistic Buxus (boxwood) bark gradient: weathered pale ash-tan base -> corky tan forks -> olive-tan twigs -> young green shoots
-        const barkBase = '#7a6f60', barkFork = '#8e8270', barkTwig = '#736f4f', shootGreen = '#4d6b2b';
-        const innerShade = HP.shade(midGreen, 0.48);
+        // Smooth matte Buxus (boxwood) bark gradient: silvery pale gray-tan base -> corky beige forks -> olive-tan twigs -> green shoots
+        const barkBase = '#9e9584', barkFork = '#918972', barkTwig = '#73764d', shootGreen = '#577633';
+        const innerShade = HP.shade(midGreen, 0.50);
+        const addNode = (jx, jy, jz, diaPx, col, det) => {
+          part('sphere', 'plaster', jx, jy, jz, (diaPx * 1.04) / width, (diaPx * 1.04) / height, (diaPx * 1.04) / depth, col, det);
+        };
         const addBranch = (bx0, by0, bz0, bx1, by1, bz1, diaPx, col, det) => {
-          partSlope('cylinderX', 'wood', bx0, by0, bz0, bx1, by1, bz1, diaPx / height, diaPx / depth, col, det);
+          partSlope('cylinderX', 'plaster', bx0, by0, bz0, bx1, by1, bz1, diaPx / height, diaPx / depth, col, det);
         };
         const populateLeafSegment = (sx0, sx1, sz0, sz1, nX, endL, endR) => {
           const sW = sx1 - sx0, sD = sz1 - sz0;
@@ -4347,55 +4350,79 @@ F.builder = function (group) {
           const clampX = x => Math.max(sx0 + 0.025, Math.min(sx1 - 0.025, x));
           const clampZ = z => Math.max(sz0 + 0.04, Math.min(sz1 - 0.04, z));
 
-          // Slender dichotomous Y-branching boxwood stems (~1.6cm -> 1.0cm -> 0.6cm -> 0.4cm green shoots) + interior shade leaves
+          // Continuous curved boxwood stems + welded nodal joints + interwoven neighbor cross-branches + shoot-anchored foliage
           const nStems = Math.max(2, Math.round(nX * 0.52));
           const stepX = sW / nStems;
+          const forks = [];
           for (let si = 0; si < nStems; si++) {
             const seed = si * 7.3 + sx0 * 19 + sz0 * 11;
             const j1 = Math.sin(seed * 1.7), j2 = Math.cos(seed * 2.3), j3 = Math.sin(seed * 3.1);
-            const baseX = sx0 + (si + 0.5) * stepX + j1 * stepX * 0.16;
+            const baseX = sx0 + (si + 0.5) * stepX + j1 * stepX * 0.14;
             const baseZ = zMid + j2 * sD * 0.12;
+            const bendX = clampX(baseX + j2 * stepX * 0.08);
+            const bendY = 0.10;
+            const bendZ = clampZ(baseZ - j1 * sD * 0.05);
             const forkX = clampX(baseX + j3 * stepX * 0.14);
-            const forkY = 0.16 + ((si % 3) * 0.025);
-            const forkZ = clampZ(baseZ + j1 * sD * 0.06);
-            addBranch(baseX, 0.03, baseZ, forkX, forkY, forkZ, 0.95, barkBase, false);
+            const forkY = 0.20 + ((si % 3) * 0.025);
+            const forkZ = clampZ(baseZ + j1 * sD * 0.07);
+            addBranch(baseX, 0.02, baseZ, bendX, bendY, bendZ, 0.88, barkBase, false);
+            addNode(bendX, bendY, bendZ, 0.86, barkBase, false);
+            addBranch(bendX, bendY, bendZ, forkX, forkY, forkZ, 0.78, barkBase, false);
+            addNode(forkX, forkY, forkZ, 0.76, barkFork, false);
+            forks.push([forkX, forkY, forkZ]);
 
-            // 2 asymmetric primary Y-forks from the root crown
+            // 2 curved asymmetric primary branches from the nodal collar
             for (let f1 = 0; f1 < 2; f1++) {
               const dir1 = f1 === 0 ? -1 : 1;
               const s1 = seed + f1 * 5.7;
               const p1x = clampX(forkX + dir1 * stepX * (0.20 + Math.abs(Math.sin(s1)) * 0.16));
-              const p1y = forkY + 0.18 + Math.abs(Math.cos(s1)) * 0.08;
-              const p1z = clampZ(forkZ + dir1 * sD * (0.14 + Math.sin(s1 * 1.9) * 0.08));
-              addBranch(forkX, forkY, forkZ, p1x, p1y, p1z, 0.56, barkFork, false);
+              const p1y = forkY + 0.18 + Math.abs(Math.cos(s1)) * 0.07;
+              const p1z = clampZ(forkZ + dir1 * sD * (0.14 + Math.sin(s1 * 1.9) * 0.07));
+              const m1x = (forkX + p1x) * 0.5 + dir1 * stepX * 0.04;
+              const m1y = (forkY + p1y) * 0.5 - 0.02;
+              const m1z = (forkZ + p1z) * 0.5 + Math.cos(s1) * sD * 0.03;
+              addBranch(forkX, forkY, forkZ, m1x, m1y, m1z, 0.56, barkFork, false);
+              addNode(m1x, m1y, m1z, 0.52, barkFork, false);
+              addBranch(m1x, m1y, m1z, p1x, p1y, p1z, 0.46, barkFork, false);
+              addNode(p1x, p1y, p1z, 0.44, barkTwig, false);
 
-              // Interior shaded leaf cluster nestled at lower/mid fork
-              addSprig(p1x, p1y + 0.04, clampZ(p1z * 0.6 + zMid * 0.4), 0.96, s1 * 3 + 1, f1 === 0 ? deepShadow : innerShade, false);
+              // Shoot cluster sprouting right out of primary fork node
+              addSprig(p1x, p1y + 0.05, p1z, 0.96, s1 * 3 + 1, f1 === 0 ? shadeGreen : innerShade, false);
 
-              // 2 diverging olive-tan secondary branchlets per primary fork
+              // 2 diverging olive-tan branchlets per primary fork
               for (let f2 = 0; f2 < 2; f2++) {
                 const dir2 = f2 === 0 ? -1 : 1;
                 const s2 = s1 * 1.3 + f2 * 3.9;
                 const p2x = clampX(p1x + dir2 * stepX * (0.16 + Math.abs(Math.cos(s2)) * 0.14));
-                const p2y = Math.min(0.68, p1y + 0.16 + Math.abs(Math.sin(s2)) * 0.08);
+                const p2y = Math.min(0.68, p1y + 0.16 + Math.abs(Math.sin(s2)) * 0.07);
                 const p2z = clampZ(p1z + (f2 === 0 ? -dir1 : dir1) * sD * 0.12);
-                addBranch(p1x, p1y, p1z, p2x, p2y, p2z, 0.34, barkTwig, false);
+                addBranch(p1x, p1y, p1z, p2x, p2y, p2z, 0.30, barkTwig, false);
+                addNode(p2x, p2y, p2z, 0.28, barkTwig, false);
 
-                // 2 fine young green shoots reaching into interior shade foliage tufts
+                // 2 fine young green shoots ending directly inside interior leafy shoot cards
                 for (let f3 = 0; f3 < 2; f3++) {
                   const s3 = s2 * 1.7 + f3 * 4.1;
                   const p3x = clampX(p2x + (f3 === 0 ? -1 : 1) * stepX * 0.14);
-                  const p3y = Math.min(0.80, p2y + 0.12 + (f3 % 2) * 0.04);
+                  const p3y = Math.min(0.79, p2y + 0.11 + (f3 % 2) * 0.03);
                   const p3z = clampZ(p2z + Math.sin(s3) * sD * 0.12);
-                  addBranch(p2x, p2y, p2z, p3x, p3y, p3z, 0.22, shootGreen, true);
-                  if ((si + f1 + f2 + f3) % 2 === 0) {
-                    addSprig(p3x, p3y - 0.02, p3z, 0.92, s3 * 5, f3 === 0 ? shadeGreen : innerShade, true);
-                  }
+                  addBranch(p2x, p2y, p2z, p3x, p3y, p3z, 0.18, shootGreen, true);
+                  addSprig(p3x, p3y + 0.03, p3z, 0.94, s3 * 5, f3 === 0 ? shadeGreen : innerShade, false);
                 }
               }
             }
 
-            // Lush interior shade foliage bed from root base through center canopy
+            // Interlocking lateral cross-branch bridging to previous stem so hedge framework weaves continuously
+            if (si > 0) {
+              const prev = forks[si - 1];
+              const weaveY = (prev[1] + forkY) * 0.5 + 0.16;
+              const weaveZ = zMid + (si % 2 === 0 ? 1 : -1) * sD * 0.10;
+              const weaveX = (prev[0] + forkX) * 0.5;
+              addBranch(prev[0], prev[1], prev[2], weaveX, weaveY, weaveZ, 0.36, barkFork, false);
+              addBranch(weaveX, weaveY, weaveZ, forkX, forkY + 0.22, zMid - (si % 2 === 0 ? 1 : -1) * sD * 0.08, 0.30, barkTwig, false);
+              addSprig(weaveX, weaveY + 0.04, weaveZ, 0.98, si * 19 + 3, deepShadow, false);
+            }
+
+            // Lush interior shade shoots from root base through center canopy
             addSprig(forkX, 0.14, zMid - sD * 0.16, 1.04, si * 5 + 1, deepShadow, false);
             addSprig(forkX + stepX * 0.22, 0.16, zMid + sD * 0.16, 1.04, si * 5 + 3, deepShadow, false);
             addSprig(forkX, 0.28, zMid, 1.04, si * 6 + 4, innerShade, false);

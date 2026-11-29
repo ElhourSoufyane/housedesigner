@@ -2491,14 +2491,14 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
         addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, 3.8, 6.4, 1.6, 0.9);
         addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, -3.8, 6.4, 1.6, 0.9);
       }
-      // Tapered pale ash-tan boxwood Y-branching -> olive branchlets -> green shoots & interior shade foliage
+      // Continuous smooth matte pale gray-tan boxwood stems + woven cross-twigs & shoot-anchored interior shade foliage
       for (let si = 0; si < 3; si++) {
         const su = -8.5 + si * 8.5;
-        addLocalPart('cyl', 'wood', '#7a6f60', isH, cx, cz, su, 2.5, 0, 0.9, 4.2, 0.9, { rz: isH ? (si % 2 === 0 ? 0.12 : -0.12) : 0, rx: isH ? 0 : (si % 2 === 0 ? 0.12 : -0.12) });
-        addLocalPart('cyl', 'wood', '#8e8270', isH, cx, cz, su - 1.2, 7.2, 0.9, 0.55, 7.5, 0.55, { rx: isH ? 0.35 : -0.35, rz: isH ? 0.35 : 0.35 });
-        addLocalPart('cyl', 'wood', '#8e8270', isH, cx, cz, su + 1.2, 7.2, -0.9, 0.55, 7.5, 0.55, { rx: isH ? -0.35 : 0.35, rz: isH ? -0.35 : -0.35 });
-        addLocalPart('cyl', 'wood', '#736f4f', isH, cx, cz, su - 2.0, 13.0, -0.6, 0.34, 7.0, 0.34, { rx: isH ? -0.40 : 0.32, rz: isH ? 0.42 : -0.32, detail: true });
-        addLocalPart('cyl', 'wood', '#4d6b2b', isH, cx, cz, su + 1.8, 15.0, 0.7, 0.24, 6.5, 0.24, { rx: isH ? 0.32 : -0.42, rz: isH ? -0.45 : 0.35, detail: true });
+        addLocalPart('cyl', 'plaster', '#9e9584', isH, cx, cz, su, 2.5, 0, 0.85, 4.4, 0.85, { rz: isH ? (si % 2 === 0 ? 0.12 : -0.12) : 0, rx: isH ? 0 : (si % 2 === 0 ? 0.12 : -0.12) });
+        addLocalPart('cyl', 'plaster', '#918972', isH, cx, cz, su - 1.2, 7.2, 0.9, 0.50, 7.8, 0.50, { rx: isH ? 0.35 : -0.35, rz: isH ? 0.35 : 0.35 });
+        addLocalPart('cyl', 'plaster', '#918972', isH, cx, cz, su + 1.2, 7.2, -0.9, 0.50, 7.8, 0.50, { rx: isH ? -0.35 : 0.35, rz: isH ? -0.35 : -0.35 });
+        addLocalPart('cyl', 'plaster', '#73764d', isH, cx, cz, su - 2.0, 13.0, -0.6, 0.30, 7.2, 0.30, { rx: isH ? -0.40 : 0.32, rz: isH ? 0.42 : -0.32, detail: true });
+        addLocalPart('cyl', 'plaster', '#577633', isH, cx, cz, su + 1.8, 15.0, 0.7, 0.20, 6.5, 0.20, { rx: isH ? 0.32 : -0.42, rz: isH ? -0.45 : 0.35, detail: true });
         addLocalPart('leafSprig', 'leaf_cards', '#254215', isH, cx, cz, su, 8.0, 0, 6.6, 6.6, 6.6, { rx: 0.25, ry: si * 1.9, rz: -0.25 });
         addLocalPart('leafSprig', 'leaf_cards', '#365a20', isH, cx, cz, su + 2.0, 14.0, 0.4, 6.6, 6.6, 6.6, { rx: -0.2, ry: si * 2.7 + 1.0, rz: 0.2 });
         addLocalPart('leafSprig', 'leaf_cards', '#446e26', isH, cx, cz, su - 1.5, 16.8, -0.4, 6.4, 6.4, 6.4, { rx: 0.2, ry: si * 1.3 + 2.1, rz: -0.2, detail: true });

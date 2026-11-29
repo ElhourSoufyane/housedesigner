@@ -653,7 +653,7 @@ function texture(kind) {
       ctx.beginPath(); ctx.arc(rand() * size, rand() * size, 1.2 + rand() * 1.8, 0, Math.PI * 2); ctx.fill();
     }
   } else if (kind === 'leaf_cards') {
-    // Crisp alpha-cutout boxwood leaf sprig cluster (dense small oval leaves + transparent gaps)
+    // Botanical Buxus sempervirens leafy shoots: branching green/olive twig spines + attached opposite oval leaves via petioles (no harsh black outlines)
     ctx.clearRect(0, 0, size, size);
     const drawLeaf = (lx, ly, len, wid, ang, shade) => {
       ctx.save();
@@ -666,35 +666,68 @@ function texture(kind) {
       ctx.closePath();
       ctx.fillStyle = shade;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(22, 38, 14, 0.58)';
-      ctx.lineWidth = Math.max(1.0, size * 0.003);
+      ctx.strokeStyle = 'rgba(38, 56, 20, 0.16)';
+      ctx.lineWidth = Math.max(0.7, size * 0.0018);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(-len * 0.30, 0);
-      ctx.lineTo(len * 0.28, 0);
-      ctx.strokeStyle = 'rgba(218, 240, 168, 0.32)';
-      ctx.lineWidth = Math.max(0.9, size * 0.0025);
+      ctx.moveTo(-len * 0.34, 0);
+      ctx.lineTo(len * 0.30, 0);
+      ctx.strokeStyle = 'rgba(228, 244, 182, 0.34)';
+      ctx.lineWidth = Math.max(0.8, size * 0.0022);
       ctx.stroke();
       ctx.restore();
     };
-    const twigCenters = [
-      [0.50, 0.50, 1.0], [0.32, 0.58, 0.92], [0.68, 0.58, 0.92],
-      [0.48, 0.30, 0.92], [0.30, 0.34, 0.86], [0.70, 0.34, 0.86],
-      [0.50, 0.72, 0.88], [0.22, 0.48, 0.82], [0.78, 0.48, 0.82],
-      [0.36, 0.72, 0.80], [0.64, 0.72, 0.80]
-    ];
-    for (const [cxn, cyn, sc] of twigCenters) {
-      const cxp = cxn * size, cyp = cyn * size;
-      for (let k = 0; k < 7; k++) {
-        const ang = (k / 7) * Math.PI * 2 + (rand() - 0.5) * 0.55;
-        const dist = size * (0.025 + rand() * 0.055) * sc;
-        const lLen = size * (0.068 + rand() * 0.028) * sc;
-        const lWid = lLen * (0.62 + rand() * 0.14);
-        const v = Math.floor(190 + rand() * 52);
-        const sh = `rgb(${v},${Math.min(255, v + 14)},${Math.max(0, v - 36)})`;
-        drawLeaf(cxp + Math.cos(ang) * dist, cyp + Math.sin(ang) * dist, lLen, lWid, ang, sh);
+    const drawShoot = (x0, y0, cx, cy, x1, y1, stemCol, w0, pairs) => {
+      // Smooth curved twig spine
+      ctx.beginPath();
+      ctx.moveTo(x0 * size, y0 * size);
+      ctx.quadraticCurveTo(cx * size, cy * size, x1 * size, y1 * size);
+      ctx.strokeStyle = stemCol;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.8, size * w0);
+      ctx.stroke();
+      // Opposite leaf pairs attached directly via short petioles along the curved stem
+      for (let i = 0; i < pairs; i++) {
+        const t = 0.16 + (i / Math.max(1, pairs - 1)) * 0.78;
+        const mt = 1 - t;
+        const px = (mt * mt * x0 + 2 * mt * t * cx + t * t * x1) * size;
+        const py = (mt * mt * y0 + 2 * mt * t * cy + t * t * y1) * size;
+        const tx = 2 * mt * (cx - x0) + 2 * t * (x1 - cx);
+        const ty = 2 * mt * (cy - y0) + 2 * t * (y1 - cy);
+        const stemAng = Math.atan2(ty, tx);
+        const scale = 1.0 - t * 0.22;
+        for (const side of [-1, 1]) {
+          const leafAng = stemAng + side * (0.72 + (rand() - 0.5) * 0.18);
+          const pet = size * 0.015 * scale;
+          const lLen = size * (0.064 + rand() * 0.018) * scale;
+          const lWid = lLen * (0.52 + rand() * 0.10);
+          // Petiole connector from twig node to leaf base
+          const bx = px + Math.cos(leafAng) * pet;
+          const by = py + Math.sin(leafAng) * pet;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(bx, by);
+          ctx.strokeStyle = stemCol;
+          ctx.lineWidth = Math.max(1.2, size * 0.0045);
+          ctx.stroke();
+          const v = Math.floor(194 + rand() * 48);
+          const sh = `rgb(${v},${Math.min(255, v + 14)},${Math.max(0, v - 38)})`;
+          drawLeaf(bx + Math.cos(leafAng) * (lLen * 0.44), by + Math.sin(leafAng) * (lLen * 0.44), lLen, lWid, leafAng, sh);
+        }
       }
-    }
+      // Terminal bud leaf pair at tip
+      const tipAng = Math.atan2(y1 - cy, x1 - cx);
+      const tLen = size * 0.056;
+      const v = Math.floor(210 + rand() * 40);
+      drawLeaf(x1 * size + Math.cos(tipAng) * tLen * 0.35, y1 * size + Math.sin(tipAng) * tLen * 0.35, tLen, tLen * 0.50, tipAng, `rgb(${v},${Math.min(255, v + 12)},${v - 34})`);
+    };
+    drawShoot(0.50, 0.96, 0.52, 0.52, 0.48, 0.08, '#b4be86', 0.012, 8);
+    drawShoot(0.50, 0.84, 0.32, 0.58, 0.14, 0.24, '#acb87e', 0.009, 6);
+    drawShoot(0.50, 0.80, 0.68, 0.56, 0.86, 0.26, '#acb87e', 0.009, 6);
+    drawShoot(0.49, 0.56, 0.36, 0.32, 0.22, 0.10, '#bcd082', 0.008, 5);
+    drawShoot(0.49, 0.52, 0.64, 0.30, 0.78, 0.12, '#bcd082', 0.008, 5);
+    drawShoot(0.50, 0.90, 0.44, 0.70, 0.34, 0.46, '#a4b278', 0.008, 4);
+    drawShoot(0.50, 0.88, 0.56, 0.68, 0.66, 0.44, '#a4b278', 0.008, 4);
   } else if (kind === 'foliage') {
     // Bright neutral botanical boxwood/oak leaf mosaic (never darkens foliage colors)
     ctx.fillStyle = '#b4beac';
