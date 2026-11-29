@@ -2820,7 +2820,7 @@ function drawItems(g, vb) {
       if ((f.x + f.w) * C + pad < vb.x0 || f.x * C - pad > vb.x1 ||
           (f.y + f.h) * C + pad < vb.y0 || f.y * C - pad > vb.y1) continue;
     }
-    if (it.type === 'rangehood') b3.push(it);
+    if (it.type === 'rangehood' || d.ceilingLight || it.type === 'ceilingfan' || it.type === 'acceiling') b3.push(it);
     else if (d.hangs) b4.push(it);
     else if (d.onTop) b2.push(it);
     else if (HP.canSitOnSurface && HP.canSitOnSurface(it.type)) b1.push(it);
@@ -2973,6 +2973,87 @@ function drawOverlays(g) {
     g.beginPath(); g.arc((f.x + f.w) * C - 3, f.y * C - 3, 6, 0, 7); g.fill();
     g.fillStyle = '#fff'; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('⟳', (f.x + f.w) * C - 3, f.y * C - 3);
+  }
+  // wall switch <-> ceiling light wiring lines & green-highlight pick boxes
+  {
+    const list = (HP.cur && HP.cur() && HP.cur().furniture) || [];
+    const lp = HP.linkPick;
+    const activeItem = (lp && lp.source) || HP.selected;
+    const itemCenter = (it) => {
+      const f = HP.footprint(it);
+      let cx = (f.x + f.w / 2) * C, cy = (f.y + f.h / 2) * C;
+      const d = HP.itemDef(it.type);
+      if (d && d.hangs) {
+        const hs = it.hang || HP.hangSide(it.type, it.x, it.y, it.rot);
+        if (hs === 'n') cy -= C * 0.34; else if (hs === 's') cy += C * 0.34;
+        else if (hs === 'w') cx -= C * 0.34; else if (hs === 'e') cx += C * 0.34;
+      }
+      return { x: cx, y: cy };
+    };
+    if (activeItem && (HP.isWallSwitch(activeItem) || HP.isCeilingLight(activeItem))) {
+      const pairs = [];
+      if (HP.isWallSwitch(activeItem)) {
+        for (const lt of HP.switchLinks(activeItem)) pairs.push([activeItem, lt]);
+      } else {
+        for (const sw of HP.lightSwitches(activeItem)) pairs.push([sw, activeItem]);
+      }
+      for (const [sw, lt] of pairs) {
+        const a = itemCenter(sw), b = itemCenter(lt);
+        g.save();
+        g.strokeStyle = '#22c55e';
+        g.lineWidth = 2.2;
+        g.setLineDash([6, 4]);
+        g.beginPath();
+        g.moveTo(a.x, a.y);
+        g.lineTo(b.x, b.y);
+        g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = '#22c55e';
+        g.beginPath(); g.arc(a.x, a.y, 4, 0, 7); g.fill();
+        g.beginPath(); g.arc(b.x, b.y, 4, 0, 7); g.fill();
+        g.restore();
+      }
+    }
+    if (lp && lp.source) {
+      const src = list.find(f => f === lp.source || f.id === lp.source.id);
+      if (src) {
+        const sf = HP.footprint(src);
+        g.save();
+        g.strokeStyle = '#f59e0b';
+        g.lineWidth = 2.8;
+        g.strokeRect(sf.x * C - 4, sf.y * C - 4, sf.w * C + 8, sf.h * C + 8);
+        const isTarget = lp.kind === 'pick-lights' ? HP.isCeilingLight : HP.isWallSwitch;
+        const linkedSet = new Set(
+          lp.kind === 'pick-lights'
+            ? HP.switchLinks(src).map(x => x.id)
+            : HP.lightSwitches(src).map(x => x.id)
+        );
+        for (const tgt of list) {
+          if (!isTarget(tgt)) continue;
+          const tf = HP.footprint(tgt);
+          const tx = tf.x * C - 3, ty = tf.y * C - 3, tw = tf.w * C + 6, th = tf.h * C + 6;
+          const linked = linkedSet.has(tgt.id);
+          g.fillStyle = linked ? 'rgba(34, 197, 94, 0.30)' : 'rgba(34, 197, 94, 0.16)';
+          g.fillRect(tx, ty, tw, th);
+          g.strokeStyle = linked ? '#16a34a' : '#22c55e';
+          g.lineWidth = linked ? 3 : 2.2;
+          g.strokeRect(tx, ty, tw, th);
+          const tag = linked ? 'LINKED ✓' : 'PICK';
+          g.font = 'bold 9px "Segoe UI", sans-serif';
+          const pillW = g.measureText(tag).width + 8;
+          const bx = tx + tw / 2, by = ty - 7;
+          g.fillStyle = linked ? '#15803d' : '#16a34a';
+          g.beginPath();
+          if (g.roundRect) g.roundRect(bx - pillW / 2, by - 6, pillW, 12, 3);
+          else g.rect(bx - pillW / 2, by - 6, pillW, 12);
+          g.fill();
+          g.fillStyle = '#fff';
+          g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(tag, bx, by);
+        }
+        g.restore();
+      }
+    }
   }
   // selection outline for door / window
   if (HP.selectedFeature) {

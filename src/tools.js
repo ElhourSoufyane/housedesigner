@@ -35,6 +35,32 @@ HP.selSet = function () {
 /* ---------------- select / move ---------------- */
 const selectTool = {
   down(p) {
+    if (HP.linkPick) {
+      const lp = HP.linkPick;
+      const src = HP.cur().furniture.find(f => f === lp.source || f.id === lp.source.id);
+      if (!src) { HP.linkPick = null; HP.refreshContext(); HP.markDirty(); }
+      else {
+        const fx = p.wx / HP.CELL, fy = p.wy / HP.CELL;
+        const isTarget = lp.kind === 'pick-lights' ? HP.isCeilingLight : HP.isWallSwitch;
+        const targets = HP.cur().furniture.filter(isTarget);
+        const hit = targets.find(t => {
+          const f = HP.footprint(t);
+          return fx >= f.x && fx < f.x + f.w && fy >= f.y && fy < f.y + f.h;
+        });
+        if (hit) {
+          const sw = lp.kind === 'pick-lights' ? src : hit;
+          const lt = lp.kind === 'pick-lights' ? hit : src;
+          const added = HP.toggleSwitchLink(sw, lt);
+          const def = HP.itemDef(hit.type);
+          HP.status((added ? 'Linked ' : 'Unlinked ') + ((def && def.name) || hit.type) + ' — tap more or Esc to finish');
+          drag = null;
+          return;
+        }
+        // Clicking empty space or non-target exits pick mode cleanly
+        HP.linkPick = null;
+        HP.refreshContext(); HP.markDirty();
+      }
+    }
     const it = HP.itemAt(p.cx, p.cy, p.wx, p.wy);
     const mouse = !p.e || p.e.pointerType === 'mouse';
     if (it) {
@@ -371,8 +397,10 @@ const eraseTool = {
     if (!drag.pushed) { HP.pushUndo(); drag.pushed = true; }
     if (it) {
       const members = HP.groupOf(it);               // connected pieces erase as one
+      const removedIds = new Set(members.map(m => m.id).filter(id => id !== undefined));
       HP.cur().furniture = HP.cur().furniture.filter(f => !members.includes(f));
-      if (members.includes(HP.selected)) HP.selected = null;
+      if (HP.pruneSwitchLinks) HP.pruneSwitchLinks(removedIds);
+      if (members.includes(HP.selected)) { HP.selected = null; HP.linkPick = null; }
     }
     if (k && !HP.editingInterior) {
       delete HP.cur().walls[k];
@@ -569,8 +597,10 @@ HP.deleteSelected = function () {
   const it = HP.selected; if (!it) return;
   HP.pushUndo();
   const members = HP.selSet();                      // marquee set or connected piece
+  const removedIds = new Set(members.map(m => m.id).filter(id => id !== undefined));
   HP.cur().furniture = HP.cur().furniture.filter(f => !members.includes(f));
-  HP.selected = null; HP.selectedSet = [];
+  if (HP.pruneSwitchLinks) HP.pruneSwitchLinks(removedIds);
+  HP.selected = null; HP.selectedSet = []; HP.linkPick = null;
   if (members.some(m => /^garagedoor/i.test(m.type))) HP.invalidateRegions();
   HP.saveState(); HP.markDirty(); HP.refreshContext();
 };

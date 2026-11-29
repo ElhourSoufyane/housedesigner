@@ -32,7 +32,7 @@ function restore(snap) {
       HP.exitInterior();
     }
   }
-  HP.selected = null; HP.pending = null; HP.ghost = null; HP.selectedRoom = null; HP.selectedSet = [];
+  HP.selected = null; HP.pending = null; HP.ghost = null; HP.selectedRoom = null; HP.selectedSet = []; HP.linkPick = null;
   if (HP.invalidateFloors) HP.invalidateFloors();
   HP.invalidateRegions();
   HP.refreshContext();
@@ -163,7 +163,7 @@ HP.newSizedPlot = function (w, h) {
   HP.state = HP.newEmpty(w, h);
   HP.applyGridSize();
   HP.nextId = Math.max(1, HP.maxFurnitureId() + 1);
-  HP.selected = null; HP.pending = null; HP.ghost = null; HP.selectedRoom = null; HP.selectedSet = [];
+  HP.selected = null; HP.pending = null; HP.ghost = null; HP.selectedRoom = null; HP.selectedSet = []; HP.linkPick = null;
   if (HP.resetLayers) HP.resetLayers();
   HP.invalidateRegions(); HP.saveState(); HP.updateUndoButtons(); HP.refreshContext();
   if (HP.updateFloorUI) HP.updateFloorUI();
@@ -177,7 +177,7 @@ HP.loadPreset = function (id) {
   HP.state = HP.migrate(p.build());
   HP.applyGridSize();
   HP.nextId = HP.maxFurnitureId() + 1;
-  HP.selected = null; HP.pending = null; HP.ghost = null; HP.selectedRoom = null; HP.selectedSet = [];
+  HP.selected = null; HP.pending = null; HP.ghost = null; HP.selectedRoom = null; HP.selectedSet = []; HP.linkPick = null;
   if (HP.resetLayers) HP.resetLayers();
   HP.invalidateRegions(); HP.saveState(); HP.updateUndoButtons(); HP.refreshContext();
   if (HP.updateFloorUI) HP.updateFloorUI();
@@ -284,7 +284,7 @@ HP.importFile = function (file) {
       HP.state = HP.migrate(st);
       HP.applyGridSize();
       HP.nextId = Math.max(data.nextId || 0, HP.maxFurnitureId() + 1);
-      HP.selected = null; HP.pending = null; HP.ghost = null; HP.selectedRoom = null; HP.selectedSet = [];
+      HP.selected = null; HP.pending = null; HP.ghost = null; HP.selectedRoom = null; HP.selectedSet = []; HP.linkPick = null;
       if (HP.resetLayers) HP.resetLayers();
   HP.invalidateRegions(); HP.saveState(); HP.refreshContext();
       if (HP.updateFloorUI) HP.updateFloorUI();

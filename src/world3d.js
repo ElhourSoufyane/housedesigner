@@ -152,6 +152,7 @@ function buildLampPool(n) {
   }
 }
 function assignLamps(night) {
+  if (!camera) return;
   const p = camera.position, srcs = W3.lamps || [];
   const V = HP.cull3d;
   if (night < 0.03 || srcs.length === 0) {
@@ -168,7 +169,9 @@ function assignLamps(night) {
   const cand = srcs
     .filter(s => {
       if (s.on === false || (s.it && s.it.on === false)) return false;
-      const lampFloor = Math.max(0, Math.floor(((s.y || 0) + 0.1) / WALL_H));
+      const lampFloor = (s.it && s.it._levelIdx !== undefined)
+        ? s.it._levelIdx
+        : Math.max(0, Math.floor(((s.y || 0) + 0.1) / WALL_H));
       if (lampFloor !== camFloor) return false;
 
       // Strict line of sight check: solid walls and closed doors block light from bleeding through
@@ -450,6 +453,9 @@ const H3D = [
   [/lounger/i, 22],
   [/wheelbarrow/i, 16],
   [/diveboard/i, 24],
+  [/plantermix/i, 26],
+  [/planterurn/i, 28],
+  [/cordylinepot/i, 34],
   [/planter$/i, 14],
   [/gnome/i, 14],
   [/firepit/i, 12],
@@ -595,7 +601,7 @@ const H3D = [
   [/^chair$|dining.*chair/i, 25],
   [/daybed|futon/i, 20],
   [/sofa|couch|sectional|chester|loveseat|settee|tuxedo|camel3|track[234]|velvet3|boucle3|midcen|armless3|sleeper|recamier|chaise/i, 32],
-  [/armchair|recliner|tubchair/i, 28],
+  [/pumpkinchair|lazychair|scallopchair|armchair|recliner|tubchair/i, 26],
   [/chair|stool|bench|seat|ottoman/i, 22],
   [/buffet|sideboard/i, 24],
   [/barcounter/i, 28],
@@ -621,6 +627,8 @@ const H3D = [
   [/awning_metal/i, 60],
   [/^clock$|clkgrand|grandfather/i, 52],
   [/rangehood/i, 72],
+  [/cascadetall/i, 148],
+  [/chandeliersputnik|pendantcage|chandelierrglobe|chandeliercrystal|cascadestd/i, 74],
   [/ceilingfan/i, 74],
   [/pool|pond/i, 4],
 ];
@@ -3629,6 +3637,36 @@ HP.getLampLightTransform = function (it, def, f, C, lvlWalls, geomEnv) {
     power = 0.85;
     r = 0.55;
     color = '#fef08a';
+  } else if (/^chandeliersputnik$/i.test(t)) {
+    ly = 0.77 * height;
+    power = 1.6;
+    r = 1.6;
+    color = '#fff3d1';
+  } else if (/^pendantcage$/i.test(t)) {
+    ly = 0.73 * height;
+    power = 1.3;
+    r = 1.0;
+    color = '#fde68a';
+  } else if (/^chandelierrglobe$/i.test(t)) {
+    ly = 0.78 * height;
+    power = 1.75;
+    r = 1.8;
+    color = '#fff5dc';
+  } else if (/^chandeliercrystal$/i.test(t)) {
+    ly = 0.74 * height;
+    power = 1.8;
+    r = 1.6;
+    color = '#ffedd5';
+  } else if (/^cascadestd$/i.test(t)) {
+    ly = 0.78 * height;
+    power = 1.7;
+    r = 1.5;
+    color = '#fff4d6';
+  } else if (/^cascadetall$/i.test(t)) {
+    ly = 0.66 * height;
+    power = 2.0;
+    r = 1.8;
+    color = '#fff4d6';
   }
 
   // Rotate local offset (rot * 90 deg counter-clockwise in Three.js coordinates, angle -rot * PI/2)
@@ -3669,12 +3707,12 @@ function buildFurnitureLamps(ctx) {
   };
 
   for (const it of items) {
-    if (!/lamp|torch|candle|lantern|light|sconce/i.test(it.type) || /fireplace/i.test(it.type)) continue;
+    const def = HP.itemDef ? HP.itemDef(it.type) : {};
+    if (!(def && def.ceilingLight) && (!/lamp|torch|candle|lantern|light|sconce/i.test(it.type) || /fireplace/i.test(it.type))) continue;
     const { lIdx, lWalls, lEnv, getRoom } = getLvlInfo(it);
     const posKey = lIdx + ':' + it.type + '@' + it.x + ',' + it.y;
     if (seenPos.has(posKey)) continue;
     seenPos.add(posKey);
-    const def = HP.itemDef ? HP.itemDef(it.type) : {};
     const f = HP.footprint ? HP.footprint(it) : { x: it.x, y: it.y, w: it.w || def.w || 1, h: it.h || def.h || 1 };
     const lt = HP.getLampLightTransform(it, def, f, C, lWalls, lEnv);
     furnLamps.push({

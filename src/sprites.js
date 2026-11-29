@@ -86,12 +86,24 @@ HP.P = {
     this.RR(g, -s / 2, -s / 2 + 1, s, s * 0.78, s * 0.3); g.stroke();
     g.restore();
   },
-  pot(g, cx, cy, r) {
+  pot(g, cx, cy, r, potCol, speckled) {
+    const col = potCol || '#eceae4';
     g.beginPath(); g.arc(cx, cy, r, 0, 7);
     const gr = g.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 1, cx, cy, r);
-    gr.addColorStop(0, '#c98a5e'); gr.addColorStop(1, '#96582f');
+    gr.addColorStop(0, HP.shade(col, 1.14));
+    gr.addColorStop(1, HP.shade(col, 0.78));
     g.fillStyle = gr; g.fill();
-    g.strokeStyle = '#6e3f20'; g.lineWidth = 1.5; g.stroke();
+    g.strokeStyle = HP.shade(col, 0.52); g.lineWidth = 1.5; g.stroke();
+    // Subtle inner rim & soil ring for frosted imitation-stone pots
+    g.beginPath(); g.arc(cx, cy, r * 0.82, 0, 7);
+    g.fillStyle = '#3d281a'; g.fill();
+    if (speckled) {
+      g.fillStyle = 'rgba(255,255,255,0.45)';
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.05 + 0.3;
+        g.fillRect(cx + Math.cos(a) * r * 0.88 - 0.7, cy + Math.sin(a) * r * 0.88 - 0.7, 1.4, 1.4);
+      }
+    }
   },
   leaves(g, cx, cy, r, c, n) {
     for (let i = 0; i < n; i++) {
@@ -124,12 +136,23 @@ HP.getSprite = function (type, v, w, h, mask) {
 };
 
 /* joinable items: bitmask of sides where an identical (same type+rot) item touches.
-   bit0=right 1=down 2=left 3=up, in the sprite's LOCAL frame (before rotation) */
+   bit0=right 1=down 2=left 3=up, in the sprite's LOCAL frame (before rotation).
+   Hedges match any adjacent hedge/hedgefence regardless of rotation and also
+   encode per-cell side contact bits (bits 4..11) for seamless L/T-corners. */
 HP._joinMask = function (item) {
   const rev = HP._sceneRev || 0;
   if (item._jm !== undefined && item._jmRev === rev) return item._jm;
   const f = HP.footprint(item);
+  const isHedge = /^hedge(fence)?$/i.test(item.type);
   const same = (cx, cy) => {
+    if (isHedge) {
+      const list = (HP.cur && HP.cur() && HP.cur().furniture) || [];
+      return list.some(o => {
+        if (!o || o === item || !/^hedge(fence)?$/i.test(o.type)) return false;
+        const of = HP.footprint(o);
+        return cx >= of.x && cx < of.x + of.w && cy >= of.y && cy < of.y + of.h;
+      });
+    }
     const o = HP.itemAt(cx, cy);
     return o && o !== item && o.type === item.type && o.rot === item.rot;
   };
@@ -140,6 +163,25 @@ HP._joinMask = function (item) {
   for (let i = 0; i < f.w; i++) if (same(f.x + i, f.y - 1)) { wm |= 8; break; }
   let lm = 0;                                     // sprite is drawn, then rotated rot*90° CW
   for (let s = 0; s < 4; s++) if (wm & (1 << s)) lm |= 1 << ((s - item.rot + 4) & 3);
+  if (isHedge) {
+    const def = HP.itemDef(item.type) || {};
+    const bw = Math.min(4, item.w || def.w || 2);
+    const rot = (item.rot || 0) & 3;
+    const localCellWorld = (i) => {
+      if (rot === 0) return { cx: f.x + i, cy: f.y };
+      if (rot === 1) return { cx: f.x, cy: f.y + i };
+      if (rot === 2) return { cx: f.x + (bw - 1 - i), cy: f.y };
+      return { cx: f.x, cy: f.y + (bw - 1 - i) };
+    };
+    const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    const dUp = dirs[(3 + rot) & 3];              // local -Y (-Z) in world
+    const dDn = dirs[(1 + rot) & 3];              // local +Y (+Z) in world
+    for (let i = 0; i < bw; i++) {
+      const wc = localCellWorld(i);
+      if (same(wc.cx + dUp[0], wc.cy + dUp[1])) lm |= 1 << (4 + i);
+      if (same(wc.cx + dDn[0], wc.cy + dDn[1])) lm |= 1 << (8 + i);
+    }
+  }
   item._jm = lm;
   item._jmRev = rev;
   return lm;

@@ -285,10 +285,12 @@ function poufDraw(round) {
 }
 
 function plantDeco(kind) {
+  const potPalette = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
   return function (g, W, H, v) {
     const p = P(), c = this.colors[v], cx = W / 2, cy = H / 2, r = Math.min(W, H);
+    const potCol = potPalette[v % 4], speckled = (v % 4) >= 2;
     if (kind === 'cactus') {
-      p.pot(g, cx, cy + r * 0.16, r * 0.15);
+      p.pot(g, cx, cy + r * 0.16, r * 0.15, potCol, speckled);
       g.fillStyle = c;
       g.beginPath(); g.ellipse(cx, cy - r * 0.08, r * 0.12, r * 0.2, 0, 0, 7); g.fill();
       g.beginPath(); g.ellipse(cx - r * 0.16, cy - r * 0.02, r * 0.06, r * 0.11, 0.5, 0, 7); g.fill();
@@ -297,7 +299,7 @@ function plantDeco(kind) {
       g.beginPath(); g.moveTo(cx, cy - r * 0.26); g.lineTo(cx, cy + r * 0.1); g.stroke();
       return;
     }
-    p.pot(g, cx, cy, r * 0.2);
+    p.pot(g, cx, cy, r * 0.24, potCol, speckled);
     if (kind === 'snake') {
       for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4 + 0.2;
@@ -1184,17 +1186,17 @@ HP.CATALOG = [
         x += bw + 2; i++;
       }
     } },
-  { id: 'plantBig', name: 'Plant Large', cat: 'Living', w: 1, h: 1, colors: ['#4e7d45', '#5d8a50', '#3f6d55'],
+  { id: 'plantBig', name: 'Plant Large', cat: 'Living', w: 1, h: 1, colors: ['#4e7d45', '#5d8a50', '#3f6d55', '#4a7a5a'],
     draw(g, W, H, v) {
-      const p = P();
-      p.leaves(g, W / 2, H / 2 - 3, W * 0.42, this.colors[v], 9);
-      p.pot(g, W / 2, H / 2 + W * 0.18, W * 0.2);
+      const p = P(), potPalette = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+      p.pot(g, W / 2, H / 2 + W * 0.14, W * 0.24, potPalette[v % 4], (v % 4) >= 2);
+      p.leaves(g, W / 2, H / 2 - 4, W * 0.42, this.colors[v], 9);
     } },
-  { id: 'plantSm', name: 'Plant Small', cat: 'Living', w: 1, h: 1, colors: ['#6d9c5f', '#7fae62', '#5d8a72'],
+  { id: 'plantSm', name: 'Plant Small', cat: 'Living', w: 1, h: 1, colors: ['#6d9c5f', '#7fae62', '#5d8a72', '#4e7d45'],
     draw(g, W, H, v) {
-      const p = P();
-      p.leaves(g, W / 2, H / 2, W * 0.34, this.colors[v], 7);
-      p.pot(g, W / 2, H / 2 + W * 0.14, W * 0.17);
+      const p = P(), potPalette = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+      p.pot(g, W / 2, H / 2 + W * 0.12, W * 0.21, potPalette[v % 4], (v % 4) >= 2);
+      p.leaves(g, W / 2, H / 2 - 2, W * 0.34, this.colors[v], 7);
     } },
   { id: 'floorlamp', name: 'Floor Lamp', cat: 'Living', w: 1, h: 1, colors: ['#e8c86e', '#d8dbe0', '#c99a6b'],
     draw(g, W, H, v) {
@@ -2299,27 +2301,102 @@ HP.CATALOG = [
       for (let i = 0; i < 3; i++)
         p.leaves(g, W * (0.2 + i * 0.3), H / 2, W * 0.12, '#5d8a50', 5);
     } },
-  { id: 'tree', name: 'Tree', cat: 'Outdoor', w: 2, h: 2, colors: ['#4e7d45', '#5d8a50', '#3f6d55'],
+  { id: 'tree', name: 'Tree', cat: 'Outdoor', w: 2, h: 2, colors: ['#2e6f34', '#3b7d3e', '#265c3a'],
     draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      g.beginPath(); g.arc(W / 2, H / 2, Math.min(W, H) * 0.44, 0, 7);
-      g.fillStyle = HP.shade(c, 0.85); g.fill();
-      for (let i = 0; i < 10; i++) {                                             // foliage blobs
-        const a = i * 0.63, r = Math.min(W, H) * 0.28;
-        g.beginPath(); g.arc(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, Math.min(W, H) * 0.16, 0, 7);
-        g.fillStyle = HP.shade(c, 0.95 + (i % 3) * 0.08); g.fill();
+      const c = this.colors[v];
+      const cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.44;
+      // Soft ground canopy shadow
+      g.fillStyle = 'rgba(20, 25, 15, 0.22)';
+      g.beginPath(); g.arc(cx + 3, cy + 4, R * 0.96, 0, 7); g.fill();
+      // Base trunk hint at center
+      g.fillStyle = '#5c3c24';
+      g.beginPath(); g.arc(cx, cy, R * 0.14, 0, 7); g.fill();
+      // Deep shadow canopy layer
+      g.fillStyle = HP.shade(c, 0.72);
+      g.beginPath(); g.arc(cx, cy, R * 0.92, 0, 7); g.fill();
+      // Layered lush citrus foliage clusters
+      for (let i = 0; i < 12; i++) {
+        const a = i * (Math.PI * 2 / 12) + 0.22;
+        const rad = R * (i % 2 === 0 ? 0.56 : 0.44);
+        g.beginPath();
+        g.arc(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, R * (0.36 - (i % 3) * 0.04), 0, 7);
+        g.fillStyle = HP.shade(c, 0.92 + (i % 3) * 0.12);
+        g.fill();
       }
-      g.beginPath(); g.arc(W / 2, H / 2, Math.min(W, H) * 0.1, 0, 7);
-      g.fillStyle = '#6b4f33'; g.fill();                                         // trunk
+      // Sunlit crown highlights
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.25 - 0.5;
+        g.beginPath();
+        g.arc(cx - R * 0.12 + Math.cos(a) * R * 0.22, cy - R * 0.12 + Math.sin(a) * R * 0.22, R * 0.24, 0, 7);
+        g.fillStyle = HP.shade(c, 1.24);
+        g.fill();
+      }
+      // Ripe citrus oranges/mandarins dotted naturally across canopy
+      const fruitCol = v === 1 ? '#facc15' : '#f97316';
+      const fruitHi = v === 1 ? '#fef08a' : '#fdba74';
+      const fruits = [[-0.48, -0.24], [0.36, -0.44], [0.54, 0.14], [-0.14, 0.52], [-0.52, 0.30], [0.12, -0.10], [0.32, 0.46], [-0.26, -0.50], [0.58, -0.14]];
+      for (const [fx, fy] of fruits) {
+        const px = cx + fx * R * 0.85, py = cy + fy * R * 0.85;
+        g.fillStyle = fruitCol;
+        g.beginPath(); g.arc(px, py, Math.max(2.6, R * 0.085), 0, 7); g.fill();
+        g.fillStyle = fruitHi;
+        g.beginPath(); g.arc(px - 0.8, py - 0.8, Math.max(1.0, R * 0.032), 0, 7); g.fill();
+      }
     } },
-  { id: 'hedge', name: 'Hedge', cat: 'Outdoor', w: 2, h: 1, colors: ['#4e7d45', '#3f6d55', '#5d8a50'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.box(g, 3, 8, W - 6, H - 16, 8, p.lg(g, 3, 8, W - 6, H - 16, HP.shade(c, 1.15), HP.shade(c, 0.8)));
-      g.strokeStyle = HP.shade(c, 0.6); g.lineWidth = 1.5;
-      P().RR(g, 3, 8, W - 6, H - 16, 8); g.stroke();
-      g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = 1;
-      for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(W * i / 5, 10); g.lineTo(W * i / 5, H - 10); g.stroke(); }
+  { id: 'hedge', name: 'Hedge', cat: 'Outdoor', w: 2, h: 1, joins: true, colors: ['#3b7a38', '#2d6342', '#4c8c44'],
+    draw(g, W, H, v, mask) {
+      const c = this.colors[v], m = mask || 0;
+      const bw = Math.max(1, Math.round(W / H));
+      const padL = (m & 4) ? 0 : 4, padR = (m & 1) ? 0 : 4;
+      const padT = (m & 8) ? 0 : 5, padB = (m & 2) ? 0 : 5;
+      // 1. Brick / stone border curb along exposed cell edges
+      const drawBricks = (x0, y0, len, horiz) => {
+        g.fillStyle = '#9a7b63';
+        if (horiz) g.fillRect(x0, y0, len, 4.5); else g.fillRect(x0, y0, 4.5, len);
+        g.strokeStyle = '#5c4636'; g.lineWidth = 0.8;
+        const step = 7;
+        for (let d = 0; d < len; d += step) {
+          g.beginPath();
+          if (horiz) { g.moveTo(x0 + d, y0); g.lineTo(x0 + d, y0 + 4.5); }
+          else { g.moveTo(x0, y0 + d); g.lineTo(x0 + 4.5, y0 + d); }
+          g.stroke();
+        }
+      };
+      const cellW = W / bw;
+      for (let i = 0; i < bw; i++) {
+        const cx0 = i * cellW + (i === 0 ? padL : 0);
+        const cw = cellW - (i === 0 ? padL : 0) - (i === bw - 1 ? padR : 0);
+        if (!(m & (1 << (4 + i)))) drawBricks(cx0, 1.5, cw, true);       // top curb
+        if (!(m & (1 << (8 + i)))) drawBricks(cx0, H - 6.0, cw, true);   // bottom curb
+      }
+      if (!(m & 4)) drawBricks(1.5, padT, H - padT - padB, false);        // left end curb
+      if (!(m & 1)) drawBricks(W - 6.0, padT, H - padT - padB, false);    // right end curb
+      // 2. Dense manicured boxwood body (flush on connected sides)
+      const hx = (m & 4) ? 0 : 5.5, hw = W - hx - ((m & 1) ? 0 : 5.5);
+      const hy = (m & 8) ? 0 : 5.5, hh = H - hy - ((m & 2) ? 0 : 5.5);
+      g.fillStyle = HP.shade(c, 0.72);
+      g.fillRect(hx, hy, hw, hh);
+      // Extend foliage across partially-connected side cells (L-corners / T-junctions)
+      for (let i = 0; i < bw; i++) {
+        if (m & (1 << (4 + i))) g.fillRect(i * cellW, 0, cellW, hy + 2);
+        if (m & (1 << (8 + i))) g.fillRect(i * cellW, hy + hh - 2, cellW, H - (hy + hh - 2));
+      }
+      // Crisp boxwood leaf clusters & sunlit top bevel
+      const blobs = bw * 4;
+      for (let i = 0; i < blobs; i++) {
+        const bx = hx + (i + 0.5) * (hw / blobs);
+        const by = hy + hh * (i % 2 === 0 ? 0.36 : 0.64);
+        g.fillStyle = HP.shade(c, 0.96 + (i % 3) * 0.11);
+        g.beginPath(); g.arc(bx, by, H * 0.24, 0, 7); g.fill();
+      }
+      g.fillStyle = HP.shade(c, 1.18);
+      g.fillRect(hx + 2, hy + hh * 0.22, Math.max(2, hw - 4), hh * 0.56);
+      for (let i = 0; i < blobs * 2; i++) {
+        const tx = hx + 4 + ((i * 19) % Math.max(8, Math.floor(hw - 8)));
+        const ty = hy + 4 + ((i * 13) % Math.max(8, Math.floor(hh - 8)));
+        g.fillStyle = i % 2 === 0 ? HP.shade(c, 1.28) : HP.shade(c, 0.84);
+        g.beginPath(); g.arc(tx, ty, 2.3, 0, 7); g.fill();
+      }
     } },
   { id: 'fountain', name: 'Fountain', cat: 'Outdoor', w: 2, h: 2, colors: ['#a8a294', '#8b93a0', '#d8d2c6'],
     draw(g, W, H, v) {
@@ -3915,16 +3992,9 @@ HP.CATALOG = [
       g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 1; g.setLineDash([3, 3]);    // swing arc
       g.beginPath(); g.arc(12, H * 0.5, W * 0.55, -0.9, 0.9); g.stroke(); g.setLineDash([]);
     } },
-  { id: 'hedgefence', name: 'Hedge Row', cat: 'Fences', w: 4, h: 1, colors: ['#4e7d45', '#3f6d55', '#5d8a50'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      for (let i = 0; i < 8; i++) {                                                // hedge blobs
-        g.beginPath();
-        g.ellipse(4 + i * (W - 8) / 7, H / 2 + ((i % 2) * 4 - 2), (W - 8) / 7 + 3, H * 0.32, 0, 0, 7);
-        g.fillStyle = HP.shade(c, 0.88 + (i % 3) * 0.08); g.fill();
-      }
-      g.strokeStyle = HP.shade(c, 0.55); g.lineWidth = 1;
-      P().RR(g, 3, H * 0.2, W - 6, H * 0.6, 8); g.stroke();
+  { id: 'hedgefence', name: 'Hedge Row', cat: 'Fences', w: 4, h: 1, joins: true, colors: ['#3b7a38', '#2d6342', '#4c8c44'],
+    draw(g, W, H, v, mask) {
+      return HP.itemDef('hedge').draw.call(this, g, W, H, v, mask);
     } },
   { id: 'brickfence', name: 'Brick Wall', cat: 'Fences', w: 4, h: 1, colors: ['#b0705a', '#9a5f4a', '#c08068'],
     draw(g, W, H, v) {
@@ -4360,19 +4430,19 @@ HP.CATALOG = [
       g.strokeStyle = '#8fa4b0'; g.strokeRect(W * 0.15, H * 0.45, W * 0.16, H * 0.16);
       g.strokeRect(W * 0.7, H * 0.45, W * 0.16, H * 0.16);
     } },
-  { id: 'treehouse', name: 'Treehouse', cat: 'Outdoor', w: 6, h: 6, colors: ['#c27d48', '#d99346', '#2a2826'],
-    styleNames: ['Modern Glass', 'Craftsman', 'Nordic'],
+  { id: 'treehouse', name: 'Treehouse', cat: 'Outdoor', w: 6, h: 6, colors: ['#c27d48', '#2496a8', '#3a424d'],
+    styleNames: ['Modern Glass', 'Coastal Cabin', 'Nordic'],
     draw(g, W, H, v) {
       const p = P();
-      const style = (v || 0) % 3; // 0 = Modern Timber & Glass, 1 = Classic Craftsman, 2 = Nordic Sanctuary
+      const style = (v || 0) % 3; // 0 = Modern Timber & Glass, 1 = Coastal Teal & Cedar Cabin, 2 = Nordic Sanctuary
       const m = Math.min(W, H) * 0.04;
 
       // Ground drop shadow
       p.shadow(g, m * 0.6, m * 0.6, W - m * 1.2, H - m * 1.2, 10);
 
       // 1. Elevated Deck Planks & Rim Beams
-      const rimCol = style === 0 ? '#272b33' : (style === 1 ? '#5c3317' : '#8b633c');
-      const deckCol = style === 2 ? '#d6b488' : '#b87a4c';
+      const rimCol = style === 0 ? '#272b33' : (style === 1 ? '#7c5334' : '#7a5c3c');
+      const deckCol = style === 2 ? '#d6b488' : (style === 1 ? '#c8925a' : '#b87a4c');
       g.fillStyle = rimCol;
       g.fillRect(m, m, W - m * 2, H - m * 2);
       p.wood(g, m + 2, m + 2, W - m * 2 - 4, H - m * 2 - 4, deckCol);
@@ -4387,7 +4457,7 @@ HP.CATALOG = [
 
       // 2. Deck Perimeter Railing (gap at front-right for stairs)
       const stairX0 = W * 0.80, stairX1 = W * 0.94;
-      g.strokeStyle = style === 0 ? '#181b20' : (style === 1 ? '#78350f' : '#a87d52');
+      g.strokeStyle = style === 0 ? '#181b20' : (style === 1 ? '#9e683b' : '#a87d52');
       g.lineWidth = Math.max(2, m * 0.45);
       g.beginPath();
       g.moveTo(stairX1 + 2, H - m); g.lineTo(W - m, H - m); g.lineTo(W - m, m);
@@ -4395,7 +4465,7 @@ HP.CATALOG = [
       g.stroke();
 
       // Corner & rail posts
-      g.fillStyle = style === 0 ? '#0f172a' : '#451a03';
+      g.fillStyle = style === 0 ? '#0f172a' : '#5c3a1e';
       const pw = Math.max(3.5, m * 0.75);
       for (const [px, py] of [[m, m], [W - m, m], [m, H - m], [W - m, H - m], [stairX0 - 2, H - m], [stairX1 + 2, H - m]]) {
         g.fillRect(px - pw / 2, py - pw / 2, pw, pw);
@@ -4405,7 +4475,7 @@ HP.CATALOG = [
       const sy0 = H - m * 1.4, sy1 = H - 1;
       g.fillStyle = 'rgba(0,0,0,0.22)';
       g.fillRect(stairX0 - 1, sy0, stairX1 - stairX0 + 3, sy1 - sy0 + 1);
-      g.strokeStyle = style === 0 ? '#181b20' : '#78350f';
+      g.strokeStyle = style === 0 ? '#181b20' : '#8a5832';
       g.lineWidth = 2;
       g.beginPath();
       g.moveTo(stairX0, sy0); g.lineTo(stairX0, sy1);
@@ -4418,17 +4488,15 @@ HP.CATALOG = [
         g.beginPath(); g.moveTo(stairX0 + 1, ry); g.lineTo(stairX1 - 1, ry); g.stroke();
       }
 
-      // 4. Sweeping Organic Oak Boughs reaching out around cabin corners
-      g.strokeStyle = '#3b2415';
+      // 4. Reduced Clean Organic Oak Boughs (just 2 balanced limbs, not cluttered)
+      g.strokeStyle = '#4a301e';
       g.lineCap = 'round';
       const trunkX = W * 0.36, trunkY = H * 0.36;
       for (const [bx, by, lw] of [
-        [W * 0.04, H * 0.36, m * 1.1],
-        [W * 0.06, H * 0.08, m * 0.95],
-        [W * 0.44, H * 0.03, m * 0.95],
-        [W * 0.95, H * 0.16, m * 1.05]
+        [W * 0.06, H * 0.24, m * 0.9],
+        [W * 0.88, H * 0.16, m * 0.85]
       ]) {
-        g.lineWidth = Math.max(2.5, lw);
+        g.lineWidth = Math.max(2.2, lw);
         g.beginPath();
         g.moveTo(trunkX, trunkY);
         g.lineTo(bx, by);
@@ -4450,49 +4518,48 @@ HP.CATALOG = [
         g.fillRect(rx, ry, rw, rh);
         g.strokeStyle = '#111827'; g.lineWidth = Math.max(2, m * 0.45);
         g.strokeRect(rx, ry, rw, rh);
-        // Subtle standing-seam architectural lines + cedar fascia reveal
         g.strokeStyle = '#334155'; g.lineWidth = 1;
         for (let sx = rx + rw * 0.2; sx < rx + rw - 4; sx += rw * 0.2) {
           g.beginPath(); g.moveTo(sx, ry + 2); g.lineTo(sx, ry + rh - 2); g.stroke();
         }
-        // Highlight skylight glass corner hint along front-right glass curtain
         g.fillStyle = 'rgba(147, 210, 232, 0.52)';
         g.fillRect(rx + rw * 0.36, ry + rh - 6, rw * 0.56, 4);
         g.fillRect(rx + rw - 6, ry + rh * 0.35, 4, rh * 0.60);
-        // Cedar plank inlay accent strip
-        g.fillStyle = '#b8723d';
+        g.fillStyle = '#c87d4b';
         g.fillRect(rx + 4, ry + 4, rw * 0.28, rh - 8);
       } else if (style === 1) {
-        // Style 1: Classic Craftsman Cabin (pitched shingle gable roof + front dormer + porch gable + chimney)
+        // Style 1: Coastal Teal & Cedar Cabin (warm brown shingle gable roof + white fascia + coral shutter accent)
         const rx = cabX0 - eave * 0.6, ry = cabY0 - eave * 0.6, rw = cabW + eave * 1.2, rh = cabH + eave * 1.2;
         const rMidY = ry + rh * 0.5;
-        g.fillStyle = '#47362e';
+        g.fillStyle = '#6e5444';
         g.fillRect(rx, ry, rw, rh * 0.5);
-        g.fillStyle = '#352721';
+        g.fillStyle = '#564134';
         g.fillRect(rx, rMidY, rw, rh * 0.5);
-        // Shingle course lines
         g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 1;
         for (let cy = ry + 6; cy < ry + rh - 2; cy += 7) {
           g.beginPath(); g.moveTo(rx + 2, cy); g.lineTo(rx + rw - 2, cy); g.stroke();
         }
+        // Subtle coastal teal wall reveal under eave edge
+        g.strokeStyle = '#2496a8'; g.lineWidth = Math.max(2.2, m * 0.5);
+        g.strokeRect(rx + 2, ry + 2, rw - 4, rh - 4);
         g.strokeStyle = '#f8fafc'; g.lineWidth = Math.max(1.5, m * 0.35);
         g.strokeRect(rx, ry, rw, rh);
         // Main ridge beam
-        g.strokeStyle = '#1f1612'; g.lineWidth = Math.max(2.5, m * 0.55);
+        g.strokeStyle = '#3b2b22'; g.lineWidth = Math.max(2.5, m * 0.55);
         g.beginPath(); g.moveTo(rx, rMidY); g.lineTo(rx + rw, rMidY); g.stroke();
         // Centered Front Dormer Roof
         const dw = rw * 0.32, dh = rh * 0.28, dx = rx + (rw - dw) * 0.5, dy = rMidY;
-        g.fillStyle = '#574339';
+        g.fillStyle = '#785d4b';
         g.fillRect(dx, dy, dw, dh);
         g.strokeStyle = '#f8fafc'; g.lineWidth = 1.5;
         g.strokeRect(dx, dy, dw, dh);
         // Covered Front Entry Porch Gable projecting forward
         const pw0 = rw * 0.34, ph0 = H * 0.14, px0 = rx + (rw - pw0) * 0.5, py0 = ry + rh;
-        g.fillStyle = '#47362e';
+        g.fillStyle = '#6e5444';
         g.fillRect(px0, py0, pw0, ph0);
-        g.strokeStyle = '#d99346'; g.lineWidth = 1.5;
+        g.strokeStyle = '#e07a5f'; g.lineWidth = 1.8;
         g.strokeRect(px0, py0, pw0, ph0);
-        g.strokeStyle = '#fef08a'; g.fillStyle = '#fef08a';
+        g.fillStyle = '#fef08a';
         g.beginPath(); g.arc(px0 + 4, py0 + ph0 - 3, 2, 0, 7); g.fill();
         g.beginPath(); g.arc(px0 + pw0 - 4, py0 + ph0 - 3, 2, 0, 7); g.fill();
         // Stone chimney
@@ -4501,7 +4568,6 @@ HP.CATALOG = [
       } else {
         // Style 2: Japanese & Nordic Sanctuary (4-way hipped dark slate roof + exposed hinoki rafter tails + lanterns)
         const rx = cabX0 - eave * 0.9, ry = cabY0 - eave * 0.9, rw = cabW + eave * 1.8, rh = cabH + eave * 1.8;
-        // Exposed hinoki cypress rafter tails around perimeter eaves
         g.strokeStyle = '#deb887'; g.lineWidth = 1.5;
         for (let tx = rx + 6; tx < rx + rw - 4; tx += 9) {
           g.beginPath(); g.moveTo(tx, ry - 2); g.lineTo(tx, ry + 2); g.stroke();
@@ -4511,12 +4577,10 @@ HP.CATALOG = [
           g.beginPath(); g.moveTo(rx - 2, ty); g.lineTo(rx + 2, ty); g.stroke();
           g.beginPath(); g.moveTo(rx + rw - 2, ty); g.lineTo(rx + rw + 2, ty); g.stroke();
         }
-        // Hipped slate roof planes
         g.fillStyle = '#2a313a';
         g.fillRect(rx, ry, rw, rh);
         g.strokeStyle = '#181c22'; g.lineWidth = 2;
         g.strokeRect(rx, ry, rw, rh);
-        // Diagonal hip ridges meeting top ridge
         const rLen = rw * 0.34, rX0 = rx + (rw - rLen) * 0.5, rX1 = rX0 + rLen, rMidY = ry + rh * 0.5;
         g.strokeStyle = '#14171c'; g.lineWidth = Math.max(2, m * 0.45);
         g.beginPath();
@@ -4526,7 +4590,6 @@ HP.CATALOG = [
         g.moveTo(rx + rw, ry); g.lineTo(rX1, rMidY);
         g.moveTo(rx + rw, ry + rh); g.lineTo(rX1, rMidY);
         g.stroke();
-        // Glowing warm hanging washi lanterns under porch eaves
         g.fillStyle = '#fef08a';
         g.beginPath(); g.arc(rx + rw * 0.16, ry + rh + 3, 2.5, 0, 7); g.fill();
         g.beginPath(); g.arc(rx + rw * 0.78, ry + rh + 3, 2.5, 0, 7); g.fill();
@@ -4538,10 +4601,10 @@ HP.CATALOG = [
       g.strokeStyle = '#475569'; g.lineWidth = 1;
       g.strokeRect(W * 0.14, H * 0.78, W * 0.16, H * 0.10);
 
-      // 7. Translucent Jagged Botanical Oak Leaf Crown Around Outer Boughs (never blocks roof view)
+      // 7. Light Translucent Leaf Crown Hints on the 2 Boughs (never clutters roof view)
       const drawLeafTuft = (lx, ly, rad, col) => {
         g.save();
-        g.globalAlpha = 0.28;
+        g.globalAlpha = 0.24;
         g.fillStyle = col;
         g.beginPath();
         const pts = 9;
@@ -4553,16 +4616,14 @@ HP.CATALOG = [
         }
         g.closePath();
         g.fill();
-        g.globalAlpha = 0.42;
+        g.globalAlpha = 0.36;
         g.strokeStyle = '#1f4219'; g.lineWidth = 1;
         g.stroke();
         g.restore();
       };
-      drawLeafTuft(W * 0.06, H * 0.34, W * 0.14, '#2d5a24');
-      drawLeafTuft(W * 0.10, H * 0.10, W * 0.15, '#3e742d');
-      drawLeafTuft(W * 0.46, H * 0.06, W * 0.14, '#4f8c37');
-      drawLeafTuft(W * 0.90, H * 0.18, W * 0.16, '#2d5a24');
-      drawLeafTuft(W * 0.88, H * 0.44, W * 0.12, '#4f8c37');
+      drawLeafTuft(W * 0.08, H * 0.22, W * 0.13, '#2d5a24');
+      drawLeafTuft(W * 0.86, H * 0.16, W * 0.14, '#3e742d');
+      drawLeafTuft(W * 0.44, H * 0.08, W * 0.12, '#4f8c37');
     } },
 
   { id: 'ridemower', name: 'Ride-on Mower', cat: 'Garage', w: 1, h: 2, colors: ['#5d8a5d', '#e8b04a', '#a03a3a'],
@@ -4811,6 +4872,105 @@ HP.CATALOG = [
       });
       p.cushion(g, 6, 6, W - 12, H - 12, c);
     } },
+  { id: 'pumpkinchair', name: 'Pumpkin Chair', cat: 'Living', brand: 'Softline', w: 2, h: 2, colors: ['#f2eee6', '#b85c38', '#7d8a72', '#4a4e54'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v], cx = W / 2, cy = H * 0.52, r = Math.min(W, H) * 0.42;
+      p.shadow(g, cx - r, cy - r, r * 2, r * 2, r);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        g.save(); g.translate(cx, cy); g.rotate(a);
+        g.beginPath(); g.ellipse(0, -r * 0.52, r * 0.26, r * 0.48, 0, 0, 7);
+        g.fillStyle = HP.shade(c, 0.92 + (i % 2) * 0.08); g.fill();
+        g.strokeStyle = HP.shade(c, 0.68); g.lineWidth = 1.2; g.stroke();
+        g.restore();
+      }
+      g.beginPath(); g.arc(cx, cy + 4, r * 0.52, 0, 7);
+      g.fillStyle = HP.shade(c, 1.08); g.fill();
+      g.strokeStyle = HP.shade(c, 0.72); g.lineWidth = 1.3; g.stroke();
+    } },
+  { id: 'pumpkinottoman', name: 'Pumpkin Ottoman', cat: 'Living', brand: 'Softline', w: 1, h: 1, colors: ['#f2eee6', '#b85c38', '#7d8a72', '#4a4e54'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v], cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.36;
+      p.shadow(g, cx - r, cy - r, r * 2, r * 2, r);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        g.save(); g.translate(cx, cy); g.rotate(a);
+        g.beginPath(); g.ellipse(0, -r * 0.44, r * 0.28, r * 0.52, 0, 0, 7);
+        g.fillStyle = HP.shade(c, 0.94 + (i % 2) * 0.08); g.fill();
+        g.strokeStyle = HP.shade(c, 0.68); g.lineWidth = 1; g.stroke();
+        g.restore();
+      }
+      g.fillStyle = HP.shade(c, 0.72); g.beginPath(); g.arc(cx, cy, 3, 0, 7); g.fill();
+    } },
+  { id: 'lazychair', name: 'Lazy Lounge Chair', cat: 'Living', brand: 'Softline', w: 2, h: 2, colors: ['#b85c38', '#e8e2d6', '#5a6b5c', '#5b6068'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.fabric(g, 8, 8, W - 16, H - 14, 18, c);
+      for (let i = 0; i < 4; i++) {
+        const ry = 16 + i * ((H - 34) / 4);
+        p.cushion(g, 14, ry, W - 28, (H - 40) / 4, HP.shade(c, 1.04 + (i % 2) * 0.06));
+      }
+      const px = W / 2, py = H * 0.58;
+      g.fillStyle = '#f8f4ea';
+      for (let k = 0; k < 6; k++) {
+        const a = k * Math.PI / 3;
+        g.beginPath(); g.arc(px + Math.cos(a) * 8, py + Math.sin(a) * 8, 5, 0, 7); g.fill();
+      }
+      g.fillStyle = '#eab308'; g.beginPath(); g.arc(px, py, 4, 0, 7); g.fill();
+    } },
+  { id: 'nordicloveseat', name: 'Nordic Gold Loveseat', cat: 'Living', brand: 'Nordvik', w: 3, h: 2, colors: ['#d4a5b2', '#efe9e0', '#7e998a', '#7c8ea6'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.fabric(g, 8, H * 0.28, W - 16, H * 0.64, 8, HP.shade(c, 0.90));
+      p.fabric(g, 8, 6, W - 16, H * 0.30, 8, c);
+      for (let i = 0; i < 4; i++) {
+        const cw = (W - 24) / 4;
+        p.cushion(g, 12 + i * cw + 1, H * 0.36, cw - 2, H * 0.50, HP.shade(c, 1.08));
+      }
+      g.fillStyle = '#c9a44e';
+      g.fillRect(4, 10, 5, H - 20);
+      g.fillRect(W - 9, 10, 5, H - 20);
+      g.strokeStyle = '#8b6e28'; g.lineWidth = 1;
+      g.strokeRect(4, 10, 5, H - 20); g.strokeRect(W - 9, 10, 5, H - 20);
+      p.pillow(g, 18, H * 0.22, 16, HP.shade(c, 1.18), -0.22);
+      p.pillow(g, W - 34, H * 0.22, 16, HP.shade(c, 1.18), 0.22);
+    } },
+  { id: 'wavysofa', name: 'Wavy Plush Sofa', cat: 'Living', brand: 'Velluto', w: 4, h: 2, colors: ['#5c6066', '#dcd6cc', '#756b62', '#647687'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.shadow(g, 6, 8, W - 12, H - 14, 14);
+      p.fabric(g, 4, 8, 28, H - 14, 8, HP.shade(c, 0.88));
+      p.fabric(g, W - 32, 8, 28, H - 14, 8, HP.shade(c, 0.88));
+      p.fabric(g, 24, 8, W - 48, H * 0.28, 8, c);
+      for (let i = 0; i < 3; i++) {
+        const lx = 26 + i * ((W - 52) / 3);
+        const lw = (W - 52) / 3;
+        g.beginPath();
+        g.ellipse(lx + lw / 2, H * 0.62 + (i % 2 === 1 ? 5 : -2), lw * 0.52, H * 0.28, 0, 0, 7);
+        g.fillStyle = HP.shade(c, 1.05 + (i % 2) * 0.06); g.fill();
+        g.strokeStyle = HP.shade(c, 0.72); g.lineWidth = 1.2; g.stroke();
+      }
+      for (const bx of [40, W - 40]) {
+        g.beginPath(); g.arc(bx, H * 0.42, 11, 0, 7);
+        g.fillStyle = HP.shade(c, 1.16); g.fill();
+        g.strokeStyle = HP.shade(c, 0.7); g.lineWidth = 1.2; g.stroke();
+        g.fillStyle = HP.shade(c, 0.65); g.beginPath(); g.arc(bx, H * 0.42, 2.5, 0, 7); g.fill();
+      }
+    } },
+  { id: 'scallopchair', name: 'Scalloped Accent Chair', cat: 'Living', brand: 'Aria', w: 2, h: 2, colors: ['#ebe4d8', '#d4c3ad', '#c88c74', '#8b9c8e'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v], cx = W / 2, cy = H * 0.54, r = Math.min(W, H) * 0.38;
+      p.shadow(g, cx - r, cy - r, r * 2, r * 2, r);
+      for (let i = -3; i <= 3; i++) {
+        const a = -Math.PI / 2 + i * 0.36;
+        g.beginPath(); g.arc(cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72, r * 0.24, 0, 7);
+        g.fillStyle = HP.shade(c, 0.94 + (Math.abs(i) % 2) * 0.06); g.fill();
+        g.strokeStyle = HP.shade(c, 0.70); g.lineWidth = 1; g.stroke();
+      }
+      g.beginPath(); g.ellipse(cx, cy + 5, r * 0.78, r * 0.68, 0, 0, 7);
+      g.fillStyle = HP.shade(c, 1.08); g.fill();
+      g.strokeStyle = HP.shade(c, 0.72); g.lineWidth = 1.3; g.stroke();
+    } },
   { id: 'entrybench', name: 'Entry Bench', cat: 'Living', brand: 'Nordvik', w: 3, h: 1, colors: FABC, joins: true,
     draw(g, W, H, v, m) {
       const p = P(), c = this.colors[v];
@@ -4842,6 +5002,110 @@ HP.CATALOG = [
   { id: 'lampmush', name: 'Mushroom Lamp', cat: 'Decor', brand: 'CasaModa', w: 1, h: 1, colors: ['#e8963c', '#f5efe0', '#a8c8d8', '#e8a0b8', '#5d8a5d'], draw: lampDeco('mush') },
   { id: 'lampcandle', name: 'Candle Lantern', cat: 'Decor', brand: 'TerraHome', w: 1, h: 1, colors: METL, draw: lampDeco('candlelamp') },
   { id: 'lampbanker', name: 'Banker Lamp', cat: 'Decor', brand: 'Heritage', w: 1, h: 1, colors: ['#2f5d45', '#3a5f8a', '#8a3a4a', '#5d4a68'], draw: lampDeco('banker') },
+  { id: 'wallswitch', name: 'Light Switch', cat: 'Decor', brand: 'VoltEdge', w: 1, h: 1, hangs: true, colors: ['#f8fafc', '#1e293b', '#c9a44e', '#64748b'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.box(g, W * 0.34, 4, W * 0.32, H * 0.24, 3, c);
+      g.strokeStyle = HP.shade(c, 0.55); g.lineWidth = 1.2;
+      p.RR(g, W * 0.34, 4, W * 0.32, H * 0.24, 3); g.stroke();
+      g.fillStyle = HP.shade(c, 0.80);
+      g.fillRect(W * 0.44, 7, W * 0.12, H * 0.12);
+      g.fillStyle = '#22c55e';
+      g.beginPath(); g.arc(W * 0.50, 4 + H * 0.20, 1.5, 0, 7); g.fill();
+    } },
+  { id: 'chandeliersputnik', name: 'Sputnik Chandelier', cat: 'Living', brand: 'Lumia', w: 2, h: 2, walkable: true, ceilingLight: true, colors: ['#1e2228', '#c9a44e', '#94a3b8'],
+    draw(g, W, H, v) {
+      const c = this.colors[v], cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.40;
+      g.strokeStyle = c; g.lineWidth = 2.5;
+      const arms = [[-0.85, -0.35], [0.85, -0.25], [-0.55, 0.65], [0.55, 0.60], [-0.15, -0.78], [0.22, 0.28]];
+      for (const [ax, ay] of arms) {
+        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + ax * r, cy + ay * r); g.stroke();
+      }
+      g.fillStyle = '#c9a44e';
+      g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill();
+      for (const [ax, ay] of arms) {
+        const gx = cx + ax * r, gy = cy + ay * r;
+        g.fillStyle = '#fff9eb';
+        g.beginPath(); g.arc(gx, gy, 8, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 1; g.stroke();
+      }
+    } },
+  { id: 'pendantcage', name: 'Cage Pendant', cat: 'Kitchen', brand: 'UrbanForm', w: 1, h: 1, walkable: true, ceilingLight: true, colors: ['#1e2228', '#3f3b37', '#c9a44e'],
+    draw(g, W, H, v) {
+      const c = this.colors[v], cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.32;
+      g.strokeStyle = c; g.lineWidth = 1.8;
+      g.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.closePath(); g.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.stroke();
+      }
+      g.fillStyle = '#fef08a'; g.beginPath(); g.arc(cx, cy, 5.5, 0, 7); g.fill();
+      g.fillStyle = c; g.beginPath(); g.arc(cx, cy, 2.5, 0, 7); g.fill();
+    } },
+  { id: 'chandelierrglobe', name: 'Cluster Globe Chandelier', cat: 'Living', brand: 'Lumia', w: 2, h: 2, walkable: true, ceilingLight: true, colors: ['#f8fafc', '#1e2228', '#c9a44e', '#94a3b8'],
+    draw(g, W, H, v) {
+      const c = this.colors[v], cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.42;
+      const pts = [
+        [-0.78, -0.20, 8], [-0.46, -0.58, 7.5], [0.05, -0.72, 8], [0.56, -0.48, 7.5], [0.80, 0.08, 8],
+        [0.48, 0.56, 7.5], [-0.08, 0.68, 8], [-0.58, 0.46, 7.5], [-0.24, 0.12, 7], [0.24, -0.10, 7]
+      ];
+      g.strokeStyle = HP.shade(c, 0.72); g.lineWidth = 2;
+      for (const [px, py] of pts) {
+        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + px * r, cy + py * r); g.stroke();
+      }
+      g.fillStyle = c; g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill();
+      for (const [px, py, gr] of pts) {
+        g.fillStyle = '#fffdf7';
+        g.beginPath(); g.arc(cx + px * r, cy + py * r, gr, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,0.16)'; g.lineWidth = 1; g.stroke();
+      }
+    } },
+  { id: 'chandeliercrystal', name: 'Crystal Chandelier', cat: 'Dining', brand: 'Heritage', w: 2, h: 2, walkable: true, ceilingLight: true, colors: ['#c9a44e', '#cbd5e1', '#1e2228'],
+    draw(g, W, H, v) {
+      const c = this.colors[v], cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.38;
+      g.strokeStyle = c; g.lineWidth = 2.2;
+      g.beginPath(); g.arc(cx, cy, r * 0.75, 0, 7); g.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const px = cx + Math.cos(a) * r * 0.85, py = cy + Math.sin(a) * r * 0.85;
+        g.strokeStyle = c; g.beginPath(); g.moveTo(cx, cy); g.lineTo(px, py); g.stroke();
+        g.fillStyle = '#e0f2fe'; g.beginPath(); g.arc(px, py, 5.5, 0, 7); g.fill();
+        g.fillStyle = '#fef08a'; g.beginPath(); g.arc(px, py, 2.5, 0, 7); g.fill();
+      }
+      g.fillStyle = '#e0f2fe'; g.beginPath(); g.arc(cx, cy, 8, 0, 7); g.fill();
+      g.strokeStyle = c; g.lineWidth = 1.5; g.stroke();
+    } },
+  { id: 'cascadestd', name: 'Cascading Chandelier', cat: 'Living', brand: 'Lumia', w: 2, h: 2, walkable: true, ceilingLight: true, colors: ['#f8fafc', '#c9a44e', '#1e2228'],
+    draw(g, W, H, v) {
+      const c = this.colors[v], cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.34;
+      HP.P.box(g, cx - r, cy - r * 0.72, r * 2, r * 1.44, 6, c);
+      g.strokeStyle = HP.shade(c, 0.55); g.lineWidth = 1.2;
+      HP.P.RR(g, cx - r, cy - r * 0.72, r * 2, r * 1.44, 6); g.stroke();
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        g.fillStyle = '#fef9c3';
+        g.beginPath(); g.arc(cx + i * r * 0.55, cy + j * r * 0.42, 4.5, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 0.8; g.stroke();
+      }
+    } },
+  { id: 'cascadetall', name: 'Cascading Chandelier Tall', cat: 'Living', brand: 'Lumia', w: 2, h: 2, walkable: true, ceilingLight: true, colors: ['#f8fafc', '#c9a44e', '#1e2228'],
+    draw(g, W, H, v) {
+      const c = this.colors[v], cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.36;
+      HP.P.box(g, cx - r, cy - r * 0.78, r * 2, r * 1.56, 6, c);
+      g.strokeStyle = HP.shade(c, 0.55); g.lineWidth = 1.4;
+      HP.P.RR(g, cx - r, cy - r * 0.78, r * 2, r * 1.56, 6); g.stroke();
+      for (let i = 0; i < 12; i++) {
+        const a = i * 0.55, rr = r * (0.22 + (i % 4) * 0.16);
+        g.fillStyle = i % 2 === 0 ? '#fef9c3' : '#e0f2fe';
+        g.beginPath(); g.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.8, 4.2, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 0.8; g.stroke();
+      }
+    } },
 
   /* ---------------- DECOR — wall art ---------------- */
   { id: 'artabstract', hangs: true, name: 'Abstract Art', cat: 'Decor', brand: 'Aria', w: 2, h: 1, colors: ['#3a3f47', '#8a6844', '#e8e2d6', '#c9a44e'], draw: artDeco('abstract') },
@@ -5507,6 +5771,48 @@ HP.CATALOG = [
       g.fillStyle = p.lg(g, W * 0.3, H * 0.3, W * 0.4, H * 0.6, HP.shade(c, 1.1), HP.shade(c, 0.8)); g.fill();
       g.strokeStyle = HP.shade(c, 0.55); g.lineWidth = 1.5; g.stroke();
       p.leaves(g, W / 2, H * 0.26, W * 0.26, '#5d8a50', 7);
+    } },
+  { id: 'plantermix', name: 'Mixed Flower Pot', cat: 'Garden', brand: 'TerraHome', w: 1, h: 1, colors: ['#9b7eb0', '#6d98a8', '#c88a6e', '#6f8a6e'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v], cx = W / 2, cy = H / 2, r = W * 0.30;
+      p.pot(g, cx, cy, r, c, false);
+      p.leaves(g, cx, cy, W * 0.34, '#3b7a38', 9);
+      g.fillStyle = '#a3e635'; g.beginPath(); g.arc(cx + 4, cy - 5, 7, 0, 7); g.fill(); // cypress spire
+      for (const [fx, fy, fc] of [[-11, -7, '#f97316'], [10, 7, '#f472b6'], [-8, 10, '#8b5cf6'], [0, 0, '#f8fafc']]) {
+        g.fillStyle = fc; g.beginPath(); g.arc(cx + fx, cy + fy, 4, 0, 7); g.fill();
+      }
+    } },
+  { id: 'planterurn', name: 'Glazed Azalea Urn', cat: 'Garden', brand: 'TerraHome', w: 1, h: 1, colors: ['#4f958a', '#4a7091', '#b56e52', '#6e757c'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v], cx = W / 2, cy = H / 2, r = W * 0.32;
+      p.pot(g, cx, cy, r, c, false);
+      p.leaves(g, cx, cy, W * 0.36, '#4d7c0f', 9);
+      const flwCol = v === 2 ? '#fb7185' : '#ec4899';
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.78;
+        g.fillStyle = i % 2 === 0 ? flwCol : HP.shade(flwCol, 1.25);
+        g.beginPath(); g.arc(cx + Math.cos(a) * W * 0.17, cy + Math.sin(a) * W * 0.17, 4.2, 0, 7); g.fill();
+      }
+      g.fillStyle = flwCol; g.beginPath(); g.arc(cx, cy, 4.8, 0, 7); g.fill();
+    } },
+  { id: 'cordylinepot', name: 'Tall Cordyline Pot', cat: 'Outdoor', brand: 'Aria', w: 1, h: 1, colors: ['#22252a', '#eceae4', '#52565c', '#7c6e62'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v], cx = W / 2, cy = H / 2, r = W * 0.28;
+      p.pot(g, cx, cy, r, c, false);
+      // Trailing silver-green vines spilling around rim
+      for (let i = 0; i < 10; i++) {
+        const a = i * Math.PI * 2 / 10;
+        g.fillStyle = '#94b49f';
+        g.beginPath(); g.arc(cx + Math.cos(a) * r * 1.08, cy + Math.sin(a) * r * 1.08, 3.2, 0, 7); g.fill();
+      }
+      // Spiky dark burgundy cordyline sword blades
+      for (let i = 0; i < 9; i++) {
+        const a = i * Math.PI * 2 / 9 + 0.2;
+        g.save(); g.translate(cx, cy); g.rotate(a);
+        g.beginPath(); g.ellipse(W * 0.18, 0, W * 0.22, W * 0.04, 0, 0, 7);
+        g.fillStyle = i % 2 === 0 ? '#5c2432' : '#7a3344'; g.fill();
+        g.restore();
+      }
     } },
   { id: 'cooler', name: 'Patio Cooler', cat: 'Outdoor', brand: 'UrbanForm', w: 1, h: 1, colors: ['#a03a3a', '#4a8ab0', '#dfe5ea', '#5d8a5d'],
     draw(g, W, H, v) {

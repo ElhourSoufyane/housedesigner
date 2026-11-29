@@ -589,7 +589,7 @@ F.builder = function (group) {
       q.setFromAxisAngle(axis, -rot * Math.PI / 2);
       pos.set((f.x + f.w / 2) * HP.CELL, baseY || 0, (f.y + f.h / 2) * HP.CELL);
       fp = { x0: f.x * HP.CELL, z0: f.y * HP.CELL, x1: (f.x + f.w) * HP.CELL, z1: (f.y + f.h) * HP.CELL };
-      if (!def.hangs && !isScreen && HP.geom3d && HP.geom3d.floorClearance) {
+      if (!def.hangs && !def.ceilingLight && !isScreen && HP.geom3d && HP.geom3d.floorClearance) {
         const lvl = itemLvl();
         const lvlWalls = (lvl && lvl.walls) || {};
         const cl = HP.geom3d.floorClearance(f, lvlWalls, getGeomEnv(lvl), width, depth, rot);
@@ -895,6 +895,10 @@ F.builder = function (group) {
           box('dark', W * 0.14, 43, 3.8, 5, 6, 3.5, '#a03a3a');         // books
           box('dark', W * 0.28, 43.5, 3.8, 4, 5, 3.5, '#4a6b8a');
           round('foliage', W * 0.34, 30, 3.5, 5, 4, 5, '#8fb8a0');      // plant
+        } else if (/wallswitch/.test(t)) {
+          // Architectural Wall Light Switch Plate at hand height (y=32px; tilting paddle added by life3d)
+          box('ceramic', 0, 32, 0.35, 3.2, 5.2, 0.5, color || '#f8fafc');
+          box('dark', 0, 32, 0.62, 1.4, 2.8, 0.15, HP.shade(color || '#f8fafc', 0.72));
         } else if (/sconce/.test(t)) {
           // Ultra-Realistic Modern Fluted Crystal & Brushed Champagne Brass Wall Sconce (Up/Down Wall Wash)
           box('metal', 0, 38, 0.4, 3.6, 11.0, 0.6, color || '#c9a44e');  // brass backplate
@@ -941,7 +945,7 @@ F.builder = function (group) {
         if (!hang) box('wood', 0, 20, -2.4, 3, 40, 3, '#5b5148');  // freestanding post
         return;
       }
-      if (h > 3 && !/pool$|pond|^ceilingfan$/i.test(t)) part('shadow', '', 0, 0.12 / height, 0, 1.18, 1, 1.18);
+      if (h > 3 && !def.ceilingLight && !/pool$|pond|^ceilingfan$/i.test(t)) part('shadow', '', 0, 0.12 / height, 0, 1.18, 1, 1.18);
       if (def.onTop) {
         /* small appliance/decor sitting on a surface — models are a
            fraction of the cell, not the whole footprint               */
@@ -4224,88 +4228,143 @@ F.builder = function (group) {
         cyl('metal', 0, 0.88, 0, 0.28, 0.035, 0.28, HP.shade(color || '#334155', 1.20)); // upper tiered tier
         round('metal', 0, 0.92, 0, 0.06, 0.06, 0.06, '#c9a44e');               // solid brass weather-sealed finial
       } else if (/^tree$/i.test(t)) {
-        // Majestic Natural Shade Tree (2x2 footprint, height 92px, organically tapered trunk, root flares, spreading boughs, multi-tiered leafy crown)
+        // Lush Mediterranean Citrus / Orange Tree (2x2 footprint, tapered trunk, spreading boughs, rich multi-tier green crown & ripe oranges)
         const trunkCol = '#5a3825';
         const barkDark = '#3d2416';
-        const leafMain = color || '#15803d';
-        const leafLight = HP.shade(color || '#15803d', 1.15);
-        const leafDark = HP.shade(color || '#15803d', 0.80);
+        const leafMain = color || '#2e6f34';
+        const leafLight = HP.shade(leafMain, 1.20);
+        const leafDark = HP.shade(leafMain, 0.72);
         const leafSun = '#86efac';
+        const isLemon = (it && ((it.v || 0) % 3) === 1);
+        const fruitCol = isLemon ? '#facc15' : '#f97316';
+        const fruitDark = isLemon ? '#ca8a04' : '#ea580c';
 
         // 1. Natural tapered tree trunk with root buttresses & boughs
-        cyl('wood', 0, 0.32, 0, 0.22, 0.64, 0.22, trunkCol);
-        cyl('wood', 0, 0.60, 0, 0.16, 0.40, 0.16, barkDark);
-        // Flaring root buttresses
-        boxSlope('wood', 0, 0.16, 0.08, 0, 0.02, 0.24, 0.08, 0.08, barkDark);
-        boxSlope('wood', 0, 0.16, -0.08, 0, 0.02, -0.24, 0.08, 0.08, barkDark);
-        boxSlope('wood', 0.08, 0.16, 0, 0.24, 0.02, 0, 0.08, 0.08, barkDark);
-        boxSlope('wood', -0.08, 0.16, 0, -0.24, 0.02, 0, 0.08, 0.08, barkDark);
-        // Spreading scaffold boughs
-        boxSlope('wood', 0, 0.54, 0, 0.16, 0.72, 0.14, 0.06, 0.06, trunkCol);
-        boxSlope('wood', 0, 0.54, 0, -0.16, 0.74, -0.12, 0.06, 0.06, trunkCol);
-        boxSlope('wood', 0, 0.58, 0, -0.14, 0.76, 0.14, 0.05, 0.05, trunkCol);
-        boxSlope('wood', 0, 0.58, 0, 0.14, 0.74, -0.14, 0.05, 0.05, trunkCol);
+        cyl('wood', 0, 0.30, 0, 0.20, 0.60, 0.20, trunkCol);
+        cyl('wood', 0, 0.56, 0, 0.14, 0.36, 0.14, barkDark);
+        boxSlope('wood', 0, 0.15, 0.07, 0, 0.02, 0.22, 0.07, 0.07, barkDark);
+        boxSlope('wood', 0, 0.15, -0.07, 0, 0.02, -0.22, 0.07, 0.07, barkDark);
+        boxSlope('wood', 0.07, 0.15, 0, 0.22, 0.02, 0, 0.07, 0.07, barkDark);
+        boxSlope('wood', -0.07, 0.15, 0, -0.22, 0.02, 0, 0.07, 0.07, barkDark);
+        boxSlope('wood', 0, 0.50, 0, 0.16, 0.70, 0.14, 0.055, 0.055, trunkCol);
+        boxSlope('wood', 0, 0.50, 0, -0.16, 0.72, -0.12, 0.055, 0.055, trunkCol);
+        boxSlope('wood', 0, 0.54, 0, -0.14, 0.74, 0.14, 0.048, 0.048, trunkCol);
+        boxSlope('wood', 0, 0.54, 0, 0.14, 0.72, -0.14, 0.048, 0.048, trunkCol);
 
-        // 2. Multi-tiered volumetric leafy foliage canopy
-        // Lower spreading tier
-        round('foliage', 0.14, 0.66, 0.12, 0.62, 0.34, 0.62, leafDark);
-        round('foliage', -0.14, 0.68, -0.12, 0.60, 0.34, 0.60, leafDark);
-        round('foliage', -0.12, 0.70, 0.14, 0.58, 0.34, 0.58, leafMain);
-        round('foliage', 0.12, 0.70, -0.14, 0.58, 0.34, 0.58, leafMain);
-        // Mid tier body
-        round('foliage', 0, 0.76, 0, 0.78, 0.38, 0.78, leafMain);
-        round('foliage', 0.10, 0.82, 0.08, 0.66, 0.34, 0.66, leafLight);
-        round('foliage', -0.10, 0.84, -0.08, 0.64, 0.34, 0.64, leafLight);
-        // High sunlit crest
-        round('foliage', 0, 0.92, 0, 0.52, 0.28, 0.52, leafLight);
-        round('foliage', 0.04, 0.97, -0.02, 0.36, 0.22, 0.36, leafSun);
+        // 2. Dense layered leafy citrus foliage crown
+        round('foliage', 0.16, 0.64, 0.14, 0.58, 0.34, 0.58, leafDark);
+        round('foliage', -0.16, 0.66, -0.14, 0.56, 0.34, 0.56, leafDark);
+        round('foliage', -0.14, 0.68, 0.16, 0.54, 0.34, 0.54, leafMain);
+        round('foliage', 0.14, 0.68, -0.16, 0.54, 0.34, 0.54, leafMain);
+        round('foliage', 0, 0.75, 0, 0.78, 0.40, 0.78, leafMain);
+        round('foliage', 0.12, 0.81, 0.10, 0.62, 0.34, 0.62, leafLight);
+        round('foliage', -0.12, 0.83, -0.10, 0.60, 0.34, 0.60, leafLight);
+        round('foliage', 0, 0.92, 0, 0.50, 0.28, 0.50, leafLight);
+        round('foliage', 0.04, 0.97, -0.02, 0.34, 0.22, 0.34, leafSun);
 
-      } else if (/^hedge$/i.test(t)) {
-        // Formal Manicured Evergreen Boxwood Hedge (2x1 footprint, height 24px, dense layered foliage volumes, rounded beveled crown, woody base stems & mulch bed)
-        const darkSoil = '#291b10';
-        const deepGreen = '#14532d'; // deep shadow foliage
-        const midGreen = color || '#166534'; // lush primary foliage
-        const lightGreen = HP.shade(color || '#166534', 1.18); // sunlit crown highlights
-        const branchCol = '#422006'; // interior woody branches
+        // 3. Ripe glowing oranges/citrus fruit nestled around outer canopy
+        const citrusSpots = [
+          [0.34, 0.66, 0.22], [-0.32, 0.68, 0.24], [0.28, 0.74, -0.26], [-0.30, 0.72, -0.22],
+          [0.38, 0.78, -0.02], [-0.38, 0.76, 0.04], [0.04, 0.74, 0.38], [-0.06, 0.78, -0.36],
+          [0.24, 0.88, 0.20], [-0.22, 0.90, -0.18], [0.22, 0.92, -0.16], [-0.20, 0.88, 0.22],
+          [0.06, 0.98, 0.12], [-0.10, 0.62, 0.36]
+        ];
+        citrusSpots.forEach(([ox, oy, oz], idx) => {
+          round('ceramic', ox, oy, oz, 0.068, 0.064, 0.068, idx % 3 === 0 ? fruitDark : fruitCol);
+        });
 
-        // 1. Dark Organic Soil & Mulch Bedding Trench (Ground anchor)
-        box('soil', 0, 0.02, 0, 0.98, 0.04, 0.92, darkSoil);
-        // Beveled edging curbs along the front and rear base
-        for (const sz of [-0.44, 0.44]) {
-          box('stone', 0, 0.03, sz, 0.99, 0.05, 0.04, '#78716c');
-        }
+      } else if (/^hedge(fence)?$/i.test(t)) {
+        // Manicured Boxwood Hedge with Brick Edging Border & Auto-Connected L/T/Cross Corners
+        const darkSoil = '#2a1c11';
+        const deepGreen = HP.shade(color || '#3b7a38', 0.62);
+        const midGreen = color || '#3b7a38';
+        const lightGreen = HP.shade(midGreen, 1.22);
+        const sunGreen = HP.shade(midGreen, 1.38);
+        const brickA = '#9a7b63', brickB = '#82654f', mortar = '#5e4939';
 
-        // 2. Woody Interior Stems & Trunk Stubs (Glimpses at ground level, y=0.04 to 0.22)
-        for (const bx of [-0.34, -0.12, 0.12, 0.34]) {
-          cyl('wood', bx, 0.12, 0, 0.03, 0.18, 0.03, branchCol);
-          boxRot('wood', bx + 0.03, 0.16, 0.02, 0.02, 0.10, 0.02, 0.45, branchCol);
-        }
+        const bw = Math.max(1, Math.min(4, Math.round((it.w || def.w || 2))));
+        const m = (HP.state && HP.cur && HP.cur() && HP._joinMask && it && it.x !== undefined)
+          ? HP._joinMask(it) : 0;
+        // Seamless full-cell bridge extension factor across the 3px furniture inset on connected edges
+        const padX = (width + 3.0) / width;
+        const padZ = (depth + 3.0) / depth;
+        const x0 = (m & 4) ? -0.5 * padX : -0.46;
+        const x1 = (m & 1) ?  0.5 * padX :  0.46;
+        const z0 = (m & 8) ? -0.5 * padZ : -0.42;
+        const z1 = (m & 2) ?  0.5 * padZ :  0.42;
+        const cxMid = (x0 + x1) * 0.5, spanX = x1 - x0;
+        const czMid = (z0 + z1) * 0.5, spanZ = z1 - z0;
 
-        // 3. Dense Interior Structural Foliage Core (Shadow core)
-        box('foliage', 0, 0.48, 0, 0.88, 0.76, 0.76, deepGreen);
+        // 1. Organic Dark Soil Trench & Continuous Manicured Core
+        box('soil', cxMid, 0.03, czMid, spanX, 0.06, spanZ, darkSoil);
+        box('foliage', cxMid, 0.50, czMid, spanX * 0.98, 0.84, spanZ * 0.90, deepGreen);
+        box('foliage', cxMid, 0.54, czMid, spanX, 0.78, spanZ * 0.84, midGreen);
+        box('foliage', cxMid, 0.90, czMid, spanX * 0.98, 0.12, spanZ * 0.78, lightGreen);
 
-        // 4. Sculpted Layered Boxwood Foliage Clusters (natural angled foliage cubes, zero flat disc blobs)
-        for (const sz of [-0.34, 0.34]) {
-          for (let i = -2; i <= 2; i++) {
-            const fx = i * 0.19;
-            const fy1 = 0.34 + (Math.abs(i) % 2) * 0.07;
-            const fy2 = 0.64 - (Math.abs(i) % 2) * 0.05;
-            boxRot('foliage', fx, fy1, sz, 0.20, 0.26, 0.18, (i * 0.27) + (sz > 0 ? 0.15 : -0.15), midGreen);
-            boxRot('foliage', fx + (i % 2 ? -0.04 : 0.04), fy2, sz * 0.94, 0.19, 0.24, 0.18, (-i * 0.22) + 0.3, midGreen);
+        // Extend foliage flush across any per-cell side connections (for L-corners & T-junctions)
+        const cellU = 1 / bw;
+        for (let ci = 0; ci < bw; ci++) {
+          const cellCx = -0.5 + (ci + 0.5) * cellU;
+          const cellW = cellU * (ci === 0 && (m & 4) || ci === bw - 1 && (m & 1) ? padX : 1.0);
+          if (m & (1 << (4 + ci))) {
+            const bridgeZ = (z0 - (-0.5 * padZ));
+            if (bridgeZ > 0.01) {
+              box('soil', cellCx, 0.03, (-0.5 * padZ + z0) * 0.5, cellU, 0.06, bridgeZ, darkSoil);
+              box('foliage', cellCx, 0.52, (-0.5 * padZ + z0) * 0.5, cellU * 0.98, 0.82, bridgeZ + 0.06, midGreen);
+              box('foliage', cellCx, 0.90, (-0.5 * padZ + z0) * 0.5, cellU * 0.96, 0.12, bridgeZ + 0.04, lightGreen);
+            }
+          }
+          if (m & (1 << (8 + ci))) {
+            const bridgeZ = (0.5 * padZ - z1);
+            if (bridgeZ > 0.01) {
+              box('soil', cellCx, 0.03, (z1 + 0.5 * padZ) * 0.5, cellU, 0.06, bridgeZ, darkSoil);
+              box('foliage', cellCx, 0.52, (z1 + 0.5 * padZ) * 0.5, cellU * 0.98, 0.82, bridgeZ + 0.06, midGreen);
+              box('foliage', cellCx, 0.90, (z1 + 0.5 * padZ) * 0.5, cellU * 0.96, 0.12, bridgeZ + 0.04, lightGreen);
+            }
           }
         }
-        for (const sx of [-0.42, 0.42]) {
-          box('foliage', sx, 0.50, 0, 0.14, 0.64, 0.68, midGreen);
-          boxRot('foliage', sx * 1.03, 0.54, 0, 0.12, 0.52, 0.52, 0.24, lightGreen);
-        }
 
-        // 5. Sculpted Manicured Top Crown (Crisp sunlit evergreen boxwood ridge with organic tufts)
-        box('foliage', 0, 0.86, 0, 0.90, 0.12, 0.74, lightGreen);
-        for (let i = -3; i <= 3; i++) {
-          const cx = i * 0.13;
-          const czOffset = (i % 2 === 0 ? 0.08 : -0.08);
-          boxRot('foliage', cx, 0.91, czOffset, 0.18, 0.14, 0.42, (i * 0.19), lightGreen);
+        // 2. Crisp Brick / Stone Edging Curb along every exposed cell edge
+        const addBrickRowX = (bx0, bx1, bz, bCount) => {
+          const runW = bx1 - bx0;
+          if (runW <= 0.02) return;
+          box('stone', (bx0 + bx1) * 0.5, 0.025, bz, runW, 0.05, 0.085, mortar);
+          const step = runW / bCount;
+          for (let bi = 0; bi < bCount; bi++) {
+            box('stone', bx0 + (bi + 0.5) * step, 0.055, bz, step * 0.88, 0.07, 0.075, bi % 2 === 0 ? brickA : brickB);
+          }
+        };
+        const addBrickRowZ = (bx, bz0, bz1, bCount) => {
+          const runD = bz1 - bz0;
+          if (runD <= 0.02) return;
+          box('stone', bx, 0.025, (bz0 + bz1) * 0.5, 0.045, 0.05, runD, mortar);
+          const step = runD / bCount;
+          for (let bi = 0; bi < bCount; bi++) {
+            box('stone', bx, 0.055, bz0 + (bi + 0.5) * step, 0.04, 0.07, step * 0.88, bi % 2 === 0 ? brickA : brickB);
+          }
+        };
+        for (let ci = 0; ci < bw; ci++) {
+          const cx0 = ci === 0 ? x0 : (-0.5 + ci * cellU);
+          const cx1 = ci === bw - 1 ? x1 : (-0.5 + (ci + 1) * cellU);
+          if (!(m & (1 << (4 + ci)))) addBrickRowX(cx0, cx1, -0.455, 4);
+          if (!(m & (1 << (8 + ci)))) addBrickRowX(cx0, cx1,  0.455, 4);
         }
+        if (!(m & 4)) addBrickRowZ(-0.475, -0.455, 0.455, 4);
+        if (!(m & 1)) addBrickRowZ( 0.475, -0.455, 0.455, 4);
+
+        // 3. Crisp Sculpted Boxwood Leaf Clusters along Sides & Sunlit Crown
+        const nClus = bw * 3;
+        for (let i = 0; i < nClus; i++) {
+          const fx = x0 + (i + 0.5) * (spanX / nClus);
+          const segW = (spanX / nClus) * 1.05;
+          for (const sz of [-spanZ * 0.40, spanZ * 0.40]) {
+            boxRot('foliage', fx, 0.40 + (i % 2) * 0.08, sz, segW, 0.34, spanZ * 0.22, (i * 0.25) + (sz > 0 ? 0.14 : -0.14), midGreen);
+            boxRot('foliage', fx, 0.72 - (i % 2) * 0.06, sz * 0.94, segW * 0.95, 0.28, spanZ * 0.20, (-i * 0.21) + 0.25, lightGreen);
+          }
+          boxRot('foliage', fx, 0.94, (i % 2 === 0 ? 0.06 : -0.06) * spanZ, segW, 0.14, spanZ * 0.44, i * 0.18, i % 2 === 0 ? sunGreen : lightGreen);
+        }
+        if (!(m & 4)) box('foliage', x0 + 0.03, 0.54, czMid, 0.07, 0.72, spanZ * 0.78, midGreen);
+        if (!(m & 1)) box('foliage', x1 - 0.03, 0.54, czMid, 0.07, 0.72, spanZ * 0.78, midGreen);
 
       } else if (/^fountain$/i.test(t)) {
         // Classical 2-Tier Limestone Garden Fountain (2x2 footprint, carved pedestal, cascading water sheets)
@@ -5170,57 +5229,30 @@ F.builder = function (group) {
             tx + Math.cos(ang + 0.08) * rLen, 2.0, tz + Math.sin(ang + 0.08) * rLen, 8.2, barkDark);
         }
 
-        // Major Smoothly Curved Gnarled Oak Boughs:
-        // Gradually curve diagonally from trunk core (y=18..22) -> clear under deck rim joist at y=43 -> sweep outward/upward in natural S-curves (NO 90° bends!) -> arch over roof!
+        // Clean Reduced Oak Boughs (just 2 balanced rising limbs — airy, unobstructed treehouse & deck):
         const safeX0 = Math.min(-W * 0.53, cabX0 - 18);
         const safeX1 = Math.max( W * 0.515, cabX1 + 16);
         const safeZ0 = Math.min(-D * 0.54, cabZ0 - 18);
         const oakLimbs = [
-          // West graceful sweeping main arm (gradual organic curvature, <= 24 deg per joint)
+          // West graceful sweeping main bough
           [
-            [tx, 16, tz, (tx + safeX0) * 0.52, 29, -D * 0.14, 15.0],
-            [(tx + safeX0) * 0.52, 29, -D * 0.14, safeX0, 44, -D * 0.14, 13.5],
-            [safeX0, 44, -D * 0.14, safeX0 - 12, 68, -D * 0.12, 12.4],
-            [safeX0 - 12, 68, -D * 0.12, safeX0 - 20, 108, -D * 0.08, 11.2],
-            [safeX0 - 20, 108, -D * 0.08, safeX0 - 22, 160, -D * 0.04, 9.6],
-            [safeX0 - 22, 160, -D * 0.04, safeX0 - 10, 210,  D * 0.02, 7.8],
-            [safeX0 - 10, 210,  D * 0.02, -W * 0.26, 250, -D * 0.04, 5.8],
-            [safeX0 - 20, 108, -D * 0.08, safeX0 - 38, 180,  D * 0.20, 6.8],
-            [safeX0 - 22, 160, -D * 0.04, safeX0 - 42, 214, -D * 0.22, 6.2]
+            [tx, 18, tz, (tx + safeX0) * 0.52, 31, -D * 0.14, 14.0],
+            [(tx + safeX0) * 0.52, 31, -D * 0.14, safeX0, 46, -D * 0.14, 12.6],
+            [safeX0, 46, -D * 0.14, safeX0 - 10, 78, -D * 0.12, 11.2],
+            [safeX0 - 10, 78, -D * 0.12, safeX0 - 16, 126, -D * 0.08, 9.6],
+            [safeX0 - 16, 126, -D * 0.08, safeX0 - 8, 178, -D * 0.04, 8.0],
+            [safeX0 - 8, 178, -D * 0.04, -W * 0.18, 232, -D * 0.06, 5.6],
+            [safeX0 - 16, 126, -D * 0.08, safeX0 - 28, 188,  D * 0.12, 5.4]
           ],
-          // North-West sweeping crown limb
+          // North-East rising crown limb
           [
-            [tx, 18, tz, (tx + safeX0 * 0.85) * 0.5, 30, (tz + safeZ0) * 0.5, 14.5],
-            [(tx + safeX0 * 0.85) * 0.5, 30, (tz + safeZ0) * 0.5, safeX0 * 0.84, 44, safeZ0, 13.0],
-            [safeX0 * 0.84, 44, safeZ0, safeX0 * 0.90, 74, safeZ0 - 8, 11.8],
-            [safeX0 * 0.90, 74, safeZ0 - 8, safeX0 * 0.86, 122, safeZ0 - 12, 10.6],
-            [safeX0 * 0.86, 122, safeZ0 - 12, safeX0 * 0.68, 174, safeZ0 - 8, 9.2],
-            [safeX0 * 0.68, 174, safeZ0 - 8, -W * 0.28, 228, -D * 0.36, 7.6],
-            [-W * 0.28, 228, -D * 0.36, -W * 0.04, 264, -D * 0.16, 5.4],
-            [safeX0 * 0.86, 122, safeZ0 - 12, safeX0 - 20, 188, safeZ0 - 20, 6.4]
-          ],
-          // North central towering canopy trunk/bough
-          [
-            [tx, 19, tz, (tx + W * 0.06) * 0.5, 31, (tz + safeZ0) * 0.52, 15.0],
-            [(tx + W * 0.06) * 0.5, 31, (tz + safeZ0) * 0.52, W * 0.06, 44, safeZ0, 13.5],
-            [W * 0.06, 44, safeZ0, W * 0.10, 76, safeZ0 - 8, 12.2],
-            [W * 0.10, 76, safeZ0 - 8, W * 0.12, 124, safeZ0 - 10, 11.0],
-            [W * 0.12, 124, safeZ0 - 10, W * 0.10, 178, safeZ0 - 4, 9.6],
-            [W * 0.10, 178, safeZ0 - 4, W * 0.02, 236, -D * 0.18, 7.8],
-            [W * 0.02, 236, -D * 0.18, W * 0.24, 268, -D * 0.02, 5.4],
-            [W * 0.02, 236, -D * 0.18, -W * 0.18, 266,  D * 0.04, 5.4]
-          ],
-          // East-Rear gradually sweeping parabolic bough (smooth 16->26->46->68->78->55 deg curve, zero sharp L-elbow)
-          [
-            [tx, 14, tz, tx * 0.2 + safeX1 * 0.3, 22, safeZ0 * 0.35, 14.5],
-            [tx * 0.2 + safeX1 * 0.3, 22, safeZ0 * 0.35, safeX1 * 0.72, 33, safeZ0 * 0.48, 13.4],
-            [safeX1 * 0.72, 33, safeZ0 * 0.48, safeX1 + 3, 44, safeZ0 * 0.50, 12.2],
-            [safeX1 + 3, 44, safeZ0 * 0.50, safeX1 + 12, 64, -D * 0.26, 11.0],
-            [safeX1 + 12, 64, -D * 0.26, safeX1 + 16, 102, -D * 0.23, 9.8],
-            [safeX1 + 16, 102, -D * 0.23, safeX1 + 14, 158, -D * 0.20, 8.6],
-            [safeX1 + 14, 158, -D * 0.20, safeX1 + 4, 208, -D * 0.16, 7.0],
-            [safeX1 + 4, 208, -D * 0.16, W * 0.24, 248, -D * 0.12, 5.4],
-            [safeX1 + 14, 158, -D * 0.20, safeX1 + 30, 194,  D * 0.08, 5.8]
+            [tx, 16, tz, tx * 0.2 + safeX1 * 0.3, 24, safeZ0 * 0.35, 13.8],
+            [tx * 0.2 + safeX1 * 0.3, 24, safeZ0 * 0.35, safeX1 * 0.72, 36, safeZ0 * 0.48, 12.4],
+            [safeX1 * 0.72, 36, safeZ0 * 0.48, safeX1 + 4, 48, safeZ0 * 0.46, 11.2],
+            [safeX1 + 4, 48, safeZ0 * 0.46, safeX1 + 12, 82, -D * 0.26, 9.8],
+            [safeX1 + 12, 82, -D * 0.26, safeX1 + 12, 144, -D * 0.20, 8.4],
+            [safeX1 + 12, 144, -D * 0.20, W * 0.22, 224, -D * 0.12, 5.6],
+            [safeX1 + 12, 144, -D * 0.20, -W * 0.02, 246, -D * 0.10, 5.2]
           ]
         ];
         for (const chain of oakLimbs) {
@@ -5235,26 +5267,14 @@ F.builder = function (group) {
           }
         }
 
-        // Botanical Unbroken Oak Leaf Crown (rich dense canopy spanning y=166..278, cupping & crowning roof)
-        const leafPalette = ['#1b3e17', '#25501e', '#326627', '#427e30', '#54963c'];
+        // Botanical Airy Oak Leaf Crown (spanning y=178..270 cleanly above the roof)
+        const leafPalette = ['#1e461a', '#2a5a22', '#38702b', '#498836', '#5aa042'];
         const leafCenters = [
-          // Broad upper central crown arching directly over treehouse roof
-          [ W * 0.00, 266, -D * 0.12, 58], [ W * 0.22, 262, -D * 0.02, 52], [-W * 0.22, 260,  D * 0.02, 52],
-          [-W * 0.06, 246, -D * 0.34, 54], [ W * 0.10, 244,  D * 0.14, 50], [ W * 0.00, 278, -D * 0.08, 46],
-          [ W * 0.32, 242, -D * 0.16, 48], [-W * 0.32, 242, -D * 0.16, 48], [-W * 0.16, 224, -D * 0.02, 46],
-          [ W * 0.18, 226, -D * 0.08, 46],
-          // Bridging shoulder boughs connecting outer arms to central crown (zero bare stick gaps!)
-          [-W * 0.44, 230, -D * 0.08, 52], [-W * 0.40, 210, -D * 0.28, 48], [ W * 0.42, 228, -D * 0.14, 54],
-          [ W * 0.38, 208, -D * 0.30, 50], [ W * 0.28, 222, -D * 0.14, 52], [ W * 0.34, 198, -D * 0.08, 46],
-          [-W * 0.12, 212, -D * 0.48, 50], [ W * 0.14, 214, -D * 0.46, 50],
-          // West full foliage cascade (drapes gently beside roof eave above y=170)
-          [safeX0 - 18, 198, -D * 0.04, 52], [safeX0 - 36, 212,  D * 0.18, 48], [safeX0 - 32, 184,  D * 0.14, 44],
-          [safeX0 - 4,  218, -D * 0.24, 48], [safeX0 - 38, 204, -D * 0.22, 46], [safeX0 - 20, 174, -D * 0.12, 42],
-          // North-West & Back lush rim
-          [safeX0 * 0.78, 198, safeZ0 - 8, 48], [safeX0 - 16, 188, safeZ0 - 18, 44], [ W * 0.04, 194, safeZ0 - 4, 48],
-          // East full foliage cascade hugging tightly over right arm
-          [safeX1 + 10, 196, -D * 0.16, 54], [safeX1 + 24, 192,  D * 0.06, 48], [safeX1 + 6,  174, -D * 0.18, 46],
-          [safeX1 - 8,  218, -D * 0.30, 48]
+          [ W * 0.00, 260, -D * 0.10, 56], [ W * 0.22, 254, -D * 0.04, 50], [-W * 0.22, 252,  D * 0.00, 50],
+          [-W * 0.06, 242, -D * 0.30, 50], [ W * 0.10, 238,  D * 0.10, 46], [ W * 0.00, 272, -D * 0.08, 44],
+          [ W * 0.30, 232, -D * 0.14, 46], [-W * 0.30, 232, -D * 0.14, 46],
+          [safeX0 - 12, 198, -D * 0.04, 46], [safeX0 - 22, 206,  D * 0.10, 42],
+          [safeX1 + 10, 198, -D * 0.16, 46], [safeX1 + 18, 204,  D * 0.02, 42]
         ];
         const leafScale = Math.max(0.98, Math.min(1.48, Math.min(W, D) / 160));
         leafCenters.forEach(([cx, cy, cz, baseD], ci) => {
@@ -5453,17 +5473,25 @@ F.builder = function (group) {
           pCyl('glow', doorCx + doorW * 0.6, wallTop + 0.1, cabZ1 + 10, 3.6, 0.6, '#fef08a');
 
         } else if (style === 1) {
-          // ---------- STYLE 1: CLASSIC CRAFTSMAN TIMBER CABIN ----------
-          const honey = '#d99346', honeyLine = '#9e6226', trimW = '#f7f4ec', shingle = '#3f3029', shingleDark = '#291f1a';
+          // ---------- STYLE 1: COASTAL TEAL & CEDAR CABIN (with coral-terracotta louvered shutters) ----------
+          const honey = '#2496a8', honeyLine = '#197282', trimW = '#f8fafc', shingle = '#6e5444', shingleDark = '#523e32', shutterCol = '#e07a5f';
           const cPane = (px, py, pz, pw, ph, pd, alongZ) => {
             pBox('glass', px, py, pz, alongZ ? 0.8 : pw, ph, alongZ ? pw : 0.8, glassCol);
-            // Perimeter painted plaster trim strips (open center, crisp white contrast)
             pBox('plaster', px, py + ph * 0.5 + 0.8, pz, alongZ ? pd : pw + 2.4, 1.8, alongZ ? pw + 2.4 : pd, trimW);
             pBox('plaster', px, py - ph * 0.5 - 0.8, pz, alongZ ? pd + 0.8 : pw + 3.0, 1.8, alongZ ? pw + 3.0 : pd + 0.8, trimW);
             const hw = pw * 0.5 + 0.7;
             pBox('plaster', alongZ ? px : px - hw, py, alongZ ? pz - hw : pz, alongZ ? pd : 1.6, ph + 1.6, alongZ ? 1.6 : pd, trimW);
             pBox('plaster', alongZ ? px : px + hw, py, alongZ ? pz + hw : pz, alongZ ? pd : 1.6, ph + 1.6, alongZ ? 1.6 : pd, trimW);
             pBox('plaster', px, py, pz, alongZ ? 1.6 : 1.0, ph, alongZ ? 1.0 : 1.6, trimW); // vertical mullion
+            // Coral-terracotta louvered shutters flanking window exterior
+            const shW = Math.min(7.5, pw * 0.36), shOff = hw + shW * 0.5 + 1.1;
+            if (alongZ) {
+              pBox('wood', px - 1.2, py, pz - shOff, 1.2, ph + 1.0, shW, shutterCol);
+              pBox('wood', px - 1.2, py, pz + shOff, 1.2, ph + 1.0, shW, shutterCol);
+            } else {
+              pBox('wood', px - shOff, py, pz + 1.2, shW, ph + 1.0, 1.2, shutterCol);
+              pBox('wood', px + shOff, py, pz + 1.2, shW, ph + 1.0, 1.2, shutterCol);
+            }
           };
           // Corner architectural painted cream-white trim boards (flush outside wall corners, zero z-fighting)
           for (const [cx, cz] of [[cabX0 - 0.85, cabZ0 - 0.85], [cabX1 + 0.85, cabZ0 - 0.85], [cabX0 - 0.85, cabZ1 + 0.85], [cabX1 + 0.85, cabZ1 + 0.85]]) {
@@ -6526,6 +6554,80 @@ F.builder = function (group) {
           box('glow', bx, 0.96, bz, 0.042, 0.44, 0.015, '#eab308');            // yellow variegated edge
         }
 
+      } else if (/^plantermix$/i.test(t)) {
+        // Purple/Lavender Glazed Ceramic Planter with Cypress Spire & Mixed Colorful Blooms (1x1 footprint)
+        const potCol = color || '#9b7eb0';
+        cyl('ceramic', 0, 0.12, 0, 0.44, 0.22, 0.44, HP.shade(potCol, 0.84));
+        cyl('ceramic', 0, 0.28, 0, 0.54, 0.22, 0.54, potCol);
+        cyl('ceramic', 0, 0.41, 0, 0.48, 0.07, 0.48, HP.shade(potCol, 1.12));
+        cyl('soil', 0, 0.44, 0, 0.42, 0.04, 0.42, '#2d1c12');
+        // Upright golden-lime cypress spike at back-right
+        part('cone', 'foliage', 0.08, 0.76, -0.06, 0.24, 0.62, 0.24, '#84cc16');
+        part('cone', 'foliage', 0.08, 0.92, -0.06, 0.14, 0.34, 0.14, '#bef264');
+        // Lush leafy base mound & cascading lime greenery
+        round('foliage', 0, 0.50, 0, 0.58, 0.20, 0.58, '#166534');
+        round('foliage', -0.14, 0.45, 0.16, 0.24, 0.14, 0.22, '#a3e635');
+        round('foliage', 0.16, 0.46, 0.16, 0.22, 0.12, 0.22, '#65a30d');
+        // Colorful flowers (orange lilies, white cluster, coral daisy, purple & pink blooms)
+        for (const [fx, fy, fz, fc, sz] of [
+          [-0.14, 0.74, -0.04, '#f97316', 0.09], [-0.20, 0.66, 0.04, '#fb923c', 0.08],
+          [0.00, 0.62, 0.06, '#f8fafc', 0.16], [-0.14, 0.60, 0.12, '#7c3aed', 0.09],
+          [0.14, 0.60, 0.10, '#f43f5e', 0.10], [0.04, 0.56, 0.20, '#fb7185', 0.09],
+          [0.18, 0.54, -0.08, '#8b5cf6', 0.08]
+        ]) {
+          round('ceramic', fx, fy, fz, sz, sz * 0.75, sz, fc);
+        }
+
+      } else if (/^planterurn$/i.test(t)) {
+        // Teal-to-Tan Drip-Glazed Ceramic Urn with Blooming Pink Azaleas (1x1 footprint)
+        const glazeCol = color || '#4f958a';
+        cyl('ceramic', 0, 0.10, 0, 0.44, 0.18, 0.44, glazeCol);
+        cyl('ceramic', 0, 0.27, 0, 0.60, 0.24, 0.60, HP.shade(glazeCol, 1.08));
+        cyl('ceramic', 0, 0.42, 0, 0.54, 0.08, 0.54, '#c2a878');              // drip-glazed ochre rim
+        cyl('ceramic', 0, 0.47, 0, 0.57, 0.04, 0.57, '#d4bc8c');
+        cyl('soil', 0, 0.48, 0, 0.48, 0.04, 0.48, '#2d1c12');
+        // Trailing lime-green edge & dense azalea leaf mound
+        round('foliage', 0, 0.56, 0, 0.72, 0.22, 0.72, '#84cc16');
+        round('foliage', 0, 0.68, 0, 0.68, 0.34, 0.68, '#166534');
+        // Rich pink/magenta blooming azalea flower clusters
+        const flwMain = (it && ((it.v || 0) % 4) === 2) ? '#fb7185' : '#ec4899';
+        const flwHi = HP.shade(flwMain, 1.28);
+        for (let i = 0; i < 12; i++) {
+          const a = i * (Math.PI * 2 / 12) + 0.2;
+          const r = 0.22 + (i % 2) * 0.07;
+          const fy = 0.72 + (i % 3) * 0.08;
+          round('ceramic', Math.cos(a) * r, fy, Math.sin(a) * r, 0.14, 0.11, 0.14, i % 2 === 0 ? flwMain : flwHi);
+        }
+        round('ceramic', 0, 0.86, 0, 0.22, 0.14, 0.22, flwHi);
+
+      } else if (/^cordylinepot$/i.test(t)) {
+        // Tall Matte Black Architectural Planter on Saucer with Burgundy Cordyline & Trailing Silver Vines (1x1)
+        const potCol = color || '#22252a';
+        cyl('ceramic', 0, 0.025, 0, 0.46, 0.04, 0.46, HP.shade(potCol, 0.85)); // saucer
+        cyl('ceramic', 0, 0.18, 0, 0.36, 0.28, 0.36, potCol);                  // lower taper
+        cyl('ceramic', 0, 0.40, 0, 0.44, 0.24, 0.44, potCol);                  // mid taper
+        cyl('ceramic', 0, 0.54, 0, 0.48, 0.08, 0.48, HP.shade(potCol, 1.08));  // top rim
+        cyl('soil', 0, 0.57, 0, 0.42, 0.04, 0.42, '#2d1c12');
+        // Cascading silver-green dichondra trailing vines down all sides
+        for (let i = 0; i < 8; i++) {
+          const a = i * (Math.PI * 2 / 8) + 0.3;
+          const vx = Math.cos(a) * 0.24, vz = Math.sin(a) * 0.24;
+          const dropH = 0.30 + (i % 3) * 0.10;
+          cyl('foliage', vx, 0.56 - dropH * 0.45, vz, 0.06, dropH, 0.06, i % 2 === 0 ? '#94b49f' : '#789e86');
+          round('foliage', vx, 0.58, vz, 0.11, 0.08, 0.11, '#a7c4b0');
+        }
+        // Spiky dark burgundy/purple cordyline sword blades radiating from center
+        for (let b = 0; b < 14; b++) {
+          const a = b * (Math.PI * 2 / 14);
+          const tilt = 0.28 + (b % 3) * 0.22;
+          const len = 0.34 + (b % 2) * 0.08;
+          const bx = Math.cos(a) * (len * 0.38 * Math.sin(tilt));
+          const bz = Math.sin(a) * (len * 0.38 * Math.sin(tilt));
+          const by = 0.62 + len * 0.40 * Math.cos(tilt);
+          partRotEuler('box', 'foliage', bx, by, bz, 0.055, len, 0.015, -Math.sin(a) * tilt, a, Math.cos(a) * tilt,
+            b % 2 === 0 ? '#5c2432' : '#7a3344');
+        }
+
       
       /* ---------------- FENCES & SCREENS (17 ITEMS) ---------------- */
       } else if (/^fencewood$/i.test(t)) {
@@ -6604,52 +6706,6 @@ F.builder = function (group) {
         box('metal', -0.22, 0.74, 0.03, 0.36, 0.04, 0.01, '#181b1e', true);
         box('metal', -0.22, 0.26, 0.03, 0.36, 0.04, 0.01, '#181b1e', true);
         box('metal', 0.28, 0.52, 0.03, 0.04, 0.12, 0.02, '#181b1e', true);    // thumb latch
-
-      } else if (/^hedgefence$/i.test(t)) {
-        // Continuous Dense Evergreen Privet Garden Hedge Border (4x1 footprint, height 30px, continuous planting trough, modular interlocking ends)
-        const darkSoil = '#291b10';
-        const deepGreen = '#14532d';
-        const midGreen = color || '#166534';
-        const lightGreen = HP.shade(color || '#166534', 1.18);
-        const branchCol = '#422006';
-
-        // 1. Continuous Ground Bedding Strip & Stone Coping Edges
-        box('soil', 0, 0.02, 0, 1.0, 0.04, 0.90, darkSoil);
-        for (const sz of [-0.44, 0.44]) {
-          box('stone', 0, 0.03, sz, 1.0, 0.05, 0.04, '#64748b');
-        }
-
-        // 2. Interior Trunk Stems Array
-        for (let bx = -0.42; bx <= 0.42; bx += 0.14) {
-          cyl('wood', bx, 0.14, 0, 0.025, 0.22, 0.025, branchCol);
-          boxRot('wood', bx + 0.02, 0.18, 0.02, 0.02, 0.12, 0.02, 0.35, branchCol);
-        }
-
-        // 3. Dense Interior Structural Foliage Core
-        box('foliage', 0, 0.52, 0, 0.98, 0.82, 0.82, deepGreen);
-
-        // 4. Rhythm of Billowing Foliage Lobes (Front & Rear)
-        for (const sz of [-0.36, 0.36]) {
-          for (let i = -5; i <= 5; i++) {
-            const fx = i * 0.09;
-            const fy1 = 0.38 + (Math.abs(i) % 2) * 0.06;
-            const fy2 = 0.68 - (Math.abs(i) % 2) * 0.06;
-            round('foliage', fx, fy1, sz, 0.16, 0.28, 0.18, midGreen);
-            round('foliage', fx + 0.04, fy2, sz, 0.15, 0.26, 0.16, midGreen);
-          }
-        }
-        // Lateral ends
-        for (const sx of [-0.48, 0.48]) {
-          round('foliage', sx, 0.52, 0, 0.08, 0.70, 0.74, midGreen);
-        }
-
-        // 5. Sunlit Manicured Top Crown & Bevel Ridge
-        for (let i = -6; i <= 6; i++) {
-          const cx = i * 0.075;
-          const cz = (i % 2 === 0 ? 0.04 : -0.04);
-          round('foliage', cx, 0.92, cz, 0.15, 0.18, 0.40, lightGreen);
-        }
-        box('foliage', 0, 0.92, 0, 0.98, 0.08, 0.68, lightGreen);
 
       } else if (/^brickfence$/i.test(t)) {
         // Fired Red Clay Brick Wall with Soldier Course Cap & End Piers (4x1 footprint)
@@ -7282,8 +7338,19 @@ F.builder = function (group) {
 
       /* ---------------- DECORATIVE INDOOR BOTANICALS (8 ITEMS) ---------------- */
       } else if (/^plsnake$/i.test(t)) {
-        // Potted Sansevieria Snake Plant with tapered, variegated sword blades in Matte Ceramic Pot
-        cyl('ceramic', 0, 0.26, 0, 0.54, 0.50, 0.54, color || '#f8fafc');
+        // Potted Sansevieria Snake Plant in PLANED Frosted Imitation Stone Pot
+        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
+        const speck = ((it && (it.v || 0) % 4) || 0) >= 2;
+        cyl('ceramic', 0, 0.12, 0, 0.40, 0.22, 0.40, HP.shade(pCol, 0.92));
+        cyl('ceramic', 0, 0.34, 0, 0.54, 0.26, 0.54, pCol);
+        cyl('ceramic', 0, 0.47, 0, 0.56, 0.04, 0.56, HP.shade(pCol, 1.06));
+        if (speck) {
+          for (let s = 0; s < 8; s++) {
+            const sa = s * 0.785;
+            box('stone', Math.cos(sa) * 0.26, 0.34 + (s % 3) * 0.04, Math.sin(sa) * 0.26, 0.025, 0.025, 0.025, '#cbd5e1');
+          }
+        }
         cyl('soil', 0, 0.49, 0, 0.48, 0.06, 0.48, '#382218');
         for (let b = 0; b < 9; b++) {
           const bang = b * 0.698;
@@ -7300,8 +7367,19 @@ F.builder = function (group) {
         }
 
       } else if (/^plmonstera$/i.test(t)) {
-        // Split-Leaf Monstera Deliciosa with Fenestrated Leaves in Stoneware Pot
-        cyl('ceramic', 0, 0.26, 0, 0.58, 0.50, 0.58, color || '#e2e8f0');
+        // Split-Leaf Monstera / Ficus in PLANED Frosted Imitation Stone Pot
+        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
+        const speck = ((it && (it.v || 0) % 4) || 0) >= 2;
+        cyl('ceramic', 0, 0.12, 0, 0.42, 0.22, 0.42, HP.shade(pCol, 0.92));
+        cyl('ceramic', 0, 0.34, 0, 0.58, 0.26, 0.58, pCol);
+        cyl('ceramic', 0, 0.47, 0, 0.60, 0.04, 0.60, HP.shade(pCol, 1.06));
+        if (speck) {
+          for (let s = 0; s < 8; s++) {
+            const sa = s * 0.785;
+            box('stone', Math.cos(sa) * 0.28, 0.34 + (s % 3) * 0.04, Math.sin(sa) * 0.28, 0.025, 0.025, 0.025, '#cbd5e1');
+          }
+        }
         cyl('soil', 0, 0.49, 0, 0.52, 0.06, 0.52, '#382218');
         cyl('wood', 0, 0.68, 0, 0.05, 0.44, 0.05, '#78350f');                  // moss pole
         for (let l = 0; l < 5; l++) {
@@ -7311,15 +7389,33 @@ F.builder = function (group) {
         }
 
       } else if (/^plfiddle$/i.test(t)) {
-        // Fiddle-Leaf Fig Tree (Ficus Lyrata) in Seagrass Basket
-        cyl('fabric', 0, 0.26, 0, 0.58, 0.52, 0.58, color || '#d4a373');      // woven seagrass
-        cyl('wood', 0, 0.56, 0, 0.06, 0.62, 0.06, '#78350f');                  // woody trunk
-        round('foliage', 0, 0.76, 0, 0.64, 0.46, 0.64, '#15803d');             // lush fiddle leaves
-        round('foliage', 0, 0.94, 0, 0.52, 0.38, 0.52, '#16a34a');
+        // Fiddle-Leaf Fig Tree (Ficus Lyrata) in PLANED Frosted Imitation Stone Pot
+        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
+        const speck = ((it && (it.v || 0) % 4) || 0) >= 2;
+        cyl('ceramic', 0, 0.12, 0, 0.42, 0.22, 0.42, HP.shade(pCol, 0.92));
+        cyl('ceramic', 0, 0.34, 0, 0.58, 0.26, 0.58, pCol);
+        cyl('ceramic', 0, 0.47, 0, 0.60, 0.04, 0.60, HP.shade(pCol, 1.06));
+        if (speck) {
+          for (let s = 0; s < 8; s++) {
+            const sa = s * 0.785;
+            box('stone', Math.cos(sa) * 0.28, 0.34 + (s % 3) * 0.04, Math.sin(sa) * 0.28, 0.025, 0.025, 0.025, '#cbd5e1');
+          }
+        }
+        cyl('soil', 0, 0.49, 0, 0.52, 0.06, 0.52, '#382218');
+        cyl('wood', 0, 0.62, 0, 0.055, 0.56, 0.055, '#78350f');                // woody trunk
+        for (let i = 0; i < 8; i++) {
+          const a = i * (Math.PI * 2 / 8);
+          const ly = 0.68 + (i % 3) * 0.12;
+          partRotEuler('box', 'foliage', Math.cos(a) * 0.18, ly, Math.sin(a) * 0.18, 0.24, 0.025, 0.32, -0.35, a, 0.15, i % 2 === 0 ? '#2d6a3e' : '#3d7e4d');
+        }
+        round('foliage', 0, 0.96, 0, 0.34, 0.18, 0.34, '#4d925c');
 
       } else if (/^plcactus$/i.test(t)) {
-        // Trio of Desert Saguaro & Golden Barrel Cacti in Terracotta Saucer
-        cyl('ceramic', 0, 0.12, 0, 0.68, 0.22, 0.68, '#ea580c');               // terracotta dish
+        // Trio of Desert Saguaro & Golden Barrel Cacti in PLANED Frosted Stone Dish
+        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
+        cyl('ceramic', 0, 0.12, 0, 0.68, 0.22, 0.68, pCol);
         cyl('soil', 0, 0.20, 0, 0.64, 0.06, 0.64, '#fde68a');                  // desert sand
         cyl('foliage', -0.16, 0.44, 0, 0.14, 0.44, 0.14, '#15803d');           // tall saguaro
         round('foliage', 0.14, 0.32, -0.10, 0.24, 0.22, 0.24, '#16a34a');      // golden barrel
@@ -7334,8 +7430,11 @@ F.builder = function (group) {
         round('foliage', 0.12, 0.50, 0, 0.26, 0.14, 0.22, '#15803d');
 
       } else if (/^plorchid$/i.test(t)) {
-        // Elegant Phalaenopsis White Moth Orchid in Glazed Ceramic Pot
-        cyl('ceramic', 0, 0.18, 0, 0.34, 0.34, 0.34, color || '#ffffff');
+        // Elegant Phalaenopsis White Moth Orchid in PLANED Frosted Stone Pot
+        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
+        cyl('ceramic', 0, 0.10, 0, 0.28, 0.16, 0.28, HP.shade(pCol, 0.92));
+        cyl('ceramic', 0, 0.24, 0, 0.36, 0.18, 0.36, pCol);
         cyl('foliage', 0, 0.48, 0, 0.015, 0.56, 0.015, '#15803d');             // bamboo stake & stem
         for (let o = 0; o < 3; o++) {
           round('fabric', (o % 2 === 0 ? 0.06 : -0.06), 0.52 + o * 0.14, 0, 0.12, 0.10, 0.04, '#ffffff');
@@ -7343,18 +7442,35 @@ F.builder = function (group) {
         }
 
       } else if (/^plpalm$/i.test(t)) {
-        // Lush Feathery Parlor Palm (Chamaedorea Elegans) in Fluted Stone Urn
-        cyl('stone', 0, 0.24, 0, 0.48, 0.46, 0.48, color || '#cbd5e1');
-        cyl('soil', 0, 0.46, 0, 0.42, 0.06, 0.42, '#382218');
-        round('foliage', 0, 0.72, 0, 0.74, 0.52, 0.74, '#16a34a');
+        // Lush Feathery Parlor Palm / Bird of Paradise in PLANED Frosted Imitation Stone Pot
+        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
+        const speck = ((it && (it.v || 0) % 4) || 0) >= 2;
+        cyl('ceramic', 0, 0.11, 0, 0.36, 0.20, 0.36, HP.shade(pCol, 0.92));
+        cyl('ceramic', 0, 0.31, 0, 0.50, 0.24, 0.50, pCol);
+        cyl('ceramic', 0, 0.44, 0, 0.52, 0.04, 0.52, HP.shade(pCol, 1.06));
+        if (speck) {
+          for (let s = 0; s < 8; s++) {
+            const sa = s * 0.785;
+            box('stone', Math.cos(sa) * 0.24, 0.32 + (s % 3) * 0.04, Math.sin(sa) * 0.24, 0.022, 0.022, 0.022, '#cbd5e1');
+          }
+        }
+        cyl('soil', 0, 0.46, 0, 0.44, 0.06, 0.44, '#382218');
+        for (let p = 0; p < 7; p++) {
+          const pa = p * (Math.PI * 2 / 7);
+          partRotEuler('box', 'foliage', Math.cos(pa) * 0.20, 0.74 + (p % 2) * 0.10, Math.sin(pa) * 0.20, 0.18, 0.02, 0.44, -0.45, pa, 0.1, p % 2 === 0 ? '#4d923e' : '#65a84c');
+        }
 
       } else if (/^plpothos$/i.test(t)) {
-        // Cascading Golden Pothos Vine on Elevated Plant Stand
+        // Cascading Golden Pothos Vine on Elevated Stand in PLANED Frosted Stone Pot
+        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
         for (const sx of [-0.18, 0.18]) {
           cyl('metal', sx, 0.22, 0, 0.025, 0.44, 0.025, '#c9a44e', true);
         }
-        cyl('ceramic', 0, 0.48, 0, 0.36, 0.26, 0.36, color || '#ffffff');
-        round('foliage', 0, 0.54, 0, 0.44, 0.20, 0.44, '#22c55e');
+        cyl('ceramic', 0, 0.42, 0, 0.30, 0.14, 0.30, HP.shade(pCol, 0.92));
+        cyl('ceramic', 0, 0.52, 0, 0.38, 0.16, 0.38, pCol);
+        round('foliage', 0, 0.60, 0, 0.44, 0.20, 0.44, '#22c55e');
         cyl('foliage', 0, 0.38, 0.18, 0.16, 0.32, 0.12, '#4ade80');            // trailing vines
 
       /* ---------------- FLOOR & TABLE LAMPS (8 ITEMS) ---------------- */
@@ -7496,6 +7612,103 @@ F.builder = function (group) {
         // 4. Dangling brass ball-chain pull cord switch with teardrop fob
         cyl('metal', 0.14, 0.34, 0.04, 0.01, 0.20, 0.01, '#c9a44e');          // brass bead chain
         round('metal', 0.14, 0.23, 0.04, 0.025, 0.03, 0.025, '#c9a44e');       // teardrop pull fob
+      } else if (/^chandeliersputnik$/i.test(t)) {
+        // Modern Black & Brass 6-Globe Sputnik Chandelier (2x2 footprint, height 74px)
+        const rodCol = color || '#1e2228';
+        const brass = '#c9a44e';
+        cyl('metal', 0, 0.99, 0, 0.16, 0.02, 0.16, rodCol, true);             // ceiling canopy
+        cyl('metal', 0, 0.89, 0, 0.024, 0.20, 0.024, rodCol, true);           // downrod
+        cyl('metal', 0, 0.83, 0, 0.038, 0.10, 0.038, brass, true);            // brass hub collar
+        const arms = [
+          [-0.36, 0.78, -0.06], [0.36, 0.79, 0.04],
+          [-0.22, 0.73,  0.22], [0.22, 0.74, -0.22],
+          [-0.08, 0.82, -0.26], [0.10, 0.77, 0.24]
+        ];
+        arms.forEach(([ax, ay, az], idx) => {
+          const hy = 0.82 - (idx % 3) * 0.02;
+          boxSlope('metal', 0, hy, 0, ax * 0.82, ay, az * 0.82, 0.016, 0.016, idx % 2 === 0 ? rodCol : brass, true);
+          boxSlope('metal', ax * 0.82, ay, az * 0.82, ax * 0.90, ay, az * 0.90, 0.028, 0.028, brass, true);
+          round('glass', ax, ay, az, 0.14, 0.14, 0.14, '#fffdf5');
+        });
+
+      } else if (/^pendantcage$/i.test(t)) {
+        // Industrial Black Geometric Wire-Cage Pendant Light (1x1 footprint, height 74px)
+        const cageCol = color || '#1e2228';
+        cyl('metal', 0, 0.99, 0, 0.22, 0.02, 0.22, cageCol, true);            // ceiling plate
+        cyl('metal', 0, 0.89, 0, 0.022, 0.20, 0.022, cageCol, true);          // drop cord
+        cyl('metal', 0, 0.79, 0, 0.14, 0.05, 0.14, cageCol, true);            // bulb socket
+        // Open hexagonal wire cage ribs + top/bottom rings
+        for (let i = 0; i < 6; i++) {
+          const a0 = (i / 6) * Math.PI * 2, a1 = ((i + 1) / 6) * Math.PI * 2;
+          const rTop = 0.14, rMid = 0.24, rBot = 0.16;
+          boxSlope('metal', Math.cos(a0) * rTop, 0.79, Math.sin(a0) * rTop, Math.cos(a0) * rMid, 0.72, Math.sin(a0) * rMid, 0.018, 0.018, cageCol, true);
+          boxSlope('metal', Math.cos(a0) * rMid, 0.72, Math.sin(a0) * rMid, Math.cos(a0) * rBot, 0.65, Math.sin(a0) * rBot, 0.018, 0.018, cageCol, true);
+          boxSlope('metal', Math.cos(a0) * rMid, 0.72, Math.sin(a0) * rMid, Math.cos(a1) * rMid, 0.72, Math.sin(a1) * rMid, 0.016, 0.016, cageCol, true);
+          boxSlope('metal', Math.cos(a0) * rBot, 0.65, Math.sin(a0) * rBot, Math.cos(a1) * rBot, 0.65, Math.sin(a1) * rBot, 0.016, 0.016, cageCol, true);
+        }
+        round('glass', 0, 0.73, 0, 0.12, 0.10, 0.12, '#fef08a');
+
+      } else if (/^chandelierrglobe$/i.test(t)) {
+        // Large Modern Multi-Globe Cluster Chandelier (2x2 footprint, height 74px, color options)
+        const armCol = color || '#f8fafc';
+        const hubCol = HP.shade(armCol, 0.85);
+        cyl('metal', 0, 0.99, 0, 0.14, 0.02, 0.14, hubCol, true);
+        cyl('metal', 0, 0.88, 0, 0.026, 0.22, 0.026, armCol, true);
+        cyl('metal', 0, 0.78, 0, 0.07, 0.06, 0.07, hubCol, true);
+        const globes = [
+          [-0.34, 0.78, -0.06, 0.13], [-0.22, 0.83, -0.24, 0.12], [0.02, 0.85, -0.30, 0.13],
+          [0.24, 0.80, -0.20, 0.12],  [0.34, 0.77, 0.04, 0.13],   [0.20, 0.74, 0.24, 0.12],
+          [-0.04, 0.72, 0.28, 0.13],  [-0.24, 0.74, 0.18, 0.12],  [-0.12, 0.76, -0.06, 0.11],
+          [0.12, 0.75, 0.06, 0.11]
+        ];
+        for (const [gx, gy, gz, gd] of globes) {
+          boxSlope('metal', 0, 0.78, 0, gx * 0.88, gy, gz * 0.88, 0.016, 0.016, armCol, true);
+          round('glass', gx, gy, gz, gd, gd, gd, '#fffdf5');
+        }
+
+      } else if (/^chandeliercrystal$/i.test(t)) {
+        // Classic Crystal Candle Chandelier (2x2 footprint, height 74px)
+        const frameCol = color || '#c9a44e';
+        cyl('metal', 0, 0.99, 0, 0.16, 0.02, 0.16, frameCol, true);           // ceiling medallion
+        cyl('metal', 0, 0.92, 0, 0.02, 0.14, 0.02, frameCol, true);           // chain
+        cyl('glass', 0, 0.78, 0, 0.08, 0.16, 0.08, '#e0f2fe');                // crystal baluster column
+        cyl('metal', 0, 0.69, 0, 0.12, 0.04, 0.12, frameCol, true);           // lower bowl
+        round('glass', 0, 0.65, 0, 0.06, 0.06, 0.06, '#e0f2fe');              // bottom finial crystal
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const ax = Math.cos(a) * 0.28, az = Math.sin(a) * 0.28;
+          boxSlope('metal', Math.cos(a) * 0.05, 0.70, Math.sin(a) * 0.05, ax, 0.75, az, 0.014, 0.014, frameCol, true);
+          cyl('metal', ax, 0.76, az, 0.045, 0.02, 0.045, frameCol, true);     // bobeche dish
+          cyl('ceramic', ax, 0.79, az, 0.022, 0.05, 0.022, '#fef9eb');        // candle sleeve
+          round('ceramic', ax, 0.825, az, 0.026, 0.036, 0.026, '#fef3c7');    // candle flame bulb (lit by life3d)
+          part('cone', 'glass', ax * 0.92, 0.71, az * 0.92, 0.028, 0.05, 0.028, '#e0f2fe'); // hanging crystal drop
+        }
+
+      } else if (/^cascadestd$/i.test(t)) {
+        // Cascading Glass-Globe Chandelier — Standard Room Height (2x2 footprint, height 74px)
+        const plateCol = color || '#f8fafc';
+        box('metal', 0, 0.985, 0, 0.54, 0.02, 0.36, plateCol, true);          // rectangular ceiling canopy
+        for (let i = 0; i < 12; i++) {
+          const col = (i % 4) - 1.5, row = Math.floor(i / 4) - 1;
+          const gx = col * 0.13 + (row % 2) * 0.03;
+          const gz = row * 0.10 + (col % 2) * 0.02;
+          const dropY = 0.70 + ((i * 5) % 7) * 0.032;                         // hangs between y=0.70..0.90 (52..67px)
+          cyl('metal', gx, (0.98 + dropY) * 0.5, gz, 0.008, 0.98 - dropY, 0.008, '#94a3b8', true);
+          round('glass', gx, dropY, gz, 0.065, 0.065, 0.065, '#fffbeb');
+        }
+
+      } else if (/^cascadetall$/i.test(t)) {
+        // Cascading Glass-Globe Chandelier — Double-Height / Stairwell Option (2x2 footprint, height 148px)
+        const plateCol = color || '#f8fafc';
+        box('metal', 0, 0.99, 0, 0.58, 0.015, 0.40, plateCol, true);          // rectangular ceiling plate at 2-story height
+        for (let i = 0; i < 16; i++) {
+          const a = i * 0.78, rad = 0.08 + (i % 4) * 0.065;
+          const gx = Math.cos(a) * rad, gz = Math.sin(a) * rad * 0.72;
+          const dropY = 0.38 + (i / 15) * 0.52;                               // sweeps smoothly from y=56px up to 134px
+          cyl('metal', gx, (0.99 + dropY) * 0.5, gz, 0.008, 0.99 - dropY, 0.008, '#94a3b8', true);
+          round('glass', gx, dropY, gz, 0.072, 0.048, 0.072, '#fffbeb');
+        }
+
       /* ---------------- MIRRORS & WALL ACCENTS (4 ITEMS) ---------------- */
       } else if (/^mirsun$/i.test(t)) {
         // Gilded Sunburst Wall/Console Mirror with Concentric Radiating Rays (facing +Z)
@@ -8333,6 +8546,103 @@ F.builder = function (group) {
         box('fabric', -0.40, 0.52, -0.18, 0.07, 0.20, 0.18, '#f2ece4');
         box('fabric', 0.40, 0.52, -0.18, 0.07, 0.20, 0.18, '#b86a3e');
 
+      } else if (/^pumpkinchair$/i.test(t)) {
+        // Scalloped Boucle Pumpkin Lounge Chair (2x2 footprint)
+        const cMain = color || '#f2eee6';
+        cyl('dark', 0, 0.04, 0, 0.62, 0.06, 0.62, '#27272a');
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          const isBack = Math.sin(a) < 0.25;
+          const r = 0.28;
+          const lobeH = isBack ? 0.68 : 0.38;
+          const lobeY = isBack ? 0.44 : 0.26;
+          round('fabric', Math.cos(a) * r, lobeY, Math.sin(a) * r, 0.24, lobeH, 0.24, HP.shade(cMain, 0.94 + (i % 2) * 0.07));
+        }
+        round('fabric', 0, 0.28, 0.06, 0.52, 0.24, 0.52, HP.shade(cMain, 1.06));
+        round('fabric', 0, 0.36, 0.06, 0.44, 0.14, 0.44, HP.shade(cMain, 1.10));
+
+      } else if (/^pumpkinottoman$/i.test(t)) {
+        // Matching Scalloped Boucle Pumpkin Ottoman (1x1 separate piece)
+        const cMain = color || '#f2eee6';
+        cyl('dark', 0, 0.04, 0, 0.58, 0.06, 0.58, '#27272a');
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          round('fabric', Math.cos(a) * 0.20, 0.46, Math.sin(a) * 0.20, 0.32, 0.72, 0.32, HP.shade(cMain, 0.94 + (i % 2) * 0.07));
+        }
+        round('fabric', 0, 0.66, 0, 0.42, 0.38, 0.42, HP.shade(cMain, 1.05));
+        round('fabric', 0, 0.86, 0, 0.10, 0.06, 0.10, HP.shade(cMain, 0.75));
+
+      } else if (/^lazychair$/i.test(t)) {
+        // Deep Ribbed Plush Lazy Lounge Chair with Daisy Accent Pillow (2x2 footprint)
+        const cMain = color || '#b85c38';
+        box('fabric', 0, 0.20, 0.02, 0.86, 0.34, 0.86, HP.shade(cMain, 0.88));
+        box('fabric', -0.34, 0.44, 0.0, 0.22, 0.54, 0.84, HP.shade(cMain, 0.94));
+        box('fabric', 0.34, 0.44, 0.0, 0.22, 0.54, 0.84, HP.shade(cMain, 0.94));
+        // Reclined ribbed back & deep seat cushions
+        for (let r = 0; r < 4; r++) {
+          round('fabric', 0, 0.34 + r * 0.15, -0.32 + r * 0.05, 0.64, 0.20, 0.24, HP.shade(cMain, 1.02 + (r % 2) * 0.05));
+        }
+        round('fabric', 0, 0.36, 0.16, 0.64, 0.24, 0.54, HP.shade(cMain, 1.08));
+        // Signature white daisy accent pillow
+        for (let k = 0; k < 6; k++) {
+          const ka = k * (Math.PI / 3);
+          round('fabric', Math.cos(ka) * 0.08, 0.54, 0.08 + Math.sin(ka) * 0.06, 0.09, 0.08, 0.09, '#f8fafc');
+        }
+        round('fabric', 0, 0.55, 0.08, 0.08, 0.07, 0.08, '#eab308');
+
+      } else if (/^nordicloveseat$/i.test(t)) {
+        // Nordic Blush Tufted Loveseat with Slim Brushed-Gold Frame & Throw Pillows (3x2 footprint)
+        const cMain = color || '#d4a5b2';
+        // 4 slim splayed gold legs
+        for (const [lx, lz] of [[-0.44, 0.24], [0.44, 0.24], [-0.44, -0.28], [0.44, -0.28]]) {
+          cyl('metal', lx, 0.14, lz, 0.03, 0.28, 0.03, '#c9a44e', true);
+        }
+        // Slim gold side rail armrests
+        for (const sx of [-0.46, 0.46]) {
+          box('metal', sx, 0.52, -0.02, 0.03, 0.035, 0.62, '#c9a44e', true);
+          cyl('metal', sx, 0.38, 0.28, 0.028, 0.28, 0.028, '#c9a44e', true);
+          cyl('metal', sx, 0.44, -0.32, 0.028, 0.40, 0.028, '#c9a44e', true);
+        }
+        box('fabric', 0, 0.34, -0.02, 0.88, 0.18, 0.62, HP.shade(cMain, 0.94));
+        // 4 vertical tufted channels across backrest + seat
+        for (let i = 0; i < 4; i++) {
+          const dx = -0.32 + i * 0.213;
+          round('fabric', dx, 0.45, 0.02, 0.21, 0.12, 0.54, HP.shade(cMain, 1.06));
+          round('fabric', dx, 0.68, -0.26, 0.21, 0.44, 0.18, HP.shade(cMain, 1.02));
+        }
+        boxRot('fabric', -0.30, 0.62, -0.10, 0.18, 0.24, 0.10, 0.25, HP.shade(cMain, 1.15));
+        boxRot('fabric', 0.30, 0.62, -0.10, 0.18, 0.24, 0.10, -0.25, HP.shade(cMain, 1.15));
+
+      } else if (/^wavysofa$/i.test(t)) {
+        // Wavy Modular Plush Floor Sofa with Square Bolsters & Round Pleated Pillows (4x2 footprint)
+        const cMain = color || '#5c6066';
+        box('fabric', -0.42, 0.32, 0, 0.14, 0.64, 0.72, HP.shade(cMain, 0.90));
+        box('fabric', 0.42, 0.32, 0, 0.14, 0.64, 0.72, HP.shade(cMain, 0.90));
+        box('fabric', 0, 0.44, -0.26, 0.80, 0.56, 0.22, HP.shade(cMain, 0.95));
+        for (let i = 0; i < 3; i++) {
+          const dx = -0.24 + i * 0.24;
+          const zShift = (i === 1 ? 0.10 : 0.02);
+          round('fabric', dx, 0.24, zShift, 0.28, 0.42, 0.64, HP.shade(cMain, 1.04 + (i % 2) * 0.05));
+          round('fabric', dx, 0.42, zShift, 0.26, 0.14, 0.60, HP.shade(cMain, 1.10));
+        }
+        // Two round pleated accent pillows
+        for (const px of [-0.26, 0.26]) {
+          cylZ('fabric', px, 0.56, -0.12, 0.14, 0.14, 0.10, HP.shade(cMain, 1.16));
+          round('fabric', px, 0.56, -0.07, 0.04, 0.04, 0.03, HP.shade(cMain, 0.72));
+        }
+
+      } else if (/^scallopchair$/i.test(t)) {
+        // Scalloped Boucle Barrel Accent Chair (2x2 footprint)
+        const cMain = color || '#ebe4d8';
+        cyl('dark', 0, 0.04, 0, 0.54, 0.06, 0.54, '#27272a');
+        cyl('fabric', 0, 0.28, 0.06, 0.74, 0.36, 0.70, HP.shade(cMain, 0.96));
+        round('fabric', 0, 0.44, 0.06, 0.68, 0.18, 0.64, HP.shade(cMain, 1.08));
+        // 7 vertical scalloped barrel channels wrapping the back
+        for (let i = -3; i <= 3; i++) {
+          const a = -Math.PI / 2 + i * 0.34;
+          round('fabric', Math.cos(a) * 0.32, 0.64, 0.04 + Math.sin(a) * 0.32, 0.18, 0.56, 0.18, HP.shade(cMain, 0.96 + (Math.abs(i) % 2) * 0.06));
+        }
+
       } else if (/^sofa3$|3.*seat.*sofa|track3|tuxedo3|camel3|midcen3|velvet3|boucle3|sleeper|reclinersofa|curvedsofa|chester3/i.test(t) || /3-seat|tuxedo|camelback|mid-century|velvet sofa|boucle sofa|sleeper|recliner sofa|curved sofa|chesterfield 3/i.test(def.name || '')) {
         // Modern Minimal 3-Seat Sofa (Grand 32px height, 6 architectural legs, deep plush cushions to 1.0, throw pillows)
         // 1. 6 Architectural tapered dark steel legs with brushed brass tips
@@ -8932,23 +9242,25 @@ F.builder = function (group) {
         }
 
       } else if (/plantbig|big.*plant|monstera.*big|fiddle|palm/i.test(t) || /plant large|fiddle leaf|palm/i.test(def.name || '')) {
-        // Architectural Large Indoor Houseplant (Fiddle Leaf Fig in fluted ceramic planter on elevated walnut tripod stand, 38px tall)
-        // 1. Solid walnut tripod planter stand
+        // Architectural Large Indoor Houseplant in PLANED Frosted Imitation Stone Pot
+        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+        const pv = (it && (it.v || 0) % 4) || 0;
+        const pCol = potFinishes[pv];
         for (let i = 0; i < 3; i++) {
           const a = (i * 2 * Math.PI) / 3;
-          cyl('wood', Math.cos(a) * 0.24, 0.14, Math.sin(a) * 0.24, 0.045, 0.28, 0.045, '#3d2516');
+          cyl('wood', Math.cos(a) * 0.24, 0.12, Math.sin(a) * 0.24, 0.042, 0.24, 0.042, '#3d2516');
         }
-        cyl('wood', 0, 0.18, 0, 0.36, 0.04, 0.36, '#3d2516'); // center cross-support
-
-        // 2. Modern Fluted Cylindrical Ceramic Planter Pot with Raised Rim
-        cyl('ceramic', 0, 0.32, 0, 0.46, 0.28, 0.46, '#fafaf8'); // pot body ends at y=0.46 (top cap at 0.46)
-        for (let i = 0; i < 12; i++) {
-          const a = (i * Math.PI) / 6;
-          box('ceramic', Math.cos(a) * 0.235, 0.38, Math.sin(a) * 0.235, 0.02, 0.36, 0.02, '#eeeae2'); // vertical fluted slats form outer rim to y=0.56
+        cyl('wood', 0, 0.16, 0, 0.34, 0.04, 0.34, '#3d2516');
+        // Rounded tapered PLANED frosted stone pot sitting on tripod
+        cyl('ceramic', 0, 0.25, 0, 0.36, 0.14, 0.36, HP.shade(pCol, 0.92));
+        cyl('ceramic', 0, 0.38, 0, 0.48, 0.18, 0.48, pCol);
+        cyl('ceramic', 0, 0.47, 0, 0.50, 0.03, 0.50, HP.shade(pCol, 1.06));
+        if (pv >= 2) {
+          for (let s = 0; s < 8; s++) {
+            const sa = s * 0.785;
+            box('stone', Math.cos(sa) * 0.23, 0.38, Math.sin(sa) * 0.23, 0.02, 0.02, 0.02, '#cbd5e1');
+          }
         }
-
-        // 3. Real Organic Potting Dirt (Soil sits ON TOP of pot cylinder at y=0.46, crowning up to 0.53 - ZERO Z-fighting!)
-        // Base dark organic potting soil bed (y=0.49, top at 0.52 - fully above the pot cap!)
         cyl('soil', 0, 0.49, 0, 0.44, 0.06, 0.44, '#24160e');
         // Natural crowned soil mound around trunks
         cyl('soil', 0, 0.525, 0, 0.32, 0.025, 0.32, '#352216');
@@ -8982,20 +9294,23 @@ F.builder = function (group) {
         }
 
       } else if (/plantsm|small.*plant|succulent|cactus|vase/i.test(t) || /plant small/i.test(def.name || '')) {
-        // Modern Ceramic Tabletop Planter (Matte ceramic pot with drainage saucer, rich soil, vibrant arching Monstera foliage)
-        // 1. Ceramic pot & saucer
-        cyl('ceramic', 0, 0.04, 0, 0.42, 0.06, 0.42, '#d48866'); // terracotta saucer
-        cyl('ceramic', 0, 0.17, 0, 0.36, 0.20, 0.36, '#faf8f4'); // clean white ceramic pot (top at y=0.27)
-        // Fluted rim ribs around perimeter extending to y=0.34
-        for (let i = 0; i < 8; i++) {
-          const a = (i * Math.PI) / 4;
-          box('ceramic', Math.cos(a) * 0.18, 0.22, Math.sin(a) * 0.18, 0.018, 0.26, 0.018, '#eeeae2');
+        // Modern Tabletop Planter in PLANED Frosted Imitation Stone Pot
+        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+        const pv = (it && (it.v || 0) % 4) || 0;
+        const pCol = potFinishes[pv];
+        cyl('ceramic', 0, 0.08, 0, 0.30, 0.14, 0.30, HP.shade(pCol, 0.92));
+        cyl('ceramic', 0, 0.21, 0, 0.40, 0.16, 0.40, pCol);
+        cyl('ceramic', 0, 0.29, 0, 0.42, 0.03, 0.42, HP.shade(pCol, 1.06));
+        if (pv >= 2) {
+          for (let s = 0; s < 6; s++) {
+            const sa = s * 1.047;
+            box('stone', Math.cos(sa) * 0.19, 0.21, Math.sin(sa) * 0.19, 0.018, 0.018, 0.018, '#cbd5e1');
+          }
         }
-        // Real potting soil sitting on pot at y=0.29 (top at 0.32 - fully above pot cap, zero Z-fighting!)
-        cyl('soil', 0, 0.29, 0, 0.34, 0.04, 0.34, '#24160e');   // rich organic dark loam
-        cyl('soil', 0, 0.315, 0, 0.22, 0.02, 0.22, '#352216');  // center mound
-        round('stone', 0.06, 0.325, -0.04, 0.05, 0.02, 0.05, '#7e766b'); // river stone
-        round('stone', -0.05, 0.325, 0.05, 0.045, 0.02, 0.045, '#564e44');
+        cyl('soil', 0, 0.305, 0, 0.34, 0.04, 0.34, '#24160e');   // rich organic dark loam
+        cyl('soil', 0, 0.325, 0, 0.22, 0.02, 0.22, '#352216');  // center mound
+        round('stone', 0.06, 0.335, -0.04, 0.05, 0.02, 0.05, '#7e766b');
+        round('stone', -0.05, 0.335, 0.05, 0.045, 0.02, 0.045, '#564e44');
 
         // 2. Sculptural Arching Monstera / Succulent Foliage
         for (let j = 0; j < 5; j++) {

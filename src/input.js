@@ -73,6 +73,7 @@ HP.initInput = function () {
     }
     if (e.button === 2) {                            // right click: cancel
       if (HP.pending) HP.cancelPending();
+      else if (HP.linkPick) { HP.linkPick = null; HP.refreshContext(); HP.markDirty(); HP.status('Finished picking'); }
       else { HP.selected = null; HP.selectedSet = []; HP.refreshContext(); HP.markDirty(); }
       return;
     }
@@ -199,6 +200,7 @@ HP.initInput = function () {
         if (coop && !coop.classList.contains('hidden')) { if (HP.coop && HP.coop.hide) HP.coop.hide(); else coop.classList.add('hidden'); break; }
         if (insp && insp.dataset.sec === 'settings') { insp.dataset.sec = 'generic'; HP.refreshContext(); break; }
         if (HP.pending) HP.cancelPending();
+        else if (HP.linkPick) { HP.linkPick = null; HP.refreshContext(); HP.markDirty(); HP.status('Finished picking'); }
         else if (HP.selected || (HP.selectedSet && HP.selectedSet.length) || HP.selectedRoom || HP.selectedFeature || HP.selectedWall || HP.measureLine) {
           HP.selected = null; HP.selectedRoom = null; HP.selectedSet = []; HP.selectedFeature = null; HP.selectedWall = null; HP.measureLine = null; HP.refreshContext(); HP.markDirty();
         } else if (HP.editingInterior) {

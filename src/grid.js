@@ -1,7 +1,7 @@
 /* grid.js — core constants, shared state, coordinate math */
 window.HP = {};
 
-HP.VERSION = 'v1.3.50';
+HP.VERSION = 'v1.3.51';
 HP.GRID_W = 64;          // cells wide  (32 m)
 HP.GRID_H = 44;          // cells tall  (22 m)
 HP.CELL   = 28;          // world px per cell (1 cell = 0.5 m)
@@ -514,7 +514,7 @@ HP.itemAt = function (cx, cy, px, py) {
       return it;
     }
     if (d && (d.onTop || (HP.canSitOnSurface && HP.canSitOnSurface(it.type)))) return it;
-    if (it.type === 'rangehood') return it;
+    if (it.type === 'rangehood' || (d && d.ceilingLight)) return it;
     if (!floorHit) floorHit = it;
   }
   return floorHit;
@@ -651,6 +651,7 @@ HP.canPlace = function (type, x, y, rot, ignore, sz) {
     if (Array.isArray(ignore) ? ignore.includes(it) : it === ignore) continue;
     const fd = HP.itemDef(it.type);
     if (fd && (fd.hangs || (isSurf && fd.onTop) || (isSurf && HP.canSitOnSurface && HP.canSitOnSurface(it.type)))) continue;  // wall/top items share the cell with their surface
+    if ((d.ceilingLight && !(fd && fd.ceilingLight)) || (!d.ceilingLight && fd && fd.ceilingLight)) continue; // ceiling lights hang freely above floor furniture
     if ((type === 'stove' && it.type === 'rangehood') || (type === 'rangehood' && it.type === 'stove')) continue; // stove & overhead range hood share the cell
     const f = HP.footprint(it);
     if (x < f.x + f.w && x + w > f.x && y < f.y + f.h && y + h > f.y) {
@@ -732,6 +733,55 @@ HP.disconnectSelected = function () {
     if (last) delete last.g;
   }
   HP.saveState(); HP.markDirty(); HP.refreshContext();
+};
+
+/* ---------- wall switch <-> ceiling light manual linking ---------- */
+HP.isCeilingLight = function (it) {
+  const d = it && HP.itemDef && HP.itemDef(it.type);
+  return !!(d && d.ceilingLight);
+};
+HP.isWallSwitch = function (it) {
+  return !!(it && /^wallswitch$/i.test(it.type));
+};
+HP.switchLinks = function (sw, lvl) {
+  if (!HP.isWallSwitch(sw) || !Array.isArray(sw.links) || !sw.links.length) return [];
+  const list = (lvl && lvl.furniture) || (HP.cur && HP.cur() && HP.cur().furniture) || [];
+  const byId = new Map();
+  for (const f of list) if (f && f.id !== undefined) byId.set(f.id, f);
+  return sw.links.map(id => byId.get(id)).filter(f => f && HP.isCeilingLight(f));
+};
+HP.lightSwitches = function (light, lvl) {
+  if (!HP.isCeilingLight(light) || light.id === undefined) return [];
+  const list = (lvl && lvl.furniture) || (HP.cur && HP.cur() && HP.cur().furniture) || [];
+  return list.filter(f => HP.isWallSwitch(f) && Array.isArray(f.links) && f.links.includes(light.id));
+};
+HP.toggleSwitchLink = function (sw, light) {
+  if (!HP.isWallSwitch(sw) || !HP.isCeilingLight(light) || light.id === undefined) return false;
+  if (HP.pushUndo) HP.pushUndo();
+  if (!Array.isArray(sw.links)) sw.links = [];
+  const idx = sw.links.indexOf(light.id);
+  let linked;
+  if (idx >= 0) {
+    sw.links.splice(idx, 1);
+    linked = false;
+  } else {
+    sw.links.push(light.id);
+    light.on = (sw.on !== false);
+    linked = true;
+  }
+  if (HP.saveState) HP.saveState();
+  if (HP.markDirty) HP.markDirty();
+  if (HP.refreshContext) HP.refreshContext();
+  return linked;
+};
+HP.pruneSwitchLinks = function (removedIds, lvl) {
+  if (!removedIds || !removedIds.size) return;
+  const list = (lvl && lvl.furniture) || (HP.cur && HP.cur() && HP.cur().furniture) || [];
+  for (const f of list) {
+    if (HP.isWallSwitch(f) && Array.isArray(f.links)) {
+      f.links = f.links.filter(id => !removedIds.has(id));
+    }
+  }
 };
 
 HP.invalidateRegions = () => {
@@ -1007,6 +1057,8 @@ HP.itemsClash = function (a, b) {
   if ((aCanSit && bSurf) || (bCanSit && aSurf)) return false;
   // Range hood hangs overhead above stove — no floor clash
   if ((at === 'rangehood' && bt === 'stove') || (at === 'stove' && bt === 'rangehood')) return false;
+  // Ceiling lights hang overhead above floor items (only clash with other ceiling lights)
+  if ((ad.ceilingLight && !bd.ceilingLight) || (bd.ceilingLight && !ad.ceilingLight)) return false;
   // Allow garden/plant/flower/tree/potting items inside greenhouse
   if (at === 'greenhouse' || bt === 'greenhouse') {
     const other = at === 'greenhouse' ? b : a;
@@ -1051,7 +1103,8 @@ const SEATS = new Set(['sofa2', 'sofa3', 'sofaL', 'sofaU', 'outsofa', 'modseat',
   'beanbag', 'beanbag2', 'toilet', 'bathtub', 'hottub', 'lounger', 'cinemaseats', 'swingset', 'car', 'car_ev', 'suv',
   'sectional5', 'tuxedo3', 'camel3', 'track4', 'velvet3', 'boucle3', 'armless3', 'recamier',
   'wingback', 'papasan', 'slipper', 'stepstool', 'modcorner', 'chester2', 'chester3',
-  'english3', 'midcen3', 'track2', 'track3']);
+  'english3', 'midcen3', 'track2', 'track3',
+  'pumpkinchair', 'pumpkinottoman', 'lazychair', 'nordicloveseat', 'wavysofa', 'scallopchair']);
 const LIES = new Set(['bedSingle', 'bedDouble', 'bedQueen', 'bedKing', 'bunkbed', 'daybed',
   'daybed2', 'futon', 'sleeper', 'hammock', 'crib', 'petbed', 'chaise', 'modchaise', 'canopy', 'treehouse']);
 HP.seatKind = t => SEATS.has(t) ? 'sit' : LIES.has(t) ? 'lie' : null;

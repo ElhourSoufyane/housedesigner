@@ -353,20 +353,69 @@ function addLampBulb(cx, cy, cz, it, cfg) {
     }
   }
   const col = (cfg && cfg.color) || '#ffe3a8';
-  let geom;
-  if (cfg && cfg.geo === 'cylinder') {
-    // Sconce: slender vertical filament inside glass cylinder
-    geom = new THREE.CylinderGeometry(cfg.r || 0.38, cfg.r || 0.38, cfg.len || 12, 8);
-  } else if (cfg && cfg.geo === 'cylinderX') {
-    // Banker lamp: horizontal tubular bulb inside green shade
-    geom = new THREE.CylinderGeometry(cfg.r || 0.35, cfg.r || 0.35, cfg.len || 5, 8).rotateZ(Math.PI / 2);
-    if (cfg.rot) geom.rotateY(-cfg.rot * Math.PI / 2);
+  const itType = ((it && it.type) || '').toLowerCase();
+  const isCeil = !!(HP.isCeilingLight && HP.isCeilingLight(it));
+  let mesh;
+  if (isCeil && HP.itemDef && /^chandeliersputnik|chandelierrglobe|chandeliercrystal|cascadestd|cascadetall$/i.test(itType)) {
+    const def = HP.itemDef(it.type) || {};
+    const f = HP.footprint ? HP.footprint(it) : { w: it.w || def.w || 2, h: it.h || def.h || 2 };
+    const C = HP.CELL || 28;
+    const width = Math.max(3, (it.w || def.w || 2) * C - 3);
+    const depth = Math.max(3, (it.h || def.h || 2) * C - 3);
+    const height = HP.itemH3D ? HP.itemH3D(def, it) : 74;
+    const bY = (it && it._baseY !== undefined) ? it._baseY : 0;
+    const rot = (it && it.rot) || 0;
+    const g = new THREE.Group();
+    g.position.set((f.x + f.w / 2) * C, bY, (f.y + f.h / 2) * C);
+    g.rotation.y = -rot * Math.PI / 2;
+    const gm = glowMat(col);
+    const addBulb = (nx, ny, nz, rad) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(rad, 8, 6), gm);
+      m.position.set(nx * width, ny * height, nz * depth);
+      g.add(m);
+    };
+    if (/^chandeliersputnik$/i.test(itType)) {
+      for (const [ax, ay, az] of [[-0.36, 0.78, -0.06], [0.36, 0.79, 0.04], [-0.22, 0.73, 0.22], [0.22, 0.74, -0.22], [-0.08, 0.82, -0.26], [0.10, 0.77, 0.24]]) {
+        addBulb(ax, ay, az, 0.072 * Math.min(width, depth));
+      }
+    } else if (/^chandelierrglobe$/i.test(itType)) {
+      for (const [gx, gy, gz, gd] of [[-0.34, 0.78, -0.06, 0.13], [-0.22, 0.83, -0.24, 0.12], [0.02, 0.85, -0.30, 0.13], [0.24, 0.80, -0.20, 0.12], [0.34, 0.77, 0.04, 0.13], [0.20, 0.74, 0.24, 0.12], [-0.04, 0.72, 0.28, 0.13], [-0.24, 0.74, 0.18, 0.12], [-0.12, 0.76, -0.06, 0.11], [0.12, 0.75, 0.06, 0.11]]) {
+        addBulb(gx, gy, gz, gd * 0.52 * Math.min(width, depth));
+      }
+    } else if (/^chandeliercrystal$/i.test(itType)) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        addBulb(Math.cos(a) * 0.28, 0.825, Math.sin(a) * 0.28, 1.0);
+      }
+    } else if (/^cascadestd$/i.test(itType)) {
+      for (let i = 0; i < 12; i++) {
+        const colI = (i % 4) - 1.5, rowI = Math.floor(i / 4) - 1;
+        addBulb(colI * 0.13 + (rowI % 2) * 0.03, 0.70 + ((i * 5) % 7) * 0.032, rowI * 0.10 + (colI % 2) * 0.02, 1.9);
+      }
+    } else {
+      for (let i = 0; i < 16; i++) {
+        const a = i * 0.78, rad = 0.08 + (i % 4) * 0.065;
+        addBulb(Math.cos(a) * rad, 0.38 + (i / 15) * 0.52, Math.sin(a) * rad * 0.72, 2.0);
+      }
+    }
+    mesh = g;
   } else {
-    const rad = (cfg && cfg.r) || 0.9;
-    geom = new THREE.SphereGeometry(rad, 8, 6);
+    let geom;
+    if (cfg && cfg.geo === 'cylinder') {
+      // Sconce: slender vertical filament inside glass cylinder
+      geom = new THREE.CylinderGeometry(cfg.r || 0.38, cfg.r || 0.38, cfg.len || 12, 8);
+    } else if (cfg && cfg.geo === 'cylinderX') {
+      // Banker lamp: horizontal tubular bulb inside green shade
+      geom = new THREE.CylinderGeometry(cfg.r || 0.35, cfg.r || 0.35, cfg.len || 5, 8).rotateZ(Math.PI / 2);
+      if (cfg.rot) geom.rotateY(-cfg.rot * Math.PI / 2);
+    } else {
+      const rad = (cfg && cfg.r) || 0.9;
+      geom = new THREE.SphereGeometry(rad, 8, 6);
+    }
+    mesh = new THREE.Mesh(geom, glowMat(col));
+    mesh.position.set(cx, cy, cz);
   }
-  const mesh = new THREE.Mesh(geom, glowMat(col));
-  mesh.position.set(cx, cy, cz); mesh.visible = false;
+  mesh.visible = false;
   group.add(mesh);
   let shadeMesh = null;
   if (it && /^floorlamp$/i.test(it.type)) {
@@ -382,7 +431,27 @@ function addLampBulb(cx, cy, cz, it, cfg) {
   const lp = { mesh, shadeMesh, src, on: isOn, x: cx, z: cz, it };
   if (src) src.lampRef = lp;
   lampBulbs.push(lp);
-  L.interactables.push({ x: cx, y: cy, z: cz, kind: 'lamp', ref: lp });
+  if (!isCeil) L.interactables.push({ x: cx, y: cy, z: cz, kind: 'lamp', ref: lp });
+}
+
+function addWallSwitch(mx, mz, rot, it, baseY) {
+  const g = new THREE.Group();
+  g.position.set(mx, baseY || 0, mz);
+  g.rotation.y = -rot * Math.PI / 2;
+  group.add(g);
+  const isOn = it ? (it.on !== false) : true;
+  const def = HP.itemDef ? HP.itemDef(it.type) : {};
+  const plateCol = (def && def.colors && def.colors[(it.v || 0) % def.colors.length]) || '#f8fafc';
+  const paddle = box(1.25, 2.5, 0.45, std(HP.shade(plateCol, 0.92), { roughness: 0.35 }));
+  paddle.position.set(0, 32, 0.68);
+  paddle.rotation.x = isOn ? -0.22 : 0.22;
+  g.add(paddle);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), glowMat('#22c55e'));
+  led.position.set(0, 30.1, 0.72);
+  led.visible = isOn;
+  g.add(led);
+  const swRef = { it, paddle, led, on: isOn };
+  L.interactables.push({ x: mx, y: (baseY || 0) + 32, z: mz, kind: 'switch', ref: swRef });
 }
 
 function addShoeCabinet(cx, cz, rot, w, dep, h, color, it, baseY) {
@@ -809,8 +878,8 @@ L.build = function (g, entries) {
         addClock(cx, cz, it.rot || 0, unrotW, dialOffset, false, dialRadius, bY, isGrand ? 44.7 : undefined);
       }
     }
-    else if (/walltv|sconce/.test(t)) {
-      /* wall-mounted screen / sconce — mount on the wall face          */
+    else if (/walltv|sconce|wallswitch/.test(t)) {
+      /* wall-mounted screen / sconce / switch — mount on the wall face */
       const hang = it.hang || (HP.state && HP.hangSide(it.type, it.x, it.y,
         it.rot || 0, { w: it.w || f.w, h: it.h || f.h }, lvlWalls));
       const rot = hang === 'n' ? 0 : hang === 's' ? 2 :
@@ -822,6 +891,7 @@ L.build = function (g, entries) {
       else if (hang === 'w') mx = f.x * C() + IN;
       else if (hang === 'e') mx = (f.x + f.w) * C() - IN;
       if (/walltv/.test(t)) addScreen(mx, mz, rot, 47.6, 26.4, 2.52, 42.0, bY);
+      else if (/wallswitch/.test(t)) addWallSwitch(mx, mz, rot, it, bY);
       else {
         const def = HP.itemDef ? HP.itemDef(it.type) : null;
         const lt = HP.getLampLightTransform ? HP.getLampLightTransform(it, def, f, C(), lvlWalls, geomEnv) : null;
@@ -863,7 +933,7 @@ L.build = function (g, entries) {
       const col = (it.colors && it.colors[0]) || (def && def.colors && def.colors[0]) || '#8a6844';
       addShoeCabinet(cx, cz, it.rot || 0, unrotW, unrotDep, e.h || 32, col, it, bY);
     }
-    else if (/lamp|torch|candle|lantern|light/i.test(t)) {
+    else if ((HP.isCeilingLight && HP.isCeilingLight(it)) || /lamp|torch|candle|lantern|light/i.test(t)) {
       const def = HP.itemDef ? HP.itemDef(it.type) : null;
       const lt = HP.getLampLightTransform ? HP.getLampLightTransform(it, def, f, C(), lvlWalls, geomEnv) : null;
       if (lt) {
@@ -939,7 +1009,8 @@ L.tick = function (dt, t, s, cam) {
   const night = s.night || 0;
   for (const lp of lampBulbs) {
     if (lp.src) lp.src.on = lp.on;
-    const vis = lp.on && night > 0.15;
+    const isCeil = !!(lp.it && HP.isCeilingLight && HP.isCeilingLight(lp.it));
+    const vis = lp.on && (night > 0.15 || isCeil);
     lp.mesh.visible = vis;
     if (lp.shadeMesh) lp.shadeMesh.visible = vis;
   }
@@ -1001,6 +1072,12 @@ L.label = function (g2) {
   if (g2.kind === 'shoecab') {
     return (g2.ref.open ? 'close ' : 'open ') + 'shoe cabinet';
   }
+  if (g2.kind === 'switch') {
+    const linked = (HP.switchLinks && g2.ref.it) ? HP.switchLinks(g2.ref.it) : [];
+    if (!linked.length) return 'light switch (no lights linked)';
+    const n = linked.length;
+    return (g2.ref.on ? 'turn off ' : 'turn on ') + (n === 1 ? 'ceiling light' : n + ' ceiling lights');
+  }
   const on = g2.kind === 'tv' ? g2.ref.on : g2.ref.on;
   const name = g2.kind === 'lamp' ? 'lamp' : g2.kind === 'tv' ? 'TV' : 'fireplace';
   return (on ? 'turn off ' : 'turn on ') + name;
@@ -1011,6 +1088,33 @@ L.toggle = function (g2) {
     r.open = !r.open;
     if (r.it) r.it.open = r.open;
     if (HP.sound3d && HP.sound3d.door) HP.sound3d.door(r.open);
+    return;
+  }
+  if (g2.kind === 'switch') {
+    r.on = !r.on;
+    if (r.it) r.it.on = r.on;
+    if (r.paddle) r.paddle.rotation.x = r.on ? -0.22 : 0.22;
+    if (r.led) r.led.visible = r.on;
+    if (HP.sound3d && HP.sound3d.lightSwitch) HP.sound3d.lightSwitch(r.on);
+    const linked = (HP.switchLinks && r.it) ? HP.switchLinks(r.it) : [];
+    const ids = new Set(linked.map(l => l.id));
+    for (const lt of linked) lt.on = r.on;
+    for (const s of (HP.world3d.lamps || [])) {
+      if (s.id !== undefined && ids.has(s.id)) {
+        s.on = r.on;
+        if (s.it) s.it.on = r.on;
+      }
+    }
+    for (const lb of lampBulbs) {
+      if (lb.it && lb.it.id !== undefined && ids.has(lb.it.id)) {
+        lb.on = r.on;
+        if (lb.mesh) lb.mesh.visible = r.on;
+        if (lb.src) lb.src.on = r.on;
+        if (lb.it) lb.it.on = r.on;
+      }
+    }
+    if (HP.world3d && HP.world3d.syncLamps) HP.world3d.syncLamps();
+    if (HP.saveState) HP.saveState();
     return;
   }
   r.on = !r.on;

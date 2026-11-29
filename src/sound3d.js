@@ -112,6 +112,16 @@ S.door = function (open, gate) {
   const g2 = ctx.createGain(); env(g2, t0, 0.004, 0.1, 0.1);
   o.connect(g2); g2.connect(master); o.start(t0); o.stop(t0 + 0.13);
 };
+/* crisp tactile wall switch click */
+S.lightSwitch = function (on) {
+  if (!started || !enabled) return;
+  const t0 = ctx.currentTime;
+  const o = ctx.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(on ? 1400 : 1050, t0);
+  o.frequency.exponentialRampToValueAtTime(on ? 420 : 320, t0 + 0.035);
+  const g = ctx.createGain(); env(g, t0, 0.002, 0.03, 0.14);
+  o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.045);
+};
 /* splash — stepping into or out of the pool: a whoosh of noise plus
    a low body-thump and a couple of droplet blips                    */
 S.splash = function (entering) {

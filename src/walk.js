@@ -12,7 +12,8 @@ const R = 9;                   // player radius in world px
 /* furniture that lights up / toggles in walk mode */
 const LIGHTS = new Set(['floorlamp', 'lamppost', 'pathlight', 'lamparc', 'lamptripod',
   'lamptorch', 'lamptable', 'lamppaper', 'lampmush', 'lampcandle', 'lampbanker',
-  'artneon', 'topcandles', 'fllantern', 'nightlight', 'sconce', 'fireplace', 'firepit']);
+  'artneon', 'topcandles', 'fllantern', 'nightlight', 'sconce', 'fireplace', 'firepit',
+  'chandeliersputnik', 'pendantcage', 'chandelierrglobe', 'chandeliercrystal', 'cascadestd', 'cascadetall']);
 HP.isLamp = t => LIGHTS.has(t);
 
 /* furniture you can sit on / lie down in (walk-mode interact) */
@@ -24,7 +25,8 @@ const SEATS = new Set(['sofa2', 'sofa3', 'sofaL', 'sofaU', 'outsofa', 'modseat',
   'beanbag', 'beanbag2', 'toilet', 'bathtub', 'hottub', 'lounger', 'cinemaseats', 'swingset', 'car',
   'sectional5', 'tuxedo3', 'camel3', 'track4', 'velvet3', 'boucle3', 'armless3', 'recamier',
   'wingback', 'papasan', 'slipper', 'stepstool', 'modcorner', 'chester2', 'chester3',
-  'english3', 'midcen3', 'track2', 'track3']);
+  'english3', 'midcen3', 'track2', 'track3',
+  'pumpkinchair', 'pumpkinottoman', 'lazychair', 'nordicloveseat', 'wavysofa', 'scallopchair']);
 const LIES = new Set(['bedSingle', 'bedDouble', 'bedQueen', 'bedKing', 'bunkbed', 'daybed',
   'daybed2', 'futon', 'sleeper', 'hammock', 'crib', 'petbed', 'chaise', 'modchaise', 'canopy', 'treehouse']);
 HP.seatKind = t => SEATS.has(t) ? 'sit' : LIES.has(t) ? 'lie' : null;
@@ -264,7 +266,15 @@ function nearestUse() {
       best = { kind: 'sit', it, label: (sk === 'lie' ? 'Lie on ' : 'Sit on ') + def.name };
       continue;
     }
-    if (HP.isLamp(it.type) && distToItem(px, py, it) < bd) {
+    if (HP.isWallSwitch && HP.isWallSwitch(it) && distToItem(px, py, it) < bd) {
+      const p = itemReach(it);
+      if (!clearShot(px, py, p.x, p.y)) continue;
+      bd = distToItem(px, py, it);
+      const linked = HP.switchLinks ? HP.switchLinks(it) : [];
+      best = { kind: 'switch', it, label: linked.length ? ((it.on !== false ? 'Turn off ' : 'Turn on ') + linked.length + ' light(s)') : 'Light Switch (no links)' };
+      continue;
+    }
+    if (HP.isLamp(it.type) && !(HP.isCeilingLight && HP.isCeilingLight(it)) && distToItem(px, py, it) < bd) {
       const p = itemReach(it);
       if (!clearShot(px, py, p.x, p.y)) continue;
       bd = distToItem(px, py, it);
@@ -334,6 +344,10 @@ function doUse() {
     }
     // no invalidateRegions: doors render per-frame now, and open/closed
     // doesn't change room regions (doors block flood-fill either way)
+  } else if (u.kind === 'switch') {
+    u.it.on = !(u.it.on !== false);
+    const linked = HP.switchLinks ? HP.switchLinks(u.it) : [];
+    for (const lt of linked) lt.on = u.it.on;
   } else {
     u.it.on = !u.it.on;
   }

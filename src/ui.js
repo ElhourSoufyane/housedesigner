@@ -122,6 +122,7 @@ function setTool(t) {
   }   // 2nd tap toggles the panel
   HP.tool = t;
   HP.measureLine = null;
+  HP.linkPick = null;
   HP.status(TOOL_HINTS[t] || 'Ready');
   if (SEC_FOR[t]) {
     insp.dataset.sec = SEC_FOR[t];
@@ -254,6 +255,55 @@ function itemUI(it) {
   row2.appendChild(btn('Connect', '', () => HP.connectSelected()));
   if (it.g) row2.appendChild(btn('Disconnect', '', () => HP.disconnectSelected()));
   s.appendChild(row2);
+  if (HP.isWallSwitch && HP.isWallSwitch(it)) {
+    const linked = HP.switchLinks ? HP.switchLinks(it) : [];
+    const picking = HP.linkPick && HP.linkPick.source === it && HP.linkPick.kind === 'pick-lights';
+    const swRow = document.createElement('div');
+    swRow.style.marginTop = '8px';
+    const pb = btn(picking ? '✓ Done Picking Lights' : '💡 Pick Lights', picking ? 'primary' : '', () => {
+      HP.linkPick = picking ? null : { source: it, kind: 'pick-lights' };
+      HP.status(HP.linkPick
+        ? 'Green boxes show ceiling lights — tap any to link or unlink, Esc when done'
+        : 'Finished picking ceiling lights');
+      HP.markDirty(); HP.refreshContext();
+    });
+    swRow.appendChild(pb);
+    if (linked.length > 0) {
+      swRow.appendChild(btn('Clear Links', '', () => {
+        HP.pushUndo();
+        it.links = [];
+        HP.saveState(); HP.markDirty(); HP.refreshContext();
+        HP.status('Cleared switch links');
+      }));
+    }
+    s.appendChild(swRow);
+    const lHint = document.createElement('div');
+    lHint.className = 'hint';
+    lHint.textContent = picking
+      ? 'Tap green-highlighted ceiling lights on the floor plan.'
+      : (linked.length ? `Controls ${linked.length} ceiling light${linked.length > 1 ? 's' : ''}.` : 'No lights linked — tap Pick Lights to choose.');
+    s.appendChild(lHint);
+  } else if (HP.isCeilingLight && HP.isCeilingLight(it)) {
+    const sws = HP.lightSwitches ? HP.lightSwitches(it) : [];
+    const picking = HP.linkPick && HP.linkPick.source === it && HP.linkPick.kind === 'pick-switch';
+    const ltRow = document.createElement('div');
+    ltRow.style.marginTop = '8px';
+    const pb = btn(picking ? '✓ Done Picking Switch' : '🔌 Pick Switch', picking ? 'primary' : '', () => {
+      HP.linkPick = picking ? null : { source: it, kind: 'pick-switch' };
+      HP.status(HP.linkPick
+        ? 'Green boxes show wall switches — tap a switch to link or unlink, Esc when done'
+        : 'Finished picking wall switch');
+      HP.markDirty(); HP.refreshContext();
+    });
+    ltRow.appendChild(pb);
+    s.appendChild(ltRow);
+    const lHint = document.createElement('div');
+    lHint.className = 'hint';
+    lHint.textContent = picking
+      ? 'Tap any green-highlighted wall switch on the plan.'
+      : (sws.length ? `Linked to ${sws.length} wall switch${sws.length > 1 ? 'es' : ''}.` : 'No switch linked — tap Pick Switch to assign one.');
+    s.appendChild(lHint);
+  }
   if ((it.type === 'greenhouse' || it.type === 'treehouse') && !HP.editingInterior) {
     const editRow = document.createElement('div');
     editRow.style.marginTop = '8px';
