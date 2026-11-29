@@ -299,8 +299,9 @@ K.boot = function (initialSpawn) {
     yaw = initialSpawn.yaw || 0;
     pitch = initialSpawn.pitch || 0;
     groundY = feetY = (initialSpawn.feetY !== undefined) ? initialSpawn.feetY : groundAt(px, pz);
+    K.camElevate = initialSpawn.elevate !== undefined ? initialSpawn.elevate : 0;
     if (HP.world3d && HP.world3d.camera) {
-      HP.world3d.camera.position.set(px, (HP.world3d.EYE || 40) + feetY, pz);
+      HP.world3d.camera.position.set(px, (HP.world3d.EYE || 40) + feetY + K.camElevate, pz);
       HP.world3d.camera.rotation.set(pitch, yaw, 0, 'YXZ');
     }
     if (HP.cull3d && HP.cull3d.update) {
