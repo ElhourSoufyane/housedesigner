@@ -2491,7 +2491,17 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
         addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, 3.8, 6.4, 1.6, 0.9);
         addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, -3.8, 6.4, 1.6, 0.9);
       }
-      addLocalPart('box', 'foliage', '#264215', isH, cx, cz, 0, 8.5, 0, 26.0, 15.0, 3.2);
+      // Organic woody trunks + hand-like splayed branches + interior shaded leaves (no solid block inside)
+      for (let si = 0; si < 3; si++) {
+        const su = -8.5 + si * 8.5;
+        addLocalPart('cyl', 'wood', '#3b2a1c', isH, cx, cz, su, 4.5, 0, 1.8, 8.0, 1.8, { rz: isH ? (si % 2 === 0 ? 0.14 : -0.14) : 0, rx: isH ? 0 : (si % 2 === 0 ? 0.14 : -0.14) });
+        addLocalPart('cyl', 'wood', '#4c3726', isH, cx, cz, su - 1.2, 11.0, 1.1, 1.0, 9.5, 1.0, { rx: isH ? 0.42 : -0.35, rz: isH ? 0.35 : 0.42 });
+        addLocalPart('cyl', 'wood', '#4c3726', isH, cx, cz, su + 1.2, 11.0, -1.1, 1.0, 9.5, 1.0, { rx: isH ? -0.42 : 0.35, rz: isH ? -0.35 : -0.42 });
+        addLocalPart('cyl', 'wood', '#5b432f', isH, cx, cz, su + 0.4, 13.5, 0, 0.65, 9.5, 0.65, { rx: isH ? 0.18 : 0.55, rz: isH ? -0.55 : -0.18, detail: true });
+        addLocalPart('leafSprig', 'leaf_cards', '#284518', isH, cx, cz, su, 8.5, 0, 6.8, 6.8, 6.8, { rx: 0.25, ry: si * 1.9, rz: -0.25 });
+        addLocalPart('leafSprig', 'leaf_cards', '#365a20', isH, cx, cz, su + 2.2, 15.0, 0.3, 6.8, 6.8, 6.8, { rx: -0.2, ry: si * 2.7 + 1.0, rz: 0.2 });
+        addLocalPart('leafSprig', 'leaf_cards', '#88c448', isH, cx, cz, su, 22.0, 0, 6.8, 6.4, 6.8, { rx: 0.15, ry: si * 1.4, rz: -0.15 });
+      }
       for (let i = 0; i < 6; i++) {
         const ui = -11.5 + i * 4.6;
         const jz = (i % 2 === 0 ? 0.3 : -0.3);

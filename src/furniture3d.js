@@ -4320,13 +4320,8 @@ F.builder = function (group) {
         const cxMid = (x0 + x1) * 0.5, spanX = x1 - x0;
         const czMid = (z0 + z1) * 0.5, spanZ = z1 - z0;
 
-        // 1. Soil Trench & Deep Shaded Inner Branch Core (inset from exposed ends & recessed well below top canopy)
-        box('soil', cxMid, 0.025, czMid, spanX, 0.05, spanZ * 1.12, darkSoil);
-        const coreX0 = (m & 4) ? x0 : x0 + 0.08;
-        const coreX1 = (m & 1) ? x1 : x1 - 0.08;
-        if (coreX1 > coreX0 + 0.02) {
-          box('foliage', (coreX0 + coreX1) * 0.5, 0.35, czMid, coreX1 - coreX0, 0.58, spanZ * 0.56, deepShadow);
-        }
+        // 1. Soil Bed Inside Brick Border (NO solid inner core box — true woody branches & twigs inside)
+        box('soil', cxMid, 0.02, czMid, spanX, 0.04, spanZ * 1.10, darkSoil);
 
         const cellU = 1 / bw;
         const bridgeSpanW = cellU * (20.0 / 28.0);
@@ -4337,10 +4332,51 @@ F.builder = function (group) {
           const rz = Math.cos(seed * 2.3) * 0.38;
           partRotEuler('leafSprig', 'leaf_cards', px, py, pz, sprigW * sc, sprigH * sc, sprigD * sc, rx, ry, rz, col, det);
         };
+        const barkDark = '#3b2a1c', barkMid = '#4c3726', barkTwig = '#5b432f';
+        const addBranch = (bx0, by0, bz0, bx1, by1, bz1, diaPx, col, det) => {
+          partSlope('cylinderX', 'wood', bx0, by0, bz0, bx1, by1, bz1, diaPx / height, diaPx / depth, col, det);
+        };
         const populateLeafSegment = (sx0, sx1, sz0, sz1, nX, endL, endR) => {
           const sW = sx1 - sx0, sD = sz1 - sz0;
           if (sW <= 0.01 || sD <= 0.01) return;
           const zMid = (sz0 + sz1) * 0.5;
+
+          // Organic woody trunks -> hand-like splayed finger branches -> interwoven cross-twigs & inner leaf pockets
+          const nStems = Math.max(2, Math.round(nX * 0.48));
+          const stepX = sW / nStems;
+          for (let si = 0; si < nStems; si++) {
+            const baseX = sx0 + (si + 0.5) * stepX + Math.sin(si * 3.7 + sx0 * 13) * stepX * 0.14;
+            const baseZ = zMid + Math.cos(si * 2.9 + sz0 * 9) * sD * 0.12;
+            const forkX = baseX + Math.sin(si * 5.1) * stepX * 0.18;
+            const forkY = 0.25 + ((si % 3) * 0.035);
+            const forkZ = baseZ + Math.cos(si * 4.3) * sD * 0.08;
+            addBranch(baseX, 0.04, baseZ, forkX, forkY, forkZ, 2.0, barkDark, false);
+
+            // 5 hand-like splayed branches fanning upward & outward from each fork
+            const fingers = [
+              [-0.36, 0.30, -0.32], [-0.14, 0.42,  0.32], [0.02, 0.44, -0.10],
+              [ 0.22, 0.38,  0.30], [ 0.38, 0.28, -0.26]
+            ];
+            for (let fi = 0; fi < fingers.length; fi++) {
+              const [dxF, dyF, dzF] = fingers[fi];
+              const tipX = Math.max(sx0 + 0.03, Math.min(sx1 - 0.03, forkX + dxF * stepX));
+              const tipY = forkY + dyF;
+              const tipZ = zMid + dzF * sD;
+              addBranch(forkX, forkY, forkZ, tipX, tipY, tipZ, 1.15, fi % 2 === 0 ? barkMid : barkDark, false);
+
+              // Secondary fine interwoven twig arching to neighbor / opposite side (tucked just beneath crown leaves)
+              const subX = Math.max(sx0 + 0.02, Math.min(sx1 - 0.02, tipX + (fi % 2 === 0 ? 0.42 : -0.42) * stepX));
+              const subY = Math.min(0.78, tipY + 0.10 + (fi % 2) * 0.03);
+              const subZ = zMid - dzF * sD * 0.65;
+              addBranch(tipX, tipY, tipZ, subX, subY, subZ, 0.65, barkTwig, true);
+            }
+
+            // Inner shaded foliage depth nestled around the branch forks (no solid box)
+            addSprig(forkX, 0.26, zMid, 1.04, si * 7 + 2, deepShadow, false);
+            addSprig(forkX, 0.54, zMid - sD * 0.12, 1.06, si * 11 + 5, shadeGreen, false);
+            addSprig(forkX + stepX * 0.25, 0.62, zMid + sD * 0.12, 1.02, si * 13 + 9, deepShadow, true);
+          }
+
           for (let i = 0; i < nX; i++) {
             const fx = sx0 + ((i + 0.5) / nX) * sW;
             const j = Math.sin(i * 2.9 + sx0 * 11) * 0.018;
@@ -4354,13 +4390,14 @@ F.builder = function (group) {
               addSprig(fx + j * 0.6, 0.30, bz + side * 0.04, 0.94, i * 11 + 3 + side, midGreen, true);
               addSprig(fx - j * 0.6, 0.58, bz + side * 0.04, 0.96, i * 13 + 17 + side, lightGreen, true);
             }
-            // Sunlit top sheared crown extending cleanly out to shoulders
+            // Sunlit top sheared crown extending cleanly out to shoulders + center seam coverage
             addSprig(fx, 0.87 + j * 0.4, zMid - sD * 0.34, 1.04, i * 17 + 5, i % 2 === 0 ? sunGreen : lightGreen, false);
             addSprig(fx + j, 0.87 - j * 0.4, zMid + sD * 0.34, 1.04, i * 19 + 9, i % 2 === 0 ? lightGreen : sunGreen, false);
-            addSprig(fx - j * 0.5, 0.91, zMid - sD * 0.12, 1.04, i * 23 + 13, sunGreen, false);
-            addSprig(fx + j * 0.5, 0.91, zMid + sD * 0.12, 1.02, i * 29 + 19, i % 2 === 0 ? sunGreen : lightGreen, true);
+            addSprig(fx - j * 0.5, 0.91, zMid - sD * 0.14, 1.04, i * 23 + 13, sunGreen, false);
+            addSprig(fx + j * 0.5, 0.91, zMid + sD * 0.14, 1.02, i * 29 + 19, i % 2 === 0 ? sunGreen : lightGreen, true);
+            addSprig(fx + j * 0.3, 0.92, zMid, 1.06, i * 31 + 7, i % 2 === 0 ? sunGreen : lightGreen, false);
           }
-          // Exposed ends (full 6-tier density matching front/back walls so end-caps never reveal core)
+          // Exposed ends (full 6-tier density matching front/back walls so end-caps never show gaps)
           for (const [doEnd, ex, dir] of [[endL, sx0, -1], [endR, sx1, 1]]) {
             if (!doEnd) continue;
             for (let zi = 0; zi < 5; zi++) {
@@ -4378,21 +4415,19 @@ F.builder = function (group) {
 
         populateLeafSegment(x0, x1, z0, z1, bw * 9, !(m & 4), !(m & 1));
 
-        // Side-bridges for L-corners & T-junctions (exact 20px width, recessed dark core + 3D leaf sprigs)
+        // Side-bridges for L-corners & T-junctions (exact 20px width, woody branch skeleton + 3D leaf sprigs)
         for (let ci = 0; ci < bw; ci++) {
           const cellCx = -0.5 + (ci + 0.5) * cellU;
           if (m & (1 << (4 + ci))) {
             const targetZ = -0.5 * padZ - ovZ;
             const bx0 = cellCx - bridgeSpanW * 0.5, bx1 = cellCx + bridgeSpanW * 0.5;
-            box('soil', cellCx, 0.025, (targetZ + z0) * 0.5, bridgeSpanW, 0.05, z0 - targetZ + 0.04, darkSoil);
-            box('foliage', cellCx, 0.35, (targetZ + z0) * 0.5, bridgeSpanW * 0.54, 0.58, z0 - targetZ, deepShadow);
+            box('soil', cellCx, 0.02, (targetZ + z0) * 0.5, bridgeSpanW, 0.04, z0 - targetZ + 0.04, darkSoil);
             populateLeafSegment(bx0, bx1, targetZ, z0, 4, true, true);
           }
           if (m & (1 << (8 + ci))) {
             const targetZ = 0.5 * padZ + ovZ;
             const bx0 = cellCx - bridgeSpanW * 0.5, bx1 = cellCx + bridgeSpanW * 0.5;
-            box('soil', cellCx, 0.025, (z1 + targetZ) * 0.5, bridgeSpanW, 0.05, targetZ - z1 + 0.04, darkSoil);
-            box('foliage', cellCx, 0.35, (z1 + targetZ) * 0.5, bridgeSpanW * 0.54, 0.58, targetZ - z1, deepShadow);
+            box('soil', cellCx, 0.02, (z1 + targetZ) * 0.5, bridgeSpanW, 0.04, targetZ - z1 + 0.04, darkSoil);
             populateLeafSegment(bx0, bx1, z1, targetZ, 4, true, true);
           }
         }
