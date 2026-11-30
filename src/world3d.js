@@ -2341,7 +2341,9 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
       else if (geoName === 'roof') geo = unitRoof();
       else if (geoName === 'cone') geo = unitCone();
       else if (geoName === 'sphere') geo = unitSphere();
-      else if (geoName === 'leafSprig') geo = unitLeafSprig();
+      else if (geoName === 'leafSprig') geo = unitLeafSprig(0);
+      else if (geoName === 'leafSprig1') geo = unitLeafSprig(1);
+      else if (geoName === 'leafSprig2') geo = unitLeafSprig(2);
       else if (geoName === 'cylX') geo = unitCylX();
       else if (geoName === 'cylZ') geo = unitCylZ();
       const mat = getFenceMat(matKind, col);
@@ -2500,23 +2502,27 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
         addLocalPart('cyl', 'plaster', '#6d6e55', isH, cx, cz, su + 1.2, 7.2, -0.9, 0.38, 7.8, 0.38, { rx: (fh(si + 7) - 0.5) * 0.9, rz: (fh(si + 8) - 0.5) * 0.9 });
         addLocalPart('cyl', 'plaster', '#59663d', isH, cx, cz, su - 1.8, 13.0, -0.6, 0.24, 7.2, 0.24, { rx: (fh(si + 9) - 0.5) * 1.1, rz: (fh(si + 10) - 0.5) * 1.1, detail: true });
         addLocalPart('cyl', 'plaster', '#4b692a', isH, cx, cz, su + 1.8, 15.0, 0.7, 0.16, 6.5, 0.16, { rx: (fh(si + 11) - 0.5) * 1.1, rz: (fh(si + 12) - 0.5) * 1.1, detail: true });
-        addLocalPart('leafSprig', 'leaf_cards', '#254215', isH, cx, cz, su, 7.5 + fh(si + 13) * 2.0, 0, 6.6, 6.6, 6.6, { rx: (fh(si + 14) - 0.5) * 0.9, ry: fh(si + 15) * 6.28, rz: (fh(si + 16) - 0.5) * 0.9 });
-        addLocalPart('leafSprig', 'leaf_cards', '#365a20', isH, cx, cz, su + (fh(si + 17) - 0.5) * 3.0, 14.0, 0.4, 6.6, 6.6, 6.6, { rx: (fh(si + 18) - 0.5) * 0.9, ry: fh(si + 19) * 6.28, rz: (fh(si + 20) - 0.5) * 0.9 });
-        addLocalPart('leafSprig', 'leaf_cards', '#446e26', isH, cx, cz, su - 1.5, 16.8, -0.4, 6.4, 6.4, 6.4, { rx: (fh(si + 21) - 0.5) * 0.9, ry: fh(si + 22) * 6.28, rz: (fh(si + 23) - 0.5) * 0.9, detail: true });
-        addLocalPart('leafSprig', 'leaf_cards', '#88c448', isH, cx, cz, su, 22.0, 0, 6.8, 6.4, 6.8, { rx: (fh(si + 24) - 0.5) * 0.6, ry: fh(si + 25) * 6.28, rz: (fh(si + 26) - 0.5) * 0.6 });
+        const spA = (fh(si * 7 + 30) > 0.66) ? 'leafSprig2' : (fh(si * 7 + 30) > 0.33 ? 'leafSprig1' : 'leafSprig');
+        const spB = (fh(si * 7 + 31) > 0.66) ? 'leafSprig1' : (fh(si * 7 + 31) > 0.33 ? 'leafSprig2' : 'leafSprig');
+        addLocalPart(spA, 'leaf_cards', '#254215', isH, cx, cz, su, 7.5 + fh(si + 13) * 2.0, 0, 6.6, 6.6, 6.6, { rx: (fh(si + 14) - 0.5) * 0.9, ry: fh(si + 15) * 6.28, rz: (fh(si + 16) - 0.5) * 0.9 });
+        addLocalPart(spB, 'leaf_cards', '#365a20', isH, cx, cz, su + (fh(si + 17) - 0.5) * 3.0, 14.0, 0.4, 6.6, 6.6, 6.6, { rx: (fh(si + 18) - 0.5) * 0.9, ry: fh(si + 19) * 6.28, rz: (fh(si + 20) - 0.5) * 0.9 });
+        addLocalPart(spA, 'leaf_cards', '#446e26', isH, cx, cz, su - 1.5, 16.8, -0.4, 6.4, 6.4, 6.4, { rx: (fh(si + 21) - 0.5) * 0.9, ry: fh(si + 22) * 6.28, rz: (fh(si + 23) - 0.5) * 0.9, detail: true });
+        addLocalPart(spB, 'leaf_cards', '#88c448', isH, cx, cz, su, 22.0, 0, 6.8, 6.4, 6.8, { rx: (fh(si + 24) - 0.5) * 0.6, ry: fh(si + 25) * 6.28, rz: (fh(si + 26) - 0.5) * 0.6 });
       }
       for (let i = 0; i < 6; i++) {
         const ui = -11.5 + i * 4.6 + (fh(i * 9 + 1) - 0.5) * 1.4;
         const jz = (fh(i * 9 + 2) - 0.5) * 0.8;
         const ryA = fh(i * 9 + 3) * 6.28, rxA = (fh(i * 9 + 4) - 0.5) * 1.0, rzA = (fh(i * 9 + 5) - 0.5) * 1.0;
-        addLocalPart('leafSprig', 'leaf_cards', '#447224', isH, cx, cz, ui, 4.5, 2.5, 6.8, 6.8, 6.8, { rx: rxA, ry: ryA, rz: rzA });
-        addLocalPart('leafSprig', 'leaf_cards', '#447224', isH, cx, cz, ui, 4.5, -2.5, 6.8, 6.8, 6.8, { rx: -rxA, ry: ryA + 1.1, rz: rzA });
-        addLocalPart('leafSprig', 'leaf_cards', '#6ea844', isH, cx, cz, ui + jz, 11.5, 2.7, 7.0, 7.0, 7.0, { rx: rxA, ry: ryA + 2.2, rz: -rzA });
-        addLocalPart('leafSprig', 'leaf_cards', '#6ea844', isH, cx, cz, ui - jz, 11.5, -2.7, 7.0, 7.0, 7.0, { rx: -rxA, ry: ryA + 3.3, rz: rzA });
-        addLocalPart('leafSprig', 'leaf_cards', '#82bd52', isH, cx, cz, ui, 18.5, 2.4, 6.8, 6.8, 6.8, { rx: rxA, ry: ryA + 4.4, rz: rzA, detail: true });
-        addLocalPart('leafSprig', 'leaf_cards', '#82bd52', isH, cx, cz, ui, 18.5, -2.4, 6.8, 6.8, 6.8, { rx: -rxA, ry: ryA + 5.1, rz: -rzA, detail: true });
-        addLocalPart('leafSprig', 'leaf_cards', '#92cc54', isH, cx, cz, ui + jz, 21.8, 1.8, 6.6, 6.2, 6.6, { rx: rxA * 0.5, ry: ryA + 0.7, rz: rzA * 0.5 });
-        addLocalPart('leafSprig', 'leaf_cards', '#92cc54', isH, cx, cz, ui - jz, 21.8, -1.8, 6.6, 6.2, 6.6, { rx: -rxA * 0.5, ry: ryA + 2.5, rz: -rzA * 0.5 });
+        const sv0 = i % 3 === 1 ? 'leafSprig1' : (i % 3 === 2 ? 'leafSprig2' : 'leafSprig');
+        const sv1 = i % 3 === 0 ? 'leafSprig1' : (i % 3 === 1 ? 'leafSprig2' : 'leafSprig');
+        addLocalPart(sv0, 'leaf_cards', '#447224', isH, cx, cz, ui, 5.2, 2.5, 6.8, 6.8, 6.8, { rx: rxA, ry: ryA, rz: rzA });
+        addLocalPart(sv1, 'leaf_cards', '#447224', isH, cx, cz, ui, 5.2, -2.5, 6.8, 6.8, 6.8, { rx: -rxA, ry: ryA + 1.1, rz: rzA });
+        addLocalPart(sv1, 'leaf_cards', '#6ea844', isH, cx, cz, ui + jz, 11.5, 2.7, 7.0, 7.0, 7.0, { rx: rxA, ry: ryA + 2.2, rz: -rzA });
+        addLocalPart(sv0, 'leaf_cards', '#6ea844', isH, cx, cz, ui - jz, 11.5, -2.7, 7.0, 7.0, 7.0, { rx: -rxA, ry: ryA + 3.3, rz: rzA });
+        addLocalPart(sv0, 'leaf_cards', '#82bd52', isH, cx, cz, ui, 18.5, 2.4, 6.8, 6.8, 6.8, { rx: rxA, ry: ryA + 4.4, rz: rzA, detail: true });
+        addLocalPart(sv1, 'leaf_cards', '#82bd52', isH, cx, cz, ui, 18.5, -2.4, 6.8, 6.8, 6.8, { rx: -rxA, ry: ryA + 5.1, rz: -rzA, detail: true });
+        addLocalPart(sv1, 'leaf_cards', '#92cc54', isH, cx, cz, ui + jz, 21.8, 1.8, 6.6, 6.2, 6.6, { rx: rxA * 0.5, ry: ryA + 0.7, rz: rzA * 0.5 });
+        addLocalPart(sv0, 'leaf_cards', '#92cc54', isH, cx, cz, ui - jz, 21.8, -1.8, 6.6, 6.2, 6.6, { rx: -rxA * 0.5, ry: ryA + 2.5, rz: -rzA * 0.5 });
       }
     } else if (t === 'bamboo') {
       addLocalPart('box', 'wood', '#78350f', isH, cx, cz, 0, 2.5, 0, 27.6, 1.6, 2.0);
@@ -4982,37 +4988,80 @@ function unitSphere() {
   if (!W3._uSph) { W3._uSph = new THREE.SphereGeometry(0.5, 8, 6); }
   return W3._uSph;
 }
-function unitLeafSprig() {
-  if (W3._uSprig) return W3._uSprig;
-  const pos = [], norm = [], uvs = [], idx = [];
-  const addPlane = (yaw, tiltX, u0, v0, u1, v1) => {
-    const b = pos.length / 3;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const cx = Math.cos(tiltX), sx = Math.sin(tiltX);
-    const pts = [[-0.48, -0.46, 0], [0.48, -0.46, 0], [0.48, 0.46, 0], [-0.48, 0.46, 0]];
-    const rot = ([x, y, z]) => {
-      const y1 = y * cx - z * sx, z1 = y * sx + z * cx;
-      return [x * cy + z1 * sy, y1, -x * sy + z1 * cy];
-    };
-    const nr = rot([0, 0, 1]);
-    for (const p of pts) {
-      const rp = rot(p);
-      pos.push(rp[0], rp[1], rp[2]);
-      norm.push(nr[0], nr[1], nr[2]);
+function unitLeafSprig(variant = 0) {
+  W3._uSprigs = W3._uSprigs || {};
+  if (W3._uSprigs[variant]) return W3._uSprigs[variant];
+  const pos = [], uvs = [], idx = [];
+  const pushV = (x, y, z, u, v) => { pos.push(x, y, z); uvs.push(u, v); return (pos.length / 3) - 1; };
+  const addStem = (p0, p1, r0, r1) => {
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+    const l = Math.hypot(dx, dy, dz) || 1;
+    let ax = -dz / l, az = dx / l;
+    const al = Math.hypot(ax, az);
+    if (al < 1e-4) { ax = 1; az = 0; } else { ax /= al; az /= al; }
+    const bx = (dy * az) / l, by = (dz * ax - dx * az) / l, bz = (-dy * ax) / l;
+    const ring0 = [], ring1 = [];
+    for (let k = 0; k < 3; k++) {
+      const a = k * 2.0944, ca = Math.cos(a), sa = Math.sin(a);
+      const nx = ax * ca + bx * sa, ny = by * sa, nz = az * ca + bz * sa;
+      ring0.push(pushV(p0[0] + nx * r0, p0[1] + ny * r0, p0[2] + nz * r0, 0.03 + k * 0.02, 0.25));
+      ring1.push(pushV(p1[0] + nx * r1, p1[1] + ny * r1, p1[2] + nz * r1, 0.03 + k * 0.02, 0.75));
     }
-    uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
-    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    for (let k = 0; k < 3; k++) {
+      const k2 = (k + 1) % 3;
+      idx.push(ring0[k], ring0[k2], ring1[k], ring0[k2], ring1[k2], ring1[k]);
+    }
   };
-  addPlane(0.12,  0.38, 0.01, 0.51, 0.49, 0.99);
-  addPlane(1.18, -0.52, 0.51, 0.51, 0.99, 0.99);
-  addPlane(2.15,  1.05, 0.01, 0.01, 0.49, 0.49);
-  addPlane(2.85, -0.26, 0.51, 0.01, 0.99, 0.49);
+  const addLeaf = (ox, oy, oz, yaw, tilt, roll, len, wid, cupL, cupR, arch, droop, sWave, young) => {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt), cr = Math.cos(roll), sr = Math.sin(roll);
+    const xf = (lx, ly, lz) => {
+      const rx = lx * cr - ly * sr, ry = lx * sr + ly * cr;
+      const py = ry * ct - lz * st, pz = ry * st + lz * ct;
+      return [ox + rx * cy + pz * sy, oy + py, oz - rx * sy + pz * cy];
+    };
+    const u0 = young ? 0.14 : 0.58, u1 = young ? 0.52 : 0.96, um = (u0 + u1) * 0.5;
+    const pts = [
+      [0, 0, 0, um, 0.07], [-wid, arch * 0.55 + cupL, len * 0.45, u0, 0.48], [0, arch * 0.65, len * 0.45, um, 0.48],
+      [wid, arch * 0.55 + cupR, len * 0.45, u1, 0.48], [-wid, arch * 0.25 + cupL * 0.68 - droop * 0.32 + sWave, len * 0.86, u0, 0.86],
+      [wid, arch * 0.25 + cupR * 0.68 - droop * 0.32 - sWave, len * 0.86, u1, 0.86], [0, -droop, len, um, 0.96]
+    ];
+    const vi = pts.map(([lx, ly, lz, u, v]) => { const p = xf(lx, ly, lz); return pushV(p[0], p[1], p[2], u, v); });
+    idx.push(vi[0], vi[1], vi[2], vi[0], vi[2], vi[3], vi[1], vi[4], vi[2], vi[2], vi[4], vi[5], vi[2], vi[5], vi[3], vi[4], vi[6], vi[5]);
+  };
+  const spine = variant === 1
+    ? [[0, -0.42, 0], [-0.06, -0.10, 0.04], [-0.14, 0.22, -0.04], [-0.10, 0.42, 0.02]]
+    : (variant === 2
+      ? [[-0.08, -0.40, 0], [0.06, -0.12, -0.05], [0.18, 0.16, 0.04], [0.24, 0.38, 0.06]]
+      : [[0, -0.42, 0], [0.05, -0.14, 0.04], [-0.03, 0.14, -0.02], [0.02, 0.40, 0.02]]);
+  addStem(spine[0], spine[1], 0.026, 0.020); addStem(spine[1], spine[2], 0.020, 0.015); addStem(spine[2], spine[3], 0.015, 0.010);
+  const sideTwig = variant === 1 ? [0.16, 0.20, 0.12] : (variant === 2 ? [-0.16, 0.12, 0.14] : [0.16, 0.14, 0.14]);
+  addStem(spine[1], sideTwig, 0.016, 0.010);
+  const modes = [
+    [0.064, 0.064, 0.032, 0.044, 0], [-0.048, -0.048, 0.046, 0.056, 0], [0.056, -0.040, 0.024, 0.032, 0.032],
+    [-0.038, 0.054, 0.022, 0.034, -0.030], [0.032, -0.024, 0.018, 0.028, 0.020], [0.072, 0.072, 0.016, 0.014, 0],
+    [-0.026, -0.026, -0.024, 0.072, 0]
+  ];
+  const layout = [
+    [spine[0], 0.4 + variant * 1.1, 0.85, 0.22, 0.25, 0.13, 1, false], [spine[0], 3.5 + variant * 1.1, 1.18, 1.45, 0.24, 0.12, 4, false],
+    [spine[0], 1.9 + variant * 1.1, 1.25, -0.25, 0.23, 0.12, 6, false], [spine[1], 1.2 + variant * 0.9, 0.72, 0.34, 0.26, 0.14, 2, false],
+    [spine[1], 4.3 + variant * 0.9, 0.76, -1.42, 0.25, 0.13, 4, false], [spine[1], 5.6 + variant * 0.9, 0.62, 0.18, 0.24, 0.12, 0, true],
+    [spine[2], 0.8 + variant * 1.3, 0.58, -0.30, 0.25, 0.13, 3, true], [spine[2], 3.9 + variant * 1.3, 0.78, 0.24, 0.24, 0.12, 1, true],
+    [spine[2], 2.4 + variant * 1.3, 0.52, 1.52, 0.22, 0.11, 4, false], [spine[3], 1.8 + variant * 0.7, 0.32, 0.16, 0.20, 0.09, 5, true],
+    [spine[3], 4.9 + variant * 0.7, 0.36, -0.20, 0.19, 0.09, 5, true], [spine[3], 0.2 + variant * 0.7, 0.26, 1.25, 0.18, 0.09, 4, true],
+    [sideTwig, 0.4 + variant * 1.5, 0.64, 0.28, 0.23, 0.12, 0, true], [sideTwig, 2.5 + variant * 1.5, 0.82, -0.26, 0.22, 0.12, 1, true],
+    [sideTwig, 4.6 + variant * 1.5, 0.54, 1.38, 0.21, 0.11, 2, false]
+  ];
+  for (let i = 0; i < layout.length; i++) {
+    const [p, yaw, tilt, roll, len, wid, mBase, young] = layout[i];
+    const [cL, cR, ar, dr, sw] = modes[(mBase + variant * 2 + (i % 2)) % modes.length];
+    addLeaf(p[0], p[1], p[2], yaw, tilt, roll, len, wid, cL, cR, ar, dr, sw, young);
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norm), 3));
   g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
-  return (W3._uSprig = g);
+  g.computeVertexNormals();
+  return (W3._uSprigs[variant] = g);
 }
 function unitCylX() {
   if (!W3._uCylX) { W3._uCylX = new THREE.CylinderGeometry(0.5, 0.5, 1, 8).rotateZ(Math.PI / 2); }
@@ -5024,7 +5073,8 @@ function unitCylZ() {
 }
 function disposeGroup(gr) {
   const geometries = new Set(), materials = new Set();
-  const sharedGeo = new Set([W3._ub, W3._fq, W3._cq, W3._uCyl, W3._uRoof, W3._uCone, W3._uSph, W3._uSprig, W3._uCylX, W3._uCylZ]);
+  const uSpr = W3._uSprigs ? Object.values(W3._uSprigs) : [];
+  const sharedGeo = new Set([W3._ub, W3._fq, W3._cq, W3._uCyl, W3._uRoof, W3._uCone, W3._uSph, ...uSpr, W3._uCylX, W3._uCylZ]);
   gr.traverse(o => {
     if (o.geometry && !sharedGeo.has(o.geometry)) geometries.add(o.geometry);
     if (o.material && !o.material.userData.shared3d) materials.add(o.material);

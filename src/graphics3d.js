@@ -653,110 +653,45 @@ function texture(kind) {
       ctx.beginPath(); ctx.arc(rand() * size, rand() * size, 1.2 + rand() * 1.8, 0, Math.PI * 2); ctx.fill();
     }
   } else if (kind === 'leaf_cards') {
-    // 2x2 botanical Buxus sempervirens shoot atlas modeled directly after real boxwood macro photography:
-    // 4 distinct asymmetric branching twig quadrants (diagonal, Y-forked, arching lateral, dense crown) with twisted rounded oval leaves
+    // Smooth oval Buxus leaf cuticle masks paired with 3D concave-cupped leaf meshes (no polygon shards, no bump scales, solid twig band)
     ctx.clearRect(0, 0, size, size);
-    const half = size * 0.5;
-    const drawBoxLeaf = (lx, ly, len, wid, ang, shade, hi) => {
+    // u [0.00..0.10]: solid matte olive-tan twig bark (vertical grain only, never striped)
+    ctx.fillStyle = '#8b8f62';
+    ctx.fillRect(0, 0, size * 0.10, size);
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(220,230,175,0.12)' : 'rgba(30,42,18,0.14)';
+      ctx.fillRect(rand() * size * 0.09, 0, 1.4, size);
+    }
+    const drawSingleCuticle = (cxN, wN, bodyCol, rimCol, midCol) => {
+      const cx = cxN * size, hw = wN * size * 0.5;
+      const yTop = size * 0.06, yBot = size * 0.94, h = yBot - yTop;
       ctx.save();
-      ctx.translate(lx, ly);
-      ctx.rotate(ang);
       ctx.beginPath();
-      // Broad rounded/blunt-tipped Buxus oval (widest slightly beyond midpoint)
-      ctx.moveTo(-len * 0.46, 0);
-      ctx.bezierCurveTo(-len * 0.10, -wid * 1.05, len * 0.42, -wid * 0.92, len * 0.52, -wid * 0.08);
-      ctx.quadraticCurveTo(len * 0.55, 0, len * 0.52, wid * 0.08);
-      ctx.bezierCurveTo(len * 0.42, wid * 0.92, -len * 0.10, wid * 1.05, -len * 0.46, 0);
+      ctx.moveTo(cx, yBot);
+      ctx.bezierCurveTo(cx - hw * 1.05, yBot - h * 0.25, cx - hw * 1.02, yTop + h * 0.26, cx - hw * 0.16, yTop + h * 0.03);
+      ctx.quadraticCurveTo(cx, yTop - h * 0.01, cx + hw * 0.16, yTop + h * 0.03);
+      ctx.bezierCurveTo(cx + hw * 1.02, yTop + h * 0.26, cx + hw * 1.05, yBot - h * 0.25, cx, yBot);
       ctx.closePath();
-      ctx.fillStyle = shade;
+      const grad = ctx.createRadialGradient(cx - hw * 0.15, yTop + h * 0.42, hw * 0.08, cx, yTop + h * 0.50, hw * 1.15);
+      grad.addColorStop(0, bodyCol);
+      grad.addColorStop(0.75, bodyCol);
+      grad.addColorStop(1, rimCol);
+      ctx.fillStyle = grad;
       ctx.fill();
-      if (hi) {
-        ctx.fillStyle = hi;
-        ctx.beginPath();
-        ctx.ellipse(-len * 0.02, -wid * 0.22, len * 0.30, wid * 0.32, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.strokeStyle = 'rgba(34, 50, 18, 0.16)';
-      ctx.lineWidth = Math.max(0.6, size * 0.0014);
-      ctx.stroke();
+      // Subtle midrib groove
       ctx.beginPath();
-      ctx.moveTo(-len * 0.34, 0);
-      ctx.lineTo(len * 0.34, 0);
-      ctx.strokeStyle = 'rgba(224, 240, 175, 0.28)';
-      ctx.lineWidth = Math.max(0.7, size * 0.0018);
+      ctx.moveTo(cx, yBot - h * 0.04);
+      ctx.lineTo(cx, yTop + h * 0.12);
+      ctx.strokeStyle = midCol;
+      ctx.lineWidth = Math.max(1.5, size * 0.009);
+      ctx.lineCap = 'round';
       ctx.stroke();
       ctx.restore();
     };
-    const drawBranchShoot = (ox, oy, x0, y0, cx, cy, x1, y1, stemCol, wPx, nodes, dense) => {
-      const sx0 = ox + x0 * half, sy0 = oy + y0 * half;
-      const scx = ox + cx * half, scy = oy + cy * half;
-      const sx1 = ox + x1 * half, sy1 = oy + y1 * half;
-      ctx.beginPath();
-      ctx.moveTo(sx0, sy0);
-      ctx.quadraticCurveTo(scx, scy, sx1, sy1);
-      ctx.strokeStyle = stemCol;
-      ctx.lineCap = 'round';
-      ctx.lineWidth = Math.max(1.2, half * wPx);
-      ctx.stroke();
-      for (let i = 0; i < nodes; i++) {
-        const u = 0.14 + (i / Math.max(1, nodes - 1)) * 0.80 + (rand() - 0.5) * 0.05;
-        const t = Math.max(0.08, Math.min(0.96, u));
-        const mt = 1 - t;
-        const px = mt * mt * sx0 + 2 * mt * t * scx + t * t * sx1;
-        const py = mt * mt * sy0 + 2 * mt * t * scy + t * t * sy1;
-        const tx = 2 * mt * (scx - sx0) + 2 * t * (sx1 - scx);
-        const ty = 2 * mt * (scy - sy0) + 2 * t * (sy1 - scy);
-        const stemAng = Math.atan2(ty, tx);
-        const sc = 1.05 - t * 0.28;
-        for (const side of [-1, 1]) {
-          if (!dense && rand() < 0.16) continue; // organic missing/hidden leaf variation
-          // Twisted foreshortened angle & varied leaf width (some edge-on narrow, some flat wide oval)
-          const leafAng = stemAng + side * (0.55 + rand() * 0.65);
-          const pet = half * (0.016 + rand() * 0.012) * sc;
-          const lLen = half * (0.105 + rand() * 0.038) * sc;
-          const lWid = lLen * (0.28 + rand() * 0.42);
-          const bx = px + Math.cos(leafAng) * pet, by = py + Math.sin(leafAng) * pet;
-          ctx.beginPath();
-          ctx.moveTo(px, py); ctx.lineTo(bx, by);
-          ctx.strokeStyle = stemCol;
-          ctx.lineWidth = Math.max(0.9, half * 0.006);
-          ctx.stroke();
-          const isYoung = t > 0.72 && rand() > 0.35;
-          const v = Math.floor((isYoung ? 214 : 182) + rand() * 44);
-          const sh = isYoung
-            ? `rgb(${v},${Math.min(255, v + 18)},${Math.max(0, v - 52)})`
-            : `rgb(${Math.max(0, v - 14)},${Math.min(255, v + 10)},${Math.max(0, v - 36)})`;
-          const hi = rand() > 0.45 ? 'rgba(240, 252, 200, 0.22)' : null;
-          drawBoxLeaf(bx + Math.cos(leafAng) * (lLen * 0.44), by + Math.sin(leafAng) * (lLen * 0.44), lLen, lWid, leafAng, sh, hi);
-        }
-      }
-      const tipAng = Math.atan2(sy1 - scy, sx1 - scx) + (rand() - 0.5) * 0.3;
-      const tLen = half * (0.085 + rand() * 0.025);
-      drawBoxLeaf(sx1 + Math.cos(tipAng) * tLen * 0.34, sy1 + Math.sin(tipAng) * tLen * 0.34, tLen, tLen * (0.45 + rand() * 0.18), tipAng, 'rgb(218,236,154)', null);
-    };
-    // Q0 (top-left): Sweeping diagonal right-leaning main stem + asymmetrical side sprays
-    drawBranchShoot(0, 0, 0.18, 0.88, 0.46, 0.56, 0.84, 0.20, '#9fa278', 0.016, 7, true);
-    drawBranchShoot(0, 0, 0.42, 0.64, 0.28, 0.40, 0.22, 0.16, '#9eb46e', 0.012, 5, false);
-    drawBranchShoot(0, 0, 0.54, 0.52, 0.72, 0.48, 0.88, 0.58, '#a6ba72', 0.011, 4, true);
-    drawBranchShoot(0, 0, 0.28, 0.76, 0.50, 0.82, 0.74, 0.86, '#929c68', 0.011, 4, false);
-
-    // Q1 (top-right): Spreading forked Y-bush with criss-crossing olive twigs
-    drawBranchShoot(half, 0, 0.48, 0.90, 0.34, 0.56, 0.16, 0.22, '#9a9c72', 0.016, 6, true);
-    drawBranchShoot(half, 0, 0.46, 0.78, 0.64, 0.48, 0.84, 0.18, '#a2b070', 0.014, 6, true);
-    drawBranchShoot(half, 0, 0.38, 0.54, 0.52, 0.34, 0.60, 0.12, '#b0c478', 0.011, 5, false);
-    drawBranchShoot(half, 0, 0.62, 0.50, 0.46, 0.56, 0.30, 0.66, '#96a868', 0.010, 4, false);
-
-    // Q2 (bottom-left): Lateral arching horizontal-diagonal weave shoot (breaks vertical alignment completely)
-    drawBranchShoot(0, half, 0.10, 0.46, 0.48, 0.36, 0.88, 0.44, '#9a9e74', 0.015, 7, true);
-    drawBranchShoot(0, half, 0.34, 0.42, 0.48, 0.22, 0.68, 0.14, '#abbe74', 0.012, 5, true);
-    drawBranchShoot(0, half, 0.46, 0.40, 0.56, 0.64, 0.72, 0.84, '#94a468', 0.012, 5, false);
-    drawBranchShoot(0, half, 0.22, 0.44, 0.16, 0.66, 0.20, 0.86, '#8f9e64', 0.011, 4, false);
-
-    // Q3 (bottom-right): Tangled multi-angle tip rosette (dense outer canopy look)
-    drawBranchShoot(half, half, 0.82, 0.84, 0.54, 0.58, 0.18, 0.28, '#9fa874', 0.014, 6, true);
-    drawBranchShoot(half, half, 0.54, 0.62, 0.66, 0.36, 0.78, 0.14, '#b2c87a', 0.012, 5, true);
-    drawBranchShoot(half, half, 0.44, 0.50, 0.28, 0.64, 0.14, 0.76, '#96aa6a', 0.011, 4, true);
-    drawBranchShoot(half, half, 0.60, 0.66, 0.74, 0.62, 0.88, 0.52, '#a4b870', 0.011, 4, false);
+    // Zone 1 (u 0.14..0.52): young fresh boxwood oval
+    drawSingleCuticle(0.33, 0.36, '#dae8b4', '#b4c986', 'rgba(242, 252, 206, 0.45)');
+    // Zone 2 (u 0.58..0.96): deeper mature boxwood oval
+    drawSingleCuticle(0.77, 0.36, '#bfd494', '#97b268', 'rgba(226, 240, 180, 0.38)');
   } else if (kind === 'foliage') {
     // Bright neutral botanical boxwood/oak leaf mosaic (never darkens foliage colors)
     ctx.fillStyle = '#b4beac';
@@ -1092,8 +1027,8 @@ G.material = function (kind, color) {
   if (kind === 'leaf_cards') {
     m.alphaTest = 0.45;
     m.side = THREE.DoubleSide;
-    m.roughness = 0.78;
-    m.envMapIntensity = 0.24;
+    m.roughness = 0.54;
+    m.envMapIntensity = 0.32;
     m.userData.envBase = m.envMapIntensity;
   }
   if (kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'wood' || kind === 'tile' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage') {

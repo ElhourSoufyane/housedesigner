@@ -366,37 +366,104 @@ F.builder = function (group) {
     geom.setIndex(new THREE.BufferAttribute(new Uint16Array(indices), 1));
     return geom;
   }
-  function createLeafSprigGeometry() {
-    // 4 tilted multi-angle intersecting planes sampling distinct quadrants of the 2x2 botanical Buxus shoot atlas (breaks repetition & upright pattern)
-    const pos = [], norm = [], uvs = [], idx = [];
-    const addPlane = (yaw, tiltX, u0, v0, u1, v1) => {
-      const b = pos.length / 3;
-      const cy = Math.cos(yaw), sy = Math.sin(yaw);
-      const cx = Math.cos(tiltX), sx = Math.sin(tiltX);
-      const pts = [[-0.48, -0.46, 0], [0.48, -0.46, 0], [0.48, 0.46, 0], [-0.48, 0.46, 0]];
-      const n0 = [0, 0, 1];
-      const rot = ([x, y, z]) => {
-        const y1 = y * cx - z * sx, z1 = y * sx + z * cx;
-        return [x * cy + z1 * sy, y1, -x * sy + z1 * cy];
-      };
-      const nr = rot(n0);
-      for (const p of pts) {
-        const rp = rot(p);
-        pos.push(rp[0], rp[1], rp[2]);
-        norm.push(nr[0], nr[1], nr[2]);
+  function createLeafSprigGeometry(variant = 0) {
+    // True 3D doubly-curved Buxus sempervirens shoot mesh with botanical curvature variation:
+    // upward V-trough, convex dome, asymmetric saddle wave, ~90deg vertical twists, & tight tip folds
+    const pos = [], uvs = [], idx = [];
+    const pushV = (x, y, z, u, v) => { pos.push(x, y, z); uvs.push(u, v); return (pos.length / 3) - 1; };
+    const addStemSeg = (p0, p1, r0, r1) => {
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+      const l = Math.hypot(dx, dy, dz) || 1;
+      let ax = -dz / l, az = dx / l;
+      const al = Math.hypot(ax, az);
+      if (al < 1e-4) { ax = 1; az = 0; } else { ax /= al; az /= al; }
+      const bx = (dy * az) / l, by = (dz * ax - dx * az) / l, bz = (-dy * ax) / l;
+      const ring0 = [], ring1 = [];
+      for (let k = 0; k < 3; k++) {
+        const a = k * 2.0944, ca = Math.cos(a), sa = Math.sin(a);
+        const nx = ax * ca + bx * sa, ny = by * sa, nz = az * ca + bz * sa;
+        ring0.push(pushV(p0[0] + nx * r0, p0[1] + ny * r0, p0[2] + nz * r0, 0.03 + k * 0.02, 0.25));
+        ring1.push(pushV(p1[0] + nx * r1, p1[1] + ny * r1, p1[2] + nz * r1, 0.03 + k * 0.02, 0.75));
       }
-      uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
-      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      for (let k = 0; k < 3; k++) {
+        const k2 = (k + 1) % 3;
+        idx.push(ring0[k], ring0[k2], ring1[k], ring0[k2], ring1[k2], ring1[k]);
+      }
     };
-    addPlane(0.12,  0.38, 0.01, 0.51, 0.49, 0.99); // Q0 diagonal spray
-    addPlane(1.18, -0.52, 0.51, 0.51, 0.99, 0.99); // Q1 Y-forked spray
-    addPlane(2.15,  1.05, 0.01, 0.01, 0.49, 0.49); // Q2 low lateral arching shoot
-    addPlane(2.85, -0.26, 0.51, 0.01, 0.99, 0.49); // Q3 tangled crown rosette
+    const addCurvedLeaf = (ox, oy, oz, yaw, tilt, roll, len, wid, cupL, cupR, arch, droop, sWave, young) => {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
+      const cr = Math.cos(roll), sr = Math.sin(roll);
+      const xf = (lx, ly, lz) => {
+        const rx = lx * cr - ly * sr, ry = lx * sr + ly * cr;
+        const py = ry * ct - lz * st, pz = ry * st + lz * ct;
+        return [ox + rx * cy + pz * sy, oy + py, oz - rx * sy + pz * cy];
+      };
+      const u0 = young ? 0.14 : 0.58, u1 = young ? 0.52 : 0.96, um = (u0 + u1) * 0.5;
+      const pts = [
+        [0, 0, 0, um, 0.07],
+        [-wid, arch * 0.55 + cupL, len * 0.45, u0, 0.48],
+        [0, arch * 0.65, len * 0.45, um, 0.48],
+        [wid, arch * 0.55 + cupR, len * 0.45, u1, 0.48],
+        [-wid, arch * 0.25 + cupL * 0.68 - droop * 0.32 + sWave, len * 0.86, u0, 0.86],
+        [wid, arch * 0.25 + cupR * 0.68 - droop * 0.32 - sWave, len * 0.86, u1, 0.86],
+        [0, -droop, len, um, 0.96]
+      ];
+      const vi = pts.map(([lx, ly, lz, u, v]) => {
+        const p = xf(lx, ly, lz);
+        return pushV(p[0], p[1], p[2], u, v);
+      });
+      idx.push(vi[0], vi[1], vi[2], vi[0], vi[2], vi[3], vi[1], vi[4], vi[2], vi[2], vi[4], vi[5], vi[2], vi[5], vi[3], vi[4], vi[6], vi[5]);
+    };
+    const spine = variant === 1
+      ? [[0, -0.42, 0], [-0.06, -0.10, 0.04], [-0.14, 0.22, -0.04], [-0.10, 0.42, 0.02]]
+      : (variant === 2
+        ? [[-0.08, -0.40, 0], [0.06, -0.12, -0.05], [0.18, 0.16, 0.04], [0.24, 0.38, 0.06]]
+        : [[0, -0.42, 0], [0.05, -0.14, 0.04], [-0.03, 0.14, -0.02], [0.02, 0.40, 0.02]]);
+    addStemSeg(spine[0], spine[1], 0.026, 0.020);
+    addStemSeg(spine[1], spine[2], 0.020, 0.015);
+    addStemSeg(spine[2], spine[3], 0.015, 0.010);
+    const sideTwig = variant === 1 ? [0.16, 0.20, 0.12] : (variant === 2 ? [-0.16, 0.12, 0.14] : [0.16, 0.14, 0.14]);
+    addStemSeg(spine[1], sideTwig, 0.016, 0.010);
+
+    // Botanical leaf curvature modes (cupL, cupR, arch, droop, sWave):
+    // 0: upward V-trough | 1: convex downward dome | 2: asymmetric saddle wave | 3: ~90deg vertical twist | 4: tight upright bud | 5: drooping arch
+    const modes = [
+      [ 0.064,  0.064,  0.032,  0.044,  0.000], // 0 V-trough
+      [-0.048, -0.048,  0.046,  0.056,  0.000], // 1 convex dome
+      [ 0.056, -0.040,  0.024,  0.032,  0.032], // 2 saddle wave A
+      [-0.038,  0.054,  0.022,  0.034, -0.030], // 3 saddle wave B
+      [ 0.032, -0.024,  0.018,  0.028,  0.020], // 4 twisted vertical
+      [ 0.072,  0.072,  0.016,  0.014,  0.000], // 5 tight young apical V-fold
+      [-0.026, -0.026, -0.024,  0.072,  0.000]  // 6 downward droop
+    ];
+    const layout = [
+      [spine[0], 0.4 + variant * 1.1, 0.85,  0.22, 0.25, 0.13, 1, false], // convex lower
+      [spine[0], 3.5 + variant * 1.1, 1.18,  1.45, 0.24, 0.12, 4, false], // vertical twisted ~83deg
+      [spine[0], 1.9 + variant * 1.1, 1.25, -0.25, 0.23, 0.12, 6, false], // drooping downward
+      [spine[1], 1.2 + variant * 0.9, 0.72,  0.34, 0.26, 0.14, 2, false], // saddle wave A
+      [spine[1], 4.3 + variant * 0.9, 0.76, -1.42, 0.25, 0.13, 4, false], // vertical edge-on twist
+      [spine[1], 5.6 + variant * 0.9, 0.62,  0.18, 0.24, 0.12, 0, true ], // upward V-trough
+      [spine[2], 0.8 + variant * 1.3, 0.58, -0.30, 0.25, 0.13, 3, true ], // saddle wave B
+      [spine[2], 3.9 + variant * 1.3, 0.78,  0.24, 0.24, 0.12, 1, true ], // convex dome
+      [spine[2], 2.4 + variant * 1.3, 0.52,  1.52, 0.22, 0.11, 4, false], // ~87deg vertical twist
+      [spine[3], 1.8 + variant * 0.7, 0.32,  0.16, 0.20, 0.09, 5, true ], // steep apical fold
+      [spine[3], 4.9 + variant * 0.7, 0.36, -0.20, 0.19, 0.09, 5, true ], // steep apical fold opposite
+      [spine[3], 0.2 + variant * 0.7, 0.26,  1.25, 0.18, 0.09, 4, true ], // upright twisted terminal
+      [sideTwig, 0.4 + variant * 1.5, 0.64,  0.28, 0.23, 0.12, 0, true ], // side V-trough
+      [sideTwig, 2.5 + variant * 1.5, 0.82, -0.26, 0.22, 0.12, 1, true ], // side convex dome
+      [sideTwig, 4.6 + variant * 1.5, 0.54,  1.38, 0.21, 0.11, 2, false]  // side twisted saddle
+    ];
+    for (let i = 0; i < layout.length; i++) {
+      const [p, yaw, tilt, roll, len, wid, mBase, young] = layout[i];
+      const [cL, cR, ar, dr, sw] = modes[(mBase + variant * 2 + (i % 2)) % modes.length];
+      addCurvedLeaf(p[0], p[1], p[2], yaw, tilt, roll, len, wid, cL, cR, ar, dr, sw, young);
+    }
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
-    geom.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norm), 3));
     geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
     geom.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    geom.computeVertexNormals();
     return geom;
   }
   const geometries = {
@@ -412,7 +479,9 @@ F.builder = function (group) {
     gable: createGableGeometry(),
     hipRoof: createHipRoofGeometry(),
     oakLeaf: createOakLeafGeometry(),
-    leafSprig: createLeafSprigGeometry(),
+    leafSprig: createLeafSprigGeometry(0),
+    leafSprig1: createLeafSprigGeometry(1),
+    leafSprig2: createLeafSprigGeometry(2),
     shadow: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     archTop: createArchTopGeometry(G.current.detail ? 36 : 24),
     archCasing: createArchCasingGeometry(G.current.detail ? 36 : 24, 0.08, 1.0),
@@ -4342,13 +4411,16 @@ F.builder = function (group) {
           const v = Math.sin(s * 12.9898 + worldSeed * 0.137) * 43758.5453;
           return v - Math.floor(v);
         };
-        const sprigW = 7.6 / width, sprigH = 7.2 / height, sprigD = 7.6 / depth;
+        const sprigW = 8.4 / width, sprigH = 8.0 / height, sprigD = 8.4 / depth;
         const addSprig = (px, py, pz, sc, seed, col, det) => {
-          const rx = (hRand(seed + 1.1) - 0.5) * 1.10;
+          const rx = (hRand(seed + 1.1) - 0.5) * 1.15;
           const ry = hRand(seed + 2.3) * 6.283;
-          const rz = (hRand(seed + 3.7) - 0.5) * 1.10;
+          const rz = (hRand(seed + 3.7) - 0.5) * 1.15;
           const flipX = hRand(seed + 4.9) > 0.5 ? 1 : -1;
-          partRotEuler('leafSprig', 'leaf_cards', px, py, pz, sprigW * sc * flipX, sprigH * sc, sprigD * sc, rx, ry, rz, col, det);
+          const vIdx = Math.floor(hRand(seed + 7.1) * 3);
+          const vShape = vIdx === 1 ? 'leafSprig1' : (vIdx === 2 ? 'leafSprig2' : 'leafSprig');
+          const sy = Math.max(0.20, py);
+          partRotEuler(vShape, 'leaf_cards', px, sy, pz, sprigW * sc * flipX, sprigH * sc, sprigD * sc, rx, ry, rz, col, det);
         };
         // Natural weathered dusty gray-olive Buxus bark gradient (slender, non-repeating across placed pieces)
         const barkBase = '#787162', barkFork = '#6d6e55', barkTwig = '#59663d', shootGreen = '#4b692a';
