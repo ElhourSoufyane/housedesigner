@@ -692,6 +692,30 @@ function texture(kind) {
     drawSingleCuticle(0.33, 0.36, '#dae8b4', '#b4c986', 'rgba(242, 252, 206, 0.45)');
     // Zone 2 (u 0.58..0.96): deeper mature boxwood oval
     drawSingleCuticle(0.77, 0.36, '#bfd494', '#97b268', 'rgba(226, 240, 180, 0.38)');
+  } else if (kind === 'petal') {
+    // Velvety botanical flower petal mask with delicate radial veins and soft rounded rim
+    ctx.clearRect(0, 0, size, size);
+    const cx = size * 0.5, yBot = size * 0.96, yTop = size * 0.04, h = yBot - yTop;
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.08, yBot);
+    ctx.bezierCurveTo(size * 0.04, yBot - h * 0.32, size * 0.02, yTop + h * 0.18, cx - size * 0.18, yTop + h * 0.05);
+    ctx.quadraticCurveTo(cx, yTop - h * 0.02, cx + size * 0.18, yTop + h * 0.05);
+    ctx.bezierCurveTo(size * 0.98, yTop + h * 0.18, size * 0.96, yBot - h * 0.32, cx + size * 0.08, yBot);
+    ctx.closePath();
+    const grad = ctx.createRadialGradient(cx, yBot - h * 0.25, size * 0.04, cx, yBot - h * 0.45, size * 0.55);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.55, '#faf7f4');
+    grad.addColorStop(1, '#e8e2de');
+    ctx.fillStyle = grad;
+    ctx.fill();
+    for (let v = -3; v <= 3; v++) {
+      ctx.beginPath();
+      ctx.moveTo(cx + v * size * 0.015, yBot - h * 0.04);
+      ctx.quadraticCurveTo(cx + v * size * 0.06, yBot - h * 0.45, cx + v * size * 0.11, yTop + h * 0.08);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx.lineWidth = Math.max(1.0, size * 0.005);
+      ctx.stroke();
+    }
   } else if (kind === 'foliage') {
     // Bright neutral botanical boxwood/oak leaf mosaic (never darkens foliage colors)
     ctx.fillStyle = '#b4beac';
@@ -1019,7 +1043,7 @@ G.material = function (kind, color) {
       kind === 'concrete' ? 'concrete' : kind === 'marble' ? 'marble' :
       kind === 'shiplap' ? 'shiplap' : kind === 'brick_white' ? 'brick_white' :
       kind === 'brick' ? 'brick' : kind === 'stone' ? 'stone' :
-      kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : kind === 'foliage' ? 'foliage' : kind === 'leaf_cards' ? 'leaf_cards' : 'plaster'),
+      kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : kind === 'foliage' ? 'foliage' : kind === 'leaf_cards' ? 'leaf_cards' : kind === 'petal' ? 'petal' : 'plaster'),
   });
   /* sky IBL is a fill, not a second sun — keeps shadows readable      */
   m.envMapIntensity = kind === 'glass' ? 1.4 : (smooth ? 0.95 : (kind === 'stone' || kind === 'gravel' ? 0.60 : (kind === 'dirt' ? 0.35 : (kind === 'concrete' ? 0.55 : (kind === 'brick' || kind === 'brick_white' ? 0.45 : 0.5)))));
@@ -1029,6 +1053,13 @@ G.material = function (kind, color) {
     m.side = THREE.DoubleSide;
     m.roughness = 0.54;
     m.envMapIntensity = 0.32;
+    m.userData.envBase = m.envMapIntensity;
+  }
+  if (kind === 'petal') {
+    m.alphaTest = 0.42;
+    m.side = THREE.DoubleSide;
+    m.roughness = 0.44;
+    m.envMapIntensity = 0.36;
     m.userData.envBase = m.envMapIntensity;
   }
   if (kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'wood' || kind === 'tile' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage') {
@@ -1152,7 +1183,7 @@ G.vertexColorMaterial = function (kind, color) {
   const m = G.material(kind, color).clone();
   m.vertexColors = true;
   m.userData.shared3d = true;
-  if (kind === 'foliage' || kind === 'leaf_cards') G.windify(m);
+  if (kind === 'foliage' || kind === 'leaf_cards' || kind === 'petal') G.windify(m);
   materials.set(key, m); return m;
 };
 /* ---------- living-world hooks ---------- */
@@ -1168,7 +1199,7 @@ G.windify = function (m) {
       #ifdef USE_INSTANCING
         wp = (instanceMatrix * vec4(transformed, 1.)).xyz;
       #endif
-      float hw = clamp(wp.y / 40., 0., 1.); hw *= hw;
+      float hw = clamp(wp.y / 28., 0., 1.); hw *= hw;
       transformed.x += (sin(uWind * 1.6 + wp.x * .045 + wp.z * .03) + .5 * sin(uWind * 2.9 + wp.z * .08)) * 1.3 * hw;
       transformed.z += cos(uWind * 1.3 + wp.x * .05) * .9 * hw;`);
   };

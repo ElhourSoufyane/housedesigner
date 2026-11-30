@@ -608,15 +608,43 @@ function addBirds() {
   }
 }
 function addButterflies(spots) {
-  const cols = ['#ff9f43', '#a06bff', '#ffd166', '#7bdff2', '#f78fb3', '#b8e986'];
-  for (let i = 0; i < spots.length; i++) {
+  const cols = ['#ff8f2b', '#9d65ff', '#ffd166', '#67d4f2', '#f78fb3', '#a3e635'];
+  // Shared lobed butterfly wing silhouette lying flat in XZ so Z-rotation flaps wings upward & downward
+  const wingGeo = new THREE.ShapeGeometry(new THREE.Shape()
+    .moveTo(0, -0.55)
+    .bezierCurveTo(0.55, -0.75, 1.35, -0.25, 1.45, 0.35)
+    .bezierCurveTo(1.50, 0.85, 0.85, 1.05, 0.25, 0.65)
+    .bezierCurveTo(0.85, 0.55, 1.15, 0.15, 0.95, -0.45)
+    .bezierCurveTo(0.75, -0.95, 0.20, -0.95, 0, -0.55));
+  wingGeo.rotateX(-Math.PI / 2);
+  const bodyGeo = new THREE.BoxGeometry(0.22, 0.20, 1.45);
+  const bodyMat = std('#1e1b18', { roughness: 0.7 });
+  const beeBodyMat = std('#eab308', { roughness: 0.6 });
+  const beeWingMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+  const beeWingGeo = new THREE.PlaneGeometry(0.75, 0.45);
+  beeWingGeo.rotateX(-Math.PI / 2);
+
+  const count = Math.min(10, spots.length * 2);
+  for (let i = 0; i < count; i++) {
+    const sp = spots[i % spots.length];
+    const isBee = i % 3 === 2;
     const b = new THREE.Group();
-    const wm = new THREE.MeshStandardMaterial({ color: cols[i % cols.length], side: THREE.DoubleSide });
-    const wl = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), wm); wl.position.x = -0.8;
-    const wr = wl.clone(); wr.position.x = 0.8;
-    b.add(wl, wr);
+    if (isBee) {
+      const bod = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.32, 0.70), beeBodyMat);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.24), bodyMat);
+      const wl = new THREE.Mesh(beeWingGeo, beeWingMat); wl.position.set(-0.36, 0.12, 0);
+      const wr = wl.clone(); wr.position.set(0.36, 0.12, 0); wr.scale.x = -1;
+      b.add(bod, stripe, wl, wr);
+      flies.push({ g: b, wl, wr, ax: sp.x, az: sp.z, ph: i * 1.9, wph: i * 2.5, r: 9, yBase: 17, speed: 0.95, flapSp: 32, lx: sp.x, lz: sp.z });
+    } else {
+      const wm = new THREE.MeshStandardMaterial({ color: cols[i % cols.length], side: THREE.DoubleSide, roughness: 0.55 });
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      const wr = new THREE.Mesh(wingGeo, wm);
+      const wl = wr.clone(); wl.scale.x = -1;
+      b.add(body, wl, wr);
+      flies.push({ g: b, wl, wr, ax: sp.x, az: sp.z, ph: i * 1.7, wph: i * 2.3, r: 15, yBase: 20, speed: 0.45, flapSp: 15, lx: sp.x, lz: sp.z });
+    }
     group.add(b);
-    flies.push({ g: b, wl, wr, ax: spots[i].x, az: spots[i].z, ph: i * 1.7, wph: i * 2.3 });
   }
 }
 /* ---------- the dog ---------- */
@@ -943,7 +971,7 @@ L.build = function (g, entries) {
         addLampBulb(cx, bulbY, cz, it);
       }
     }
-    if (hi && /flower|veggie|tomato|seedling|rose/i.test(t)) spots.push({ x: cx, z: cz });
+    if (hi && /flower|planter|veggie|tomato|seedling|rose/i.test(t)) spots.push({ x: cx, z: cz });
     if (bY < 20 && (/doghouse|kennel/.test(t) || /petbed/.test(t))) {
       const prio = /doghouse|kennel/.test(t) ? 2 : 1;
       if (prio >= dogHomePriority) {
@@ -1044,11 +1072,16 @@ L.tick = function (dt, t, s, cam) {
     const show = (s.day || 0) > 0.25;
     f.g.visible = show;
     if (!show) continue;
-    const a = t * 0.35 + f.wph;
-    f.g.position.set(f.ax + Math.cos(a) * 22 + Math.sin(t * 1.3 + f.ph) * 6,
-      15 + Math.sin(t * 1.7 + f.ph) * 5, f.az + Math.sin(a * 1.3) * 22);
-    const flap = Math.sin(t * 16 + f.ph) * 1.1;
-    f.wl.rotation.y = flap; f.wr.rotation.y = -flap;
+    const a = t * f.speed + f.wph;
+    const nx = f.ax + Math.cos(a) * f.r + Math.sin(t * 1.4 + f.ph) * 5;
+    const nz = f.az + Math.sin(a * 1.35) * (f.r * 0.72) + Math.cos(t * 1.1 + f.ph) * 4;
+    const ny = f.yBase + Math.sin(t * 2.1 + f.ph) * 4.5;
+    const dx = nx - f.lx, dz = nz - f.lz;
+    if (dx * dx + dz * dz > 1e-6) f.g.rotation.y = Math.atan2(dx, dz);
+    f.lx = nx; f.lz = nz;
+    f.g.position.set(nx, ny, nz);
+    const flap = Math.sin(t * f.flapSp + f.ph) * 0.95;
+    f.wl.rotation.z = -flap; f.wr.rotation.z = flap;
   }
   if (fireflies) {
     fireflies.visible = night > 0.25;
