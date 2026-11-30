@@ -703,10 +703,11 @@ F.builder = function (group) {
     const rSideW = Math.min(0.08, 2.3 / width), rSideD = Math.min(0.15, 2.3 / depth);
     for (const sz of [-rD * 0.46, rD * 0.46]) box('wood', 0, boxH - rThick * 0.3, sz, rW, rThick, rSideD, rimCol);
     for (const sx of [-rW * 0.46, rW * 0.46]) box('wood', sx, boxH - rThick * 0.3, 0, rSideW, rThick, rD * 0.92, rimCol);
-    // Rich crumbly dark garden loam soil filling the entire hollow basin cleanly below the rim
+    // Uniform flat crumbly dark garden loam soil seated cleanly below the timber rim
+    const soilLevel = soilTopY || boxH * 0.72;
     const soilW = Math.max(0.2, boxW * 0.94 - wallTX * 2);
     const soilD = Math.max(0.2, boxD * 0.90 - wallTZ * 2);
-    const soilH = Math.max(0.08, soilTopY - 0.06);
+    const soilH = Math.max(0.08, soilLevel - 0.06);
     box('soil', 0, 0.06 + soilH * 0.5, 0, soilW, soilH, soilD, soilCol || '#2b1b12');
   }
   function addLeafRosette(cx, cy, cz, leafPx, outerCol, innerCol, nLeaves, seed, det, steep = false) {
@@ -726,17 +727,18 @@ F.builder = function (group) {
       partYXZ('broadLeaf', 'leaf_cards', cx, cy + (1.6 / height), cz, lw * sc, lh * sc, ld * sc, tiltUp, a, (i % 2 ? 0.18 : -0.18), innerCol, det);
     }
   }
-  function addTrailingVine(vx, soilY, vz, dirX, dirZ, dropPx, col, seed, det) {
-    // Arch stem clear up out of the soil over the coping rim, then drape outside with dense alternating leaves
+  function addTrailingVine(vx, soilY, vz, dirX, dirZ, dropPx, col, seed, det, rimY) {
+    // Arch stem up out of recessed soil clear over the coping rim, then drape outside with dense alternating leaves
+    const lipY = (rimY || soilY) + (1.4 / height);
     const lipX = vx + dirX * (3.8 / width), lipZ = vz + dirZ * (3.8 / depth);
-    const lipY = soilY + (2.4 / height);
     const archX = vx + dirX * (6.8 / width), archZ = vz + dirZ * (6.8 / depth);
-    const archY = soilY + (2.7 / height);
-    const dropY = Math.min(soilY - 0.10, dropPx / height);
+    const archY = (rimY || soilY) + (1.7 / height);
+    const dropBase = rimY || soilY;
+    const dropY = Math.min(dropBase - 0.10, dropPx / height);
     const midX = archX + dirX * (1.2 / width), midZ = archZ + dirZ * (1.2 / depth);
-    const midY = soilY - dropY * 0.45;
+    const midY = dropBase - dropY * 0.45;
     const endX = midX + dirX * (0.4 / width), endZ = midZ + dirZ * (0.4 / depth);
-    const endY = soilY - dropY;
+    const endY = dropBase - dropY;
     const stemCol = '#476e29';
     partSlope('cylinderX', 'plaster', vx, soilY, vz, lipX, lipY, lipZ, 0.52 / height, 0.52 / depth, stemCol, det);
     partSlope('cylinderX', 'plaster', lipX, lipY, lipZ, archX, archY, archZ, 0.48 / height, 0.48 / depth, stemCol, det);
@@ -4427,7 +4429,7 @@ F.builder = function (group) {
       } else if (/^planter$/i.test(t)) {
         // Overflowing Cedar Raised Flower Planter with Dense Mixed Geraniums, Marigolds, Lavender, Daisies & Cascading Ivy
         const woodCol = color || '#9a5b25';
-        addFramedSoilBox(0.56, 0.96, 0.88, woodCol, '#261810', 0.50);
+        addFramedSoilBox(0.56, 0.96, 0.88, woodCol, '#261810', 0.40);
         // Thick rim-to-rim cushion of layered green, chartreuse & silvery-sage leaf rosettes
         const rosettes = [
           [-0.31,  0.06, 7.6, '#266122', '#478c30', 9, 1.1, false],
@@ -4442,7 +4444,7 @@ F.builder = function (group) {
           [ 0.25, -0.16, 6.2, '#496e46', '#72946c', 7, 11.1, true]
         ];
         for (const [rx, rz, lp, oc, ic, nl, sd, det] of rosettes) {
-          addLeafRosette(rx, 0.52, rz, lp, oc, ic, nl, sd, det);
+          addLeafRosette(rx, 0.43, rz, lp, oc, ic, nl, sd, det);
         }
         // Richly packed bouquets of multi-petal geraniums, fluffy marigolds, daisies & upright lavender spikes
         const blooms = [
@@ -4465,19 +4467,19 @@ F.builder = function (group) {
           [ 0.35, 0.74,  0.02, 5.0, '#f8fafc', 'daisy',    true]
         ];
         for (const [bx, by, bz, sc, col, st, det] of blooms) {
-          addFlower(bx, 0.52, by, bz, sc, col, st, det);
+          addFlower(bx, 0.40, by, bz, sc, col, st, det);
         }
         // Thick cascading trailing ivy & chartreuse sweet-potato vines spilling cleanly over front & end rims
-        addTrailingVine(-0.33, 0.52, 0.27, -0.12, 1, 7.6, '#2d6b24', 1.5, false);
-        addTrailingVine(-0.14, 0.52, 0.27,  0.04, 1, 8.4, '#7ac433', 2.9, false);
-        addTrailingVine( 0.06, 0.52, 0.27, -0.05, 1, 7.8, '#387a2a', 4.3, false);
-        addTrailingVine( 0.27, 0.52, 0.27,  0.10, 1, 7.2, '#82cc3b', 5.7, false);
-        addTrailingVine( 0.39, 0.52, 0.06,  1,  0.15, 6.8, '#347328', 7.1, true);
-        addTrailingVine(-0.39, 0.52, 0.06, -1,  0.15, 6.8, '#468a32', 8.5, true);
+        addTrailingVine(-0.33, 0.40, 0.27, -0.12, 1, 7.6, '#2d6b24', 1.5, false, 0.56);
+        addTrailingVine(-0.14, 0.40, 0.27,  0.04, 1, 8.4, '#7ac433', 2.9, false, 0.56);
+        addTrailingVine( 0.06, 0.40, 0.27, -0.05, 1, 7.8, '#387a2a', 4.3, false, 0.56);
+        addTrailingVine( 0.27, 0.40, 0.27,  0.10, 1, 7.2, '#82cc3b', 5.7, false, 0.56);
+        addTrailingVine( 0.39, 0.40, 0.06,  1,  0.15, 6.8, '#347328', 7.1, true, 0.56);
+        addTrailingVine(-0.39, 0.40, 0.06, -1,  0.15, 6.8, '#468a32', 8.5, true, 0.56);
 
       } else if (/^flowerbed$/i.test(t)) {
         // Lush Overflowing Timber Perennial Garden Bed Packed with Blooms & Layered Foliage
-        addFramedSoilBox(0.50, 0.96, 0.88, color || '#78350f', '#261810', 0.45);
+        addFramedSoilBox(0.50, 0.96, 0.88, color || '#78350f', '#261810', 0.36);
         const bedPlants = [
           { x: -0.34, z:  0.03, outer: '#4f734c', inner: '#789e74', flwCol: '#8b5cf6', kind: 'lavender' },
           { x: -0.12, z: -0.03, outer: '#276628', inner: '#478c34', flwCol: '#e11d48', kind: 'rose' },
@@ -4485,11 +4487,11 @@ F.builder = function (group) {
           { x:  0.34, z: -0.02, outer: '#347a30', inner: '#68b042', flwCol: '#f8fafc', kind: 'daisy' }
         ];
         bedPlants.forEach((bp, bi) => {
-          addLeafRosette(bp.x, 0.47, bp.z, 7.2, bp.outer, bp.inner, 8, bi * 3.1, false);
-          addLeafRosette(bp.x + 0.03, 0.47, bp.z + 0.14, 5.6, '#589c36', '#84c446', 6, bi * 4.7, true);
-          addFlower(bp.x - 0.04, 0.47, 0.86, bp.z - 0.05, 5.8, bp.flwCol, bp.kind, false);
-          addFlower(bp.x + 0.04, 0.47, 0.78, bp.z + 0.06, 5.4, bp.flwCol, bp.kind, false);
-          addFlower(bp.x,        0.47, 0.70, bp.z - 0.14, 4.8, bp.flwCol, bp.kind, true);
+          addLeafRosette(bp.x, 0.38, bp.z, 7.2, bp.outer, bp.inner, 8, bi * 3.1, false);
+          addLeafRosette(bp.x + 0.03, 0.38, bp.z + 0.14, 5.6, '#589c36', '#84c446', 6, bi * 4.7, true);
+          addFlower(bp.x - 0.04, 0.36, 0.86, bp.z - 0.05, 5.8, bp.flwCol, bp.kind, false);
+          addFlower(bp.x + 0.04, 0.36, 0.78, bp.z + 0.06, 5.4, bp.flwCol, bp.kind, false);
+          addFlower(bp.x,        0.36, 0.70, bp.z - 0.14, 4.8, bp.flwCol, bp.kind, true);
         });
 
       } else if (/^tomato$/i.test(t)) {
@@ -5262,23 +5264,22 @@ F.builder = function (group) {
         round('foliage', 0, 0.85, 0, 0.24, 0.20, 0.24, color || '#15803d');
 
       } else if (/^veggie$/i.test(t)) {
-        // Raised Timber Kitchen Garden Bed with Lush Leafy Lettuce Heads, Dense Feathery Carrots, Sculpted Red Cabbage & Fruiting Eggplant
-        addFramedSoilBox(0.46, 0.98, 0.92, color || '#7c4d2b', '#26170e', 0.40, 0.03);
-        // 1. Left third: 3 crisp leafy Butterhead/Romaine lettuce rosettes sitting cleanly on dark garden loam
+        // Raised Timber Kitchen Garden Bed with Uniform Recessed Soil, Crisp Lettuce, Feathery Carrots, Red Cabbage & Fruiting Eggplant
+        addFramedSoilBox(0.46, 0.98, 0.92, color || '#7c4d2b', '#26170e', 0.33, 0.03);
+        // 1. Left third: 3 crisp leafy Butterhead/Romaine lettuce rosettes sitting cleanly on uniform dark garden loam
         for (let i = 0; i < 3; i++) {
           const lz = -0.24 + i * 0.24;
           const lx = -0.32 + (i % 2 === 0 ? 0.03 : -0.02);
-          addLeafRosette(lx, 0.42, lz, 7.6, '#3f7828', '#8ad145', 9, 10.1 + i * 2.3, false, true);
-          partYXZ('broadLeaf', 'leaf_cards', lx, 0.54, lz, 3.6 / width, 4.0 / height, 4.0 / depth, -0.95, i * 1.4, 0.2, '#b0e364', true); // crisp upright heart
+          addLeafRosette(lx, 0.34, lz, 7.6, '#3f7828', '#8ad145', 9, 10.1 + i * 2.3, false, true);
+          partYXZ('broadLeaf', 'leaf_cards', lx, 0.46, lz, 3.6 / width, 4.0 / height, 4.0 / depth, -0.95, i * 1.4, 0.2, '#b0e364', true); // crisp upright heart
         }
-        // 2. Center third: mounded dark soil ridge + 6 carrots with bright orange roots peeking through & tall feathery green tops
-        box('soil', 0, 0.42, 0, 0.16, 0.06, 0.76, '#321e13');
+        // 2. Center third: 6 carrots seated cleanly in the same uniform soil level with bright orange shoulders & feathery green plumes
         for (let i = 0; i < 6; i++) {
           const cz = -0.29 + i * 0.116;
           const cx = (i % 2 === 0 ? -0.028 : 0.028);
-          part('cone', 'ceramic', cx, 0.47, cz, 2.5 / width, 2.3 / height, 2.5 / depth, '#ea580c'); // plump peeking carrot shoulder
+          part('cone', 'ceramic', cx, 0.37, cz, 2.5 / width, 2.3 / height, 2.5 / depth, '#ea580c'); // plump peeking carrot shoulder
           for (let f = 0; f < 2; f++) {
-            partRotEuler('leafSprig' + ((i + f) % 2 ? '1' : ''), 'leaf_cards', cx, 0.96, cz, 6.0 / width, 9.8 / height, 6.0 / depth,
+            partRotEuler('leafSprig' + ((i + f) % 2 ? '1' : ''), 'leaf_cards', cx, 0.85, cz, 6.0 / width, 9.8 / height, 6.0 / depth,
               Math.sin(i * 2.1 + f) * 0.28, i * 1.3 + f * 1.57, Math.cos(i * 1.7 - f) * 0.28, (i + f) % 2 === 0 ? '#46912d' : '#65b33e', f === 1);
           }
         }
@@ -5286,16 +5287,16 @@ F.builder = function (group) {
         for (let i = 0; i < 2; i++) {
           const rz = i === 0 ? -0.21 : 0.21;
           const rx = 0.34;
-          addLeafRosette(rx, 0.42, rz, 7.8, '#5a2866', '#854296', 9, 21.7 + i * 3.1, false, true);
-          part('sphere', 'foliage', rx, 0.62, rz, 4.8 / width, 4.4 / height, 4.8 / depth, '#4b1a59'); // tight central cabbage globe
+          addLeafRosette(rx, 0.34, rz, 7.8, '#5a2866', '#854296', 9, 21.7 + i * 3.1, false, true);
+          part('sphere', 'foliage', rx, 0.54, rz, 4.8 / width, 4.4 / height, 4.8 / depth, '#4b1a59'); // tight central cabbage globe
         }
-        // Tall bushy eggplant shrub at center-right with woody green stem, canopy foliage, blossoms & 3 glossy aubergines
-        partSlope('cylinderX', 'plaster', 0.17, 0.40, 0.00, 0.18, 0.95, 0.00, 0.70 / height, 0.70 / depth, '#466e26', false);
-        addLeafRosette(0.17, 0.48, 0.00, 7.2, '#2f6126', '#4d8738', 7, 33.4, false, false);
-        addLeafRosette(0.18, 0.85, 0.00, 6.4, '#3a702e', '#5fa142', 6, 41.2, true, true);
-        addFlower(0.16, 0.70, 1.05, -0.05, 3.2, '#a855f7', 'daisy', true);
-        for (const [ex, ey, ez] of [[0.14, 0.68, -0.10], [0.21, 0.64, 0.08], [0.24, 0.72, -0.03]]) {
-          partSlope('cylinderX', 'plaster', 0.18, 0.88, 0.00, ex, ey + (1.6 / height), ez, 0.35 / height, 0.35 / depth, '#4b732b', true);
+        // Tall bushy eggplant shrub at center-right rooted cleanly in soil at y=0.33
+        partSlope('cylinderX', 'plaster', 0.17, 0.33, 0.00, 0.18, 0.88, 0.00, 0.70 / height, 0.70 / depth, '#466e26', false);
+        addLeafRosette(0.17, 0.41, 0.00, 7.2, '#2f6126', '#4d8738', 7, 33.4, false, false);
+        addLeafRosette(0.18, 0.78, 0.00, 6.4, '#3a702e', '#5fa142', 6, 41.2, true, true);
+        addFlower(0.16, 0.62, 0.98, -0.05, 3.2, '#a855f7', 'daisy', true);
+        for (const [ex, ey, ez] of [[0.14, 0.60, -0.10], [0.21, 0.56, 0.08], [0.24, 0.64, -0.03]]) {
+          partSlope('cylinderX', 'plaster', 0.18, 0.80, 0.00, ex, ey + (1.6 / height), ez, 0.35 / height, 0.35 / depth, '#4b732b', true);
           part('sphere', 'ceramic', ex, ey, ez, 2.5 / width, 3.8 / height, 2.5 / depth, '#2b0d42'); // glossy deep-purple aubergine
           part('cone', 'foliage', ex, ey + (1.7 / height), ez, 1.8 / width, 1.2 / height, 1.8 / depth, '#3e7529'); // crisp green calyx
         }
@@ -7006,7 +7007,7 @@ F.builder = function (group) {
 
       } else if (/^flowerbox$/i.test(t)) {
         // Bursting Cedar Window/Deck Flower Box with Layered Geraniums, Marigolds, Daisies & Cascading Ivy (2x1)
-        addFramedSoilBox(0.46, 0.96, 0.72, color || '#9a5b25', '#261810', 0.41, 0.03);
+        addFramedSoilBox(0.46, 0.96, 0.72, color || '#9a5b25', '#261810', 0.33, 0.03);
         const fbRos = [
           [-0.31,  0.02, 6.8, '#286624', '#4b8f32', 8, 14.1, false],
           [-0.10, -0.03, 6.6, '#397d2c', '#6eb339', 8, 17.3, false],
@@ -7015,7 +7016,7 @@ F.builder = function (group) {
           [-0.19,  0.14, 5.6, '#6cb02e', '#94cf46', 6, 26.5, true],
           [ 0.20,  0.13, 5.6, '#2f6e2a', '#529436', 6, 29.9, true]
         ];
-        for (const [rx, rz, lp, oc, ic, nl, sd, det] of fbRos) addLeafRosette(rx, 0.43, rz, lp, oc, ic, nl, sd, det);
+        for (const [rx, rz, lp, oc, ic, nl, sd, det] of fbRos) addLeafRosette(rx, 0.35, rz, lp, oc, ic, nl, sd, det);
         const fbFlw = [
           [-0.32, 0.79,  0.03, 6.0, '#ec4899', 'geranium', false],
           [-0.18, 0.86, -0.04, 5.8, '#e11d48', 'geranium', false],
@@ -7026,10 +7027,10 @@ F.builder = function (group) {
           [ 0.33, 0.78,  0.02, 5.6, '#8b5cf6', 'lavender', false],
           [ 0.28, 0.71,  0.11, 5.0, '#facc15', 'daisy',    true]
         ];
-        for (const [bx, by, bz, sc, col, st, det] of fbFlw) addFlower(bx, 0.43, by, bz, sc, col, st, det);
-        addTrailingVine(-0.27, 0.43, 0.21, -0.10, 1, 5.6, '#357328', 8.1, false);
-        addTrailingVine(-0.02, 0.43, 0.21,  0.02, 1, 6.0, '#72ba36', 9.3, false);
-        addTrailingVine( 0.24, 0.43, 0.21,  0.10, 1, 5.6, '#2f6b24', 10.7, false);
+        for (const [bx, by, bz, sc, col, st, det] of fbFlw) addFlower(bx, 0.33, by, bz, sc, col, st, det);
+        addTrailingVine(-0.27, 0.33, 0.21, -0.10, 1, 5.6, '#357328', 8.1, false, 0.46);
+        addTrailingVine(-0.02, 0.33, 0.21,  0.02, 1, 6.0, '#72ba36', 9.3, false, 0.46);
+        addTrailingVine( 0.24, 0.33, 0.21,  0.10, 1, 5.6, '#2f6b24', 10.7, false, 0.46);
 
       } else if (/^plantertall$/i.test(t)) {
         // Modern Fluted Tall Architectural Planter with Snake Plant Foliage (1x1 footprint)
