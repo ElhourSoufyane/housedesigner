@@ -482,17 +482,20 @@ function texture(kind) {
     drawVein(size * 0.3, 0, size * 0.8, size, 1.2, 'rgba(71,85,105,0.20)');
     drawVein(size * 0.1, size, size * 0.9, 0, 2.5, 'rgba(148,163,184,0.15)');
   } else if (kind === 'fabric') {
-    // Luxury plush woven carpet & boucle wool texture
-    ctx.fillStyle = '#e8e2d8';
+    // Silky woven upholstery & velvet micro-grain (no coarse gravel speckles)
+    ctx.fillStyle = '#ece9e2';
     ctx.fillRect(0, 0, size, size);
-    for (let i = 0; i < size * 24; i++) {
-      const gRand = rand();
-      ctx.fillStyle = gRand > 0.65 ? 'rgba(255,255,255,0.28)' : (gRand > 0.3 ? 'rgba(30,25,20,0.12)' : 'rgba(150,140,130,0.18)');
-      ctx.fillRect(rand() * size, rand() * size, 1.4, 1.8);
-    }
-    for (let y = 0; y < size; y += 3) {
-      ctx.fillStyle = 'rgba(0,0,0,0.025)';
+    for (let y = 0; y < size; y += 2) {
+      ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.035)';
       ctx.fillRect(0, y, size, 1);
+    }
+    for (let x = 0; x < size; x += 2) {
+      ctx.fillStyle = x % 4 === 0 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.025)';
+      ctx.fillRect(x, 0, 1, size);
+    }
+    for (let i = 0; i < size * 10; i++) {
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(20,18,15,0.04)';
+      ctx.fillRect(rand() * size, rand() * size, 1.0, 1.0);
     }
   } else if (kind === 'shiplap') {
     // Modern Farmhouse Horizontal Painted White Shiplap Siding
@@ -930,12 +933,16 @@ function bumpTexture(kind) {
       ctx.fillRect(rand() * size, rand() * size, 3.0, 3.0);
     }
   } else if (kind === 'fabric') {
-    // Dense carpet pile with micro-tufts and directional fibers
-    ctx.fillStyle = '#707070';
+    // Fine woven textile micro-bump (velvet/upholstery grain, not coarse pebbles)
+    ctx.fillStyle = '#808080';
     ctx.fillRect(0, 0, size, size);
-    for (let i = 0; i < size * 18; i++) {
-      ctx.fillStyle = rand() > 0.5 ? '#b8b8b8' : '#383838';
-      ctx.fillRect(rand() * size, rand() * size, 1.6, 2.0);
+    for (let y = 0; y < size; y += 2) {
+      ctx.fillStyle = y % 4 === 0 ? '#8c8c8c' : '#747474';
+      ctx.fillRect(0, y, size, 1);
+    }
+    for (let x = 0; x < size; x += 2) {
+      ctx.fillStyle = x % 4 === 0 ? '#8a8a8a' : '#767676';
+      ctx.fillRect(x, 0, 1, size);
     }
   } else if (kind === 'shiplap') {
     ctx.fillStyle = '#e8e8e8';
@@ -1064,7 +1071,7 @@ G.material = function (kind, color) {
   }
   if (kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'wood' || kind === 'tile' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage') {
     m.bumpMap = bumpTexture(kind === 'brick_white' ? 'brick' : kind);
-    m.bumpScale = kind === 'foliage' ? 0.28 : (kind === 'grass' ? 0.12 : (kind === 'gravel' ? 0.26 : (kind === 'dirt' ? 0.24 : (kind === 'stone' ? 0.22 : (kind === 'marble' ? 0.18 : (kind === 'fabric' ? 0.14 : (kind === 'concrete' ? 0.14 : (kind === 'shiplap' ? 0.22 : (kind === 'brick' || kind === 'brick_white' ? 0.10 : (kind === 'wood' ? 0.20 : 0.25))))))))));
+    m.bumpScale = kind === 'foliage' ? 0.28 : (kind === 'grass' ? 0.12 : (kind === 'gravel' ? 0.26 : (kind === 'dirt' ? 0.24 : (kind === 'stone' ? 0.22 : (kind === 'marble' ? 0.18 : (kind === 'fabric' ? 0.028 : (kind === 'concrete' ? 0.14 : (kind === 'shiplap' ? 0.22 : (kind === 'brick' || kind === 'brick_white' ? 0.10 : (kind === 'wood' ? 0.20 : 0.25))))))))));
   }
   if (kind === 'glass') {
     m.transparent = true; m.opacity = 0.26; m.depthWrite = false;

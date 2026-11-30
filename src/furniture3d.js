@@ -502,6 +502,100 @@ F.builder = function (group) {
     geom.computeVertexNormals();
     return geom;
   }
+  function createCushionDiskGeometry(S) {
+    const prof = [
+      [0.00, -0.50], [0.43, -0.50], [0.485, -0.40], [0.50, -0.18],
+      [0.50,  0.18], [0.48,  0.35], [0.42,  0.43], [0.22,  0.485], [0.00, 0.50]
+    ];
+    const P = prof.length, pos = [], uvs = [], idx = [];
+    for (let i = 0; i <= S; i++) {
+      const a = (i / S) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      for (let k = 0; k < P; k++) {
+        const [r, y] = prof[k];
+        const x = ca * r, z = sa * r;
+        pos.push(x, y, z);
+        uvs.push(x + 0.5, z + 0.5);
+      }
+    }
+    for (let i = 0; i < S; i++) {
+      for (let k = 0; k < P - 1; k++) {
+        const p00 = i * P + k, p01 = i * P + k + 1;
+        const p10 = (i + 1) * P + k, p11 = (i + 1) * P + k + 1;
+        idx.push(p00, p01, p11, p00, p11, p10);
+      }
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geom.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    geom.computeVertexNormals();
+    return geom;
+  }
+  function createTubShellGeometry(S) {
+    // Smooth horseshoe barrel shell sweeping from front-left arm through tall curved back crest to front-right arm, with rounded arm ends
+    const slices = [];
+    const armAngle = Math.PI * 0.63;
+    const pushSlice = (u, tShift, thickSc, yShrink) => {
+      const th = -armAngle + u * armAngle * 2;
+      const rx = Math.sin(th), rz = -Math.cos(th);
+      const tx = Math.cos(th), tz = Math.sin(th);
+      const sDist = Math.min(1, (Math.abs(u - 0.5) * 2) / 0.84);
+      const backEase = 0.5 + 0.5 * Math.cos(sDist * Math.PI);
+      const yTop = 0.05 + backEase * 0.45 - yShrink;
+      const yBot = -0.50 + yShrink * 1.4;
+      // Subtle top outward flair at backrest (backEase=1), vertical tailored walls at front arms (backEase=0)
+      const flair = 0.010 + backEase * 0.028;
+      const midR = 0.410;
+      const hB = 0.060 * thickSc, hT = (0.063 + backEase * 0.005) * thickSc;
+      const yMid = (yBot + yTop) * 0.5;
+      const rollD = Math.min(0.085, (yTop - yBot) * 0.16);
+      const ring = [
+        [midR - hB, yBot],
+        [midR - hB * 0.96, yMid],
+        [midR + flair - hT, yTop - rollD],
+        [midR + flair - hT * 0.58, yTop - rollD * 0.20],
+        [midR + flair, yTop],
+        [midR + flair + hT * 0.58, yTop - rollD * 0.20],
+        [midR + flair + hT, yTop - rollD],
+        [midR + hB * 0.96, yMid],
+        [midR + hB, yBot]
+      ];
+      slices.push({ rx, rz, tx, tz, tShift, u, ring });
+    };
+    pushSlice(0, -0.032, 0.0, 0.06);
+    pushSlice(0, -0.016, 0.72, 0.018);
+    for (let i = 0; i <= S; i++) pushSlice(i / S, 0, 1.0, 0);
+    pushSlice(1, 0.016, 0.72, 0.018);
+    pushSlice(1, 0.032, 0.0, 0.06);
+
+    const N = slices.length, M = slices[0].ring.length;
+    const pos = [], uvs = [], idx = [];
+    for (let j = 0; j < N; j++) {
+      const sl = slices[j];
+      for (let k = 0; k < M; k++) {
+        const [r, y] = sl.ring[k];
+        const x = sl.rx * r + sl.tx * sl.tShift;
+        const z = sl.rz * r + sl.tz * sl.tShift;
+        pos.push(x, y, z);
+        uvs.push(sl.u * 2.0, (y + 0.5) * 0.8 + k * 0.03);
+      }
+    }
+    for (let j = 0; j < N - 1; j++) {
+      for (let k = 0; k < M; k++) {
+        const kn = (k + 1) % M;
+        const p00 = j * M + k, p01 = j * M + kn;
+        const p10 = (j + 1) * M + k, p11 = (j + 1) * M + kn;
+        idx.push(p00, p10, p11, p00, p11, p01);
+      }
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geom.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    geom.computeVertexNormals();
+    return geom;
+  }
   const geometries = {
     box: new THREE.BoxGeometry(1, 1, 1),
     wedge: createWedgeGeometry(),
@@ -509,6 +603,8 @@ F.builder = function (group) {
     openCylinder: new THREE.CylinderGeometry(0.43, 0.50, 1, segments, 1, true),
     cylinderX: new THREE.CylinderGeometry(0.5, 0.5, 1, segments).rotateZ(Math.PI / 2),
     cylinderZ: new THREE.CylinderGeometry(0.5, 0.5, 1, segments).rotateX(Math.PI / 2),
+    cushionDisk: createCushionDiskGeometry(G.current.detail ? 28 : 16),
+    tubShell: createTubShellGeometry(G.current.detail ? 28 : 16),
     sphere: new THREE.SphereGeometry(0.5, segments, G.current.detail ? 7 : 4),
     cone: new THREE.CylinderGeometry(0.15, 0.5, 1, 9),
     roof: new THREE.ConeGeometry(0.71, 1, 4).rotateY(Math.PI / 4),
@@ -9505,58 +9601,34 @@ F.builder = function (group) {
         box('fabric', 0, 0.54, -0.19, 0.64, 0.24, 0.06, HP.shade(color, 1.06)); // lumbar contour
 
       } else if (/^tubchair$/i.test(t)) {
-        // Luxury Upholstered Barrel Tub Armchair (2x2 footprint, curved horseshoe backrest, deep tailored velvet cushion, splayed tapered legs with brass ferrules)
-        // 1. Splayed Mid-Century Tapered Hardwood Legs with Polished Brass Ferrules
-        const legPositions = [
-          [-0.30, -0.28], // rear-left
-          [ 0.30, -0.28], // rear-right
-          [-0.32,  0.26], // front-left
-          [ 0.32,  0.26], // front-right
+        // Tailored Velvet Barrel Tub Armchair (Smooth sweeping horseshoe shell, domed deep cushion, splayed turned legs & brass ferrules)
+        // 1. Splayed Mid-Century Turned Hardwood Legs with Brushed Brass Ferrules
+        const legPairs = [
+          [-0.21, -0.20, -0.27, -0.27],
+          [ 0.21, -0.20,  0.27, -0.27],
+          [-0.22,  0.20, -0.28,  0.27],
+          [ 0.22,  0.20,  0.28,  0.27],
         ];
-        for (const [lx, lz] of legPositions) {
-          box('wood', lx, 0.10, lz, 0.055, 0.20, 0.055, '#3e2723');
-          box('metal', lx, 0.02, lz, 0.058, 0.04, 0.058, '#eab308', true); // brass ferrule
+        for (const [tx, tz, fx, fz] of legPairs) {
+          const mx = tx + (fx - tx) * 0.78, mz = tz + (fz - tz) * 0.78;
+          partSlope('cylinderX', 'wood', tx, 0.25, tz, mx, 0.055, mz, 0.044, 0.044, '#3a2216');
+          partSlope('cylinderX', 'metal', mx, 0.055, mz, fx, 0.0, fz, 0.040, 0.040, '#c9a44e', true);
         }
-        // Under-seat hardwood apron chassis frame
-        box('wood', 0, 0.20, 0, 0.68, 0.04, 0.68, '#271711');
+        // Recessed walnut under-apron tucked neatly inside the round tub base (zero protruding square corners)
+        part('cushionDisk', 'wood', 0, 0.23, 0.01, 0.60, 0.05, 0.58, '#2b1911');
 
-        // 2. Sculpted Lower Tub Base Shell (Upholstered velvet basin, y=0.22 to 0.42)
-        cyl('fabric', 0, 0.32, 0.02, 0.82, 0.20, 0.78, HP.shade(color, 0.88));
+        // 2. Smooth Cylindrical Velvet Tub Base Deck (y=0.24 to 0.39) cleanly hugging lower tub shell
+        part('cushionDisk', 'fabric', 0, 0.315, 0.01, 0.81, 0.15, 0.79, HP.shade(color, 0.90));
 
-        // 3. Thick Deep-Well Velvet Seat Cushion (y=0.40 to 0.54)
-        cyl('fabric', 0, 0.47, 0.04, 0.72, 0.14, 0.68, color);
-        // Top piping welt rim around the circular cushion perimeter
-        cyl('fabric', 0, 0.53, 0.04, 0.73, 0.025, 0.69, HP.shade(color, 1.15), true);
+        // 3. Plush Domed Circular Velvet Seat Cushion nestled inside the horseshoe shell
+        part('cushionDisk', 'fabric', 0, 0.38, 0.04, 0.65, 0.035, 0.63, HP.shade(color, 0.80), true); // piped welt trim
+        part('cushionDisk', 'fabric', 0, 0.45, 0.04, 0.64, 0.13, 0.62, HP.shade(color, 1.07));
 
-        // 4. Sweeping Continuous Horseshoe Barrel Backrest & Wrap-Around Curved Arms (y=0.42 to 0.86)
-        const armColor = color;
-        const shadeInner = HP.shade(color, 0.94);
-        const steps = 11;
-        for (let i = 0; i <= steps; i++) {
-          const frac = i / steps; // 0 to 1
-          const angle = Math.PI * (0.08 + frac * 0.84);
-          const radX = 0.38, radZ = 0.36;
-          const px = Math.cos(angle) * radX;
-          const pz = -Math.sin(angle) * radZ + 0.04;
-          const hFrac = Math.sin(frac * Math.PI);
-          const backH = 0.26 + hFrac * 0.18;
-          const centerY = 0.42 + backH / 2;
-          boxRot('fabric', px, centerY, pz, 0.12, backH, 0.12, -angle, armColor);
-          const inRadX = radX - 0.035, inRadZ = radZ - 0.035;
-          boxRot('fabric', Math.cos(angle) * inRadX, centerY, -Math.sin(angle) * inRadZ + 0.04, 0.10, backH - 0.02, 0.10, -angle, shadeInner);
-        }
+        // 4. Sweeping Continuous Horseshoe Barrel Backrest & Rolled Sloped Arms (y=0.27 to 0.99)
+        part('tubShell', 'fabric', 0, 0.63, 0.01, 0.85, 0.72, 0.83, color);
 
-        // 5. Rounded Padded Rolled Arm Caps (Front armrest terminations)
-        for (const sx of [-1, 1]) {
-          const armEndAngle = Math.PI * (sx < 0 ? 0.08 : 0.92);
-          const ax = Math.cos(armEndAngle) * 0.38;
-          const az = -Math.sin(armEndAngle) * 0.36 + 0.04;
-          round('fabric', ax, 0.68, az, 0.13, 0.10, 0.13, HP.shade(color, 1.10));
-        }
-
-        // 6. Plush Tilted Velvet Lumbar Accent Bolster Cushion (Nestled in back corner)
-        boxRot('fabric', 0, 0.58, -0.16, 0.42, 0.20, 0.10, 0, HP.shade(color, 1.20));
-        round('fabric', 0, 0.58, -0.10, 0.04, 0.04, 0.03, '#1f2937'); // tufted button
+        // 5. Soft Tailored Oval Lumbar Cushion nestled into the curved back
+        partRotEuler('cushionDisk', 'fabric', 0, 0.58, -0.14, 0.38, 0.10, 0.22, 1.24, 0, 0, HP.shade(color, 1.15), true);
 
       } else if (/^accentchair$/i.test(t) || /accent.*chair/i.test(def.name || '')) {
         // Mid-Century Modern Sculptural Accent Armchair (Exposed solid walnut timber frame, floating upholstered seat pan & floating angled back cushion)
@@ -9578,21 +9650,16 @@ F.builder = function (group) {
         box('fabric', 0, 0.87, -0.20, 0.56, 0.04, 0.07, HP.shade(color, 1.12));
 
       } else if (/^swivelchair$/i.test(t) || /swivel.*chair/i.test(def.name || '')) {
-        // Modern 360-Degree Swivel Pedestal Barrel Chair (Heavy brushed metal disc base, enveloping circular tub shell, plush accent cushion)
-        cyl('metal', 0, 0.03, 0, 0.68, 0.05, 0.68, '#4b5563', true); // brushed steel base plate
+        // Modern 360-Degree Swivel Pedestal Barrel Chair (Brushed metal disc base, smooth curved tub shell, domed plush cushion)
+        part('cushionDisk', 'metal', 0, 0.03, 0, 0.66, 0.05, 0.66, '#4b5563', true); // brushed steel disc base
         cyl('metal', 0, 0.08, 0, 0.14, 0.08, 0.14, '#1f2937', true); // heavy swivel column
-        // Sculpted circular tub shell (y=0.12 to 0.78)
-        cyl('fabric', 0, 0.24, 0, 0.82, 0.26, 0.82, HP.shade(color, 0.90));
-        // Enveloping barrel back & curved wrap-around armrests
-        for (let a = 1; a < 7; a++) {
-          const ang = (a * Math.PI) / 8 + Math.PI / 4;
-          box('fabric', Math.cos(ang) * 0.36, 0.54, Math.sin(ang) * 0.36, 0.06, 0.46, 0.12, color);
-        }
+        // Smooth sculpted lower base + sweeping horseshoe barrel shell (offset cleanly to prevent z-fighting)
+        part('cushionDisk', 'fabric', 0, 0.23, 0.01, 0.83, 0.22, 0.81, HP.shade(color, 0.90));
+        part('tubShell', 'fabric', 0, 0.56, 0.01, 0.85, 0.68, 0.83, color);
         // Deep circular plush seating cushion
-        cyl('fabric', 0, 0.32, 0.04, 0.68, 0.14, 0.68, color);
-        cyl('fabric', 0, 0.40, 0.04, 0.64, 0.03, 0.64, HP.shade(color, 1.08));
-        // Lumbar bolster crescent roll
-        cyl('fabric', 0, 0.48, -0.16, 0.44, 0.12, 0.14, '#ede5d8');
+        part('cushionDisk', 'fabric', 0, 0.37, 0.04, 0.64, 0.14, 0.62, HP.shade(color, 1.07));
+        // Soft curved lumbar accent pillow
+        partRotEuler('cushionDisk', 'fabric', 0, 0.50, -0.14, 0.38, 0.09, 0.20, 1.22, 0, 0, '#ede5d8', true);
 
       } else if (/^rocker$/i.test(t) || /rocking.*chair/i.test(def.name || '')) {
         // Scandinavian Steam-Bent Ash Rocking Chair (Curved floor rocking runners, splayed spindles, slatted seat & high backrest)
