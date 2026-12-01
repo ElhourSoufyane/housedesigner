@@ -6,11 +6,11 @@ const G = HP.graphics3d = {};
    far = draw distance (px) for small furniture; big items always draw. */
 const presets = G.presets = {
   low: { label: 'Low', dpr: 0.85, mobileDpr: 1.0, texture: 128, anisotropy: 1, detail: false,
-         lite: true, shadow: 0, shadowRadius: 0, env: false, far: 520, lamps: 2 },
+         lite: true, shadow: 0, shadowRadius: 0, env: false, far: 520, lamps: 4 },
   medium: { label: 'Balanced', dpr: 1, mobileDpr: 1.5, texture: 256, anisotropy: 2, detail: true,
-            lite: false, shadow: 1024, shadowRadius: 380, env: true, far: 950, lamps: 4 },
+            lite: false, shadow: 1024, shadowRadius: 380, env: true, far: 950, lamps: 8 },
   high: { label: 'High', dpr: 1.5, mobileDpr: 2.0, texture: 512, anisotropy: 4, detail: true,
-          lite: false, shadow: 2048, shadowRadius: 560, env: true, far: 1700, lamps: 6 },
+          lite: false, shadow: 2048, shadowRadius: 560, env: true, far: 1700, lamps: 12 },
 };
 const ORDER = ['low', 'medium', 'high'];
 const textures = new Map(), materials = new Map();

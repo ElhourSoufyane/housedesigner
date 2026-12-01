@@ -596,6 +596,120 @@ F.builder = function (group) {
     geom.computeVertexNormals();
     return geom;
   }
+  function createPlanedPotGeometry(S) {
+    // Smooth 28-segment two-step frosted stone pot with hollow recessed inner basin for soil
+    const prof = [
+      [0.00, -0.50], [0.34, -0.50], [0.36, -0.45], [0.36, -0.05],
+      [0.45, -0.01], [0.48,  0.38], [0.50,  0.44], [0.50,  0.50],
+      [0.43,  0.50], [0.43,  0.30], [0.00,  0.30]
+    ];
+    const P = prof.length, pos = [], uvs = [], idx = [];
+    for (let i = 0; i <= S; i++) {
+      const a = (i / S) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      for (let k = 0; k < P; k++) {
+        const [r, y] = prof[k];
+        pos.push(ca * r, y, sa * r);
+        uvs.push(i / S, y + 0.5);
+      }
+    }
+    for (let i = 0; i < S; i++) {
+      for (let k = 0; k < P - 1; k++) {
+        const p00 = i * P + k, p01 = i * P + k + 1;
+        const p10 = (i + 1) * P + k, p11 = (i + 1) * P + k + 1;
+        idx.push(p00, p01, p11, p00, p11, p10);
+      }
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geom.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    geom.computeVertexNormals();
+    return geom;
+  }
+  function createMonsteraLeafGeometry(young) {
+    // True 3D split-leaf Monstera deliciosa: continuous cordate inner heart lamina + broad split outer finger-lobes + arching midrib
+    const pos = [], uvs = [], idx = [];
+    const pushV = (x, y, z, u, v) => { const i = pos.length / 3; pos.push(x, y, z); uvs.push(u, v); return i; };
+    const u0 = young ? 0.14 : 0.58, u1 = young ? 0.52 : 0.96, um = (u0 + u1) * 0.5;
+    const uCore0 = young ? 0.22 : 0.66, uCore1 = young ? 0.44 : 0.88;
+    const addMidSeg = (p0, p1, r0, r1) => {
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+      const l = Math.hypot(dx, dy, dz) || 1;
+      let ax = -dz / l, az = dx / l;
+      const al = Math.hypot(ax, az);
+      if (al < 1e-4) { ax = 1; az = 0; } else { ax /= al; az /= al; }
+      const bx = (dy * az) / l, by = (dz * ax - dx * az) / l, bz = (-dy * ax) / l;
+      const rA = [], rB = [];
+      for (let k = 0; k < 3; k++) {
+        const a = k * 2.0944, ca = Math.cos(a), sa = Math.sin(a);
+        const nx = ax * ca + bx * sa, ny = by * sa, nz = az * ca + bz * sa;
+        rA.push(pushV(p0[0] + nx * r0, p0[1] + ny * r0, p0[2] + nz * r0, 0.03 + k * 0.02, 0.25));
+        rB.push(pushV(p1[0] + nx * r1, p1[1] + ny * r1, p1[2] + nz * r1, 0.03 + k * 0.02, 0.75));
+      }
+      for (let k = 0; k < 3; k++) {
+        const k2 = (k + 1) % 3;
+        idx.push(rA[k], rA[k2], rB[k], rA[k2], rB[k2], rB[k]);
+      }
+    };
+    const addLobe = (ox, oy, oz, yaw, tilt, roll, len, wid, cupL, cupR, arch, droop, sWave) => {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
+      const cr = Math.cos(roll), sr = Math.sin(roll);
+      const xf = (lx, ly, lz) => {
+        const rx = lx * cr - ly * sr, ry = lx * sr + ly * cr;
+        const py = ry * ct - lz * st, pz = ry * st + lz * ct;
+        return [ox + rx * cy + pz * sy, oy + py, oz - rx * sy + pz * cy];
+      };
+      const pts = [
+        [0, 0, 0, um, 0.07],
+        [-wid, arch * 0.55 + cupL, len * 0.45, u0, 0.48],
+        [0, arch * 0.65, len * 0.45, um, 0.48],
+        [wid, arch * 0.55 + cupR, len * 0.45, u1, 0.48],
+        [-wid, arch * 0.25 + cupL * 0.68 - droop * 0.32 + sWave, len * 0.86, u0, 0.86],
+        [wid, arch * 0.25 + cupR * 0.68 - droop * 0.32 - sWave, len * 0.86, u1, 0.86],
+        [0, -droop, len, um, 0.96]
+      ];
+      const vi = pts.map(([lx, ly, lz, u, v]) => {
+        const p = xf(lx, ly, lz);
+        return pushV(p[0], p[1], p[2], u, v);
+      });
+      idx.push(vi[0], vi[1], vi[2], vi[0], vi[2], vi[3], vi[1], vi[4], vi[2], vi[2], vi[4], vi[5], vi[2], vi[5], vi[3], vi[4], vi[6], vi[5]);
+    };
+    const mid = [[0, 0, 0], [0, 0.055, 0.24], [0, 0.050, 0.50], [0, -0.025, 0.74], [0, -0.14, 0.98]];
+    for (let i = 0; i < mid.length - 1; i++) addMidSeg(mid[i], mid[i + 1], 0.024 - i * 0.004, 0.020 - i * 0.004);
+    // Solid continuous cordate heart web along midrib spine (narrower inner core so outer fenestration splits read crisply)
+    const webPts = [
+      [-0.17, 0.02, -0.04, uCore0, 0.24], [0, 0.00, 0.00, um, 0.22], [0.17, 0.02, -0.04, uCore1, 0.24],
+      [-0.21, 0.06,  0.22, uCore0, 0.42], [0, 0.05, 0.24, um, 0.42], [0.21, 0.06,  0.22, uCore1, 0.42],
+      [-0.18, 0.05,  0.48, uCore0, 0.60], [0, 0.04, 0.50, um, 0.60], [0.18, 0.05,  0.48, uCore1, 0.60],
+      [-0.11, -0.02, 0.72, uCore0, 0.76], [0, -0.03, 0.74, um, 0.76], [0.11, -0.02, 0.72, uCore1, 0.76]
+    ];
+    const wv = webPts.map(([x, y, z, u, v]) => pushV(x, y, z, u, v));
+    for (let r = 0; r < 3; r++) {
+      const a = r * 3, b = (r + 1) * 3;
+      idx.push(wv[a], wv[b], wv[a + 1], wv[a + 1], wv[b], wv[b + 1]);
+      idx.push(wv[a + 1], wv[b + 1], wv[a + 2], wv[a + 2], wv[b + 1], wv[b + 2]);
+    }
+    // Cordate basal heart lobes sweeping back around the petiole sinus
+    addLobe(-0.07, 0.01, 0.02, -2.14, 0.05, -0.14, 0.36, 0.16, 0.03, 0.03, 0.04, 0.06,  0.015);
+    addLobe( 0.07, 0.01, 0.02,  2.14, 0.05,  0.14, 0.36, 0.16, 0.03, 0.03, 0.04, 0.06, -0.015);
+    // 3 pairs of distinct split finger-lobes with wide crisp fenestration slits
+    addLobe(-0.12, 0.04, 0.14, -1.28, 0.04, -0.10, 0.48, 0.13, 0.04, 0.02, 0.05, 0.10,  0.02);
+    addLobe( 0.12, 0.04, 0.14,  1.28, 0.04,  0.10, 0.48, 0.13, 0.02, 0.04, 0.05, 0.10, -0.02);
+    addLobe(-0.11, 0.04, 0.37, -0.96, 0.10, -0.08, 0.45, 0.12, 0.04, 0.02, 0.04, 0.11, -0.015);
+    addLobe( 0.11, 0.04, 0.37,  0.96, 0.10,  0.08, 0.45, 0.12, 0.02, 0.04, 0.04, 0.11,  0.015);
+    addLobe(-0.08, 0.01, 0.57, -0.62, 0.16, -0.06, 0.38, 0.11, 0.03, 0.02, 0.03, 0.10,  0.01);
+    addLobe( 0.08, 0.01, 0.57,  0.62, 0.16,  0.06, 0.38, 0.11, 0.02, 0.03, 0.03, 0.10, -0.01);
+    // Broad curved Monstera heart apex
+    addLobe(0, 0.02, 0.50,  0.00, 0.22,  0.00, 0.52, 0.19, 0.04, 0.04, 0.04, 0.15,  0.0);
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geom.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    geom.computeVertexNormals();
+    return geom;
+  }
   const geometries = {
     box: new THREE.BoxGeometry(1, 1, 1),
     wedge: createWedgeGeometry(),
@@ -605,6 +719,9 @@ F.builder = function (group) {
     cylinderZ: new THREE.CylinderGeometry(0.5, 0.5, 1, segments).rotateX(Math.PI / 2),
     cushionDisk: createCushionDiskGeometry(G.current.detail ? 28 : 16),
     tubShell: createTubShellGeometry(G.current.detail ? 28 : 16),
+    planedPot: createPlanedPotGeometry(G.current.detail ? 28 : 16),
+    monsteraLeaf: createMonsteraLeafGeometry(false),
+    monsteraLeafY: createMonsteraLeafGeometry(true),
     sphere: new THREE.SphereGeometry(0.5, segments, G.current.detail ? 7 : 4),
     cone: new THREE.CylinderGeometry(0.15, 0.5, 1, 9),
     roof: new THREE.ConeGeometry(0.71, 1, 4).rotateY(Math.PI / 4),
@@ -920,6 +1037,20 @@ F.builder = function (group) {
         part('sphere', 'petal', tx, topY + (0.28 / height), tz, (scalePx * 0.50) / width, (scalePx * 0.30) / height, (scalePx * 0.50) / depth, col === '#f8fafc' ? '#eab308' : '#451a03', det);
       }
     }
+  }
+  function addPlanedPot(potH, potW, pv = 0) {
+    const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
+    const pCol = potFinishes[pv % 4];
+    part('planedPot', 'ceramic', 0, potH * 0.5, 0, potW, potH, potW, pCol);
+    if (pv >= 2) {
+      for (let s = 0; s < 8; s++) {
+        const sa = s * 0.785;
+        box('stone', Math.cos(sa) * (potW * 0.46), potH * (0.58 + (s % 3) * 0.08), Math.sin(sa) * (potW * 0.46), 0.022, 0.022, 0.022, '#cbd5e1', true);
+      }
+    }
+    const soilY = potH * 0.83;
+    part('cushionDisk', 'soil', 0, soilY - 0.02, 0, potW * 0.83, 0.06, potW * 0.83, '#2d1c12');
+    return soilY + 0.005;
   }
   function legs(top, thick) {
     for (const x of [-0.36, 0.36]) for (const z of [-0.34, 0.34])
@@ -7953,49 +8084,95 @@ F.builder = function (group) {
         }
 
       } else if (/^plmonstera$/i.test(t)) {
-        // Split-Leaf Monstera / Ficus in PLANED Frosted Imitation Stone Pot
-        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
-        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
-        const speck = ((it && (it.v || 0) % 4) || 0) >= 2;
-        cyl('ceramic', 0, 0.12, 0, 0.42, 0.22, 0.42, HP.shade(pCol, 0.92));
-        cyl('ceramic', 0, 0.34, 0, 0.58, 0.26, 0.58, pCol);
-        cyl('ceramic', 0, 0.47, 0, 0.60, 0.04, 0.60, HP.shade(pCol, 1.06));
-        if (speck) {
-          for (let s = 0; s < 8; s++) {
-            const sa = s * 0.785;
-            box('stone', Math.cos(sa) * 0.28, 0.34 + (s % 3) * 0.04, Math.sin(sa) * 0.28, 0.025, 0.025, 0.025, '#cbd5e1');
+        // Botanical Split-Leaf Monstera deliciosa with Coco-Coir Moss Pole, Welded Climbing Nodes, Aerial Roots & Fenestrated 3D Foliage
+        const soilY = addPlanedPot(0.46, 0.58, (it && (it.v || 0) % 4) || 0);
+        const colBase = color || '#4e7d45';
+        const stemC = '#4f6e30', nodeC = '#5d7e39', poleC = '#6b4f33', rootC = '#8a7352';
+        // Natural coco-coir support pole tucked discreetly behind climbing vines in recessed soil
+        partSlope('cylinderX', 'soil', -0.02, soilY - 0.02, -0.05, -0.03, 0.65, -0.06, 1.5 / height, 1.5 / depth, poleC);
+        part('sphere', 'leaf_cards', -0.025, soilY + 0.02, -0.04, 0.09, 0.04, 0.09, '#466e28', true);
+        // Segmented climbing Monstera main vines + swollen welded node collars + aerial roots descending to soil
+        const vines = [
+          [[-0.04, soilY, 0.03], [0.02, 0.51, -0.02], [-0.02, 0.64, -0.03], [0.03, 0.75, -0.02]],
+          [[ 0.05, soilY, 0.01], [0.08, 0.49,  0.04], [ 0.04, 0.60,  0.02], [0.01, 0.69,  0.05]]
+        ];
+        for (const pts of vines) {
+          for (let i = 0; i < pts.length - 1; i++) {
+            const [x0, y0, z0] = pts[i], [x1, y1, z1] = pts[i + 1];
+            const d = 1.0 - i * 0.14;
+            partSlope('cylinderX', 'plaster', x0, y0, z0, x1, y1, z1, d / height, d / depth, stemC);
+            part('sphere', 'plaster', x1, y1, z1, (d * 1.15) / width, (d * 1.15) / height, (d * 1.15) / depth, nodeC, true);
           }
         }
-        cyl('soil', 0, 0.49, 0, 0.52, 0.06, 0.52, '#382218');
-        cyl('wood', 0, 0.68, 0, 0.05, 0.44, 0.05, '#78350f');                  // moss pole
-        for (let l = 0; l < 5; l++) {
-          const lang = l * 1.25;
-          const lx = Math.cos(lang) * 0.24, lz = Math.sin(lang) * 0.24;
-          box('foliage', lx, 0.72 + (l % 3) * 0.10, lz, 0.38, 0.04, 0.38, '#16a34a');
+        // Trailing aerial roots arcing from stem nodes down into the potting soil
+        for (const [rx0, ry0, rz0, rmx, rmy, rmz, rx1, rz1] of [
+          [0.02, 0.53, -0.02, 0.11, 0.45, -0.08, 0.14, -0.10],
+          [-0.02, 0.63, -0.03, -0.12, 0.49, 0.05, -0.13, 0.09],
+          [0.06, 0.50, 0.04, 0.14, 0.44, 0.09, 0.15, 0.11]
+        ]) {
+          partSlope('cylinderX', 'plaster', rx0, ry0, rz0, rmx, rmy, rmz, 0.36 / height, 0.36 / depth, rootC, true);
+          partSlope('cylinderX', 'plaster', rmx, rmy, rmz, rx1, soilY - 0.01, rz1, 0.30 / height, 0.30 / depth, rootC, true);
+        }
+        // Curved petioles & 10 lush rich-emerald fenestrated Monstera blades (varied size, angle, and 3D arch)
+        const fronds = [
+          [-0.03, 0.45,  0.02, -0.19, 0.59,  0.12, 12.6, 0.18,  2.35, -0.22, HP.shade(colBase, 0.56), false, false],
+          [ 0.04, 0.46,  0.01,  0.19, 0.61,  0.10, 13.0, 0.20, -2.20,  0.24, HP.shade(colBase, 0.62), false, false],
+          [-0.02, 0.52, -0.02, -0.21, 0.68, -0.12, 13.8, 0.12,  0.85,  0.18, HP.shade(colBase, 0.52), false, false],
+          [ 0.05, 0.54,  0.03,  0.18, 0.70, -0.13, 13.4, 0.10, -0.75, -0.20, HP.shade(colBase, 0.68), false, false],
+          [ 0.02, 0.59,  0.00,  0.02, 0.75,  0.20, 14.2, 0.22,  0.08,  0.12, HP.shade(colBase, 0.65), false, false],
+          [-0.01, 0.64, -0.03, -0.17, 0.82,  0.02, 13.2, 0.06,  1.65, -0.26, HP.shade(colBase, 0.60), false, false],
+          [ 0.04, 0.63,  0.02,  0.17, 0.83,  0.04, 12.8, 0.08, -1.55,  0.22, HP.shade(colBase, 0.70), false, false],
+          [-0.01, 0.68, -0.03, -0.08, 0.89, -0.15, 12.2, 0.02,  0.32, -0.16, HP.shade(colBase, 0.58), false, false],
+          [ 0.03, 0.72, -0.02,  0.09, 0.93, -0.05, 11.0, -0.04, -0.35, 0.18, HP.shade(colBase, 0.78), true,  true],
+          [ 0.01, 0.74,  0.02, -0.04, 0.96,  0.10, 10.2, -0.08,  2.90, 0.14, HP.shade(colBase, 0.84), true,  true]
+        ];
+        for (const [sx, sy, sz, lx, ly, lz, lPx, tilt, yaw, roll, lc, young, det] of fronds) {
+          const mx = (sx + lx) * 0.5, my = (sy + ly) * 0.5 + 0.04, mz = (sz + lz) * 0.5;
+          partSlope('cylinderX', 'plaster', sx, sy, sz, mx, my, mz, 0.58 / height, 0.58 / depth, '#4b6e2c', det);
+          partSlope('cylinderX', 'plaster', mx, my, mz, lx, ly, lz, 0.44 / height, 0.44 / depth, '#567c34', det);
+          partYXZ(young ? 'monsteraLeafY' : 'monsteraLeaf', 'leaf_cards', lx, ly, lz, lPx / width, lPx / height, lPx / depth, tilt, yaw, roll, lc, det);
+        }
+        // Young unsplit heart-shaped lower leaves rising clear inside pot collar
+        for (const [lx, lz, yaw, lPx] of [[-0.12, 0.10, 2.5, 6.8], [0.13, 0.08, -2.4, 6.6], [0.02, -0.12, 0.1, 6.4]]) {
+          partSlope('cylinderX', 'plaster', 0, soilY, 0, lx, soilY + 0.11, lz, 0.36 / height, 0.36 / depth, '#557d32', true);
+          partYXZ('broadLeaf', 'leaf_cards', lx, soilY + 0.11, lz, (lPx * 0.95) / width, lPx / height, lPx / depth, 0.16, yaw, 0.12, HP.shade(colBase, 0.82), true);
         }
 
       } else if (/^plfiddle$/i.test(t)) {
-        // Fiddle-Leaf Fig Tree (Ficus Lyrata) in PLANED Frosted Imitation Stone Pot
-        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
-        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
-        const speck = ((it && (it.v || 0) % 4) || 0) >= 2;
-        cyl('ceramic', 0, 0.12, 0, 0.42, 0.22, 0.42, HP.shade(pCol, 0.92));
-        cyl('ceramic', 0, 0.34, 0, 0.58, 0.26, 0.58, pCol);
-        cyl('ceramic', 0, 0.47, 0, 0.60, 0.04, 0.60, HP.shade(pCol, 1.06));
-        if (speck) {
-          for (let s = 0; s < 8; s++) {
-            const sa = s * 0.785;
-            box('stone', Math.cos(sa) * 0.28, 0.34 + (s % 3) * 0.04, Math.sin(sa) * 0.28, 0.025, 0.025, 0.025, '#cbd5e1');
+        // Botanical Fiddle-Leaf Fig (Ficus lyrata) with Sculpted Forked Trunk, Welded Nodes & Lush Broad Foliage Canopy
+        const soilY = addPlanedPot(0.46, 0.58, (it && (it.v || 0) % 4) || 0);
+        const colBase = color || '#3d7e4d';
+        const stems = [
+          [[0.00, soilY, 0.00], [0.01, 0.54, 0.01], [-0.07, 0.74, -0.05], [-0.11, 0.88, -0.07]],
+          [[0.01, 0.54, 0.01], [0.08, 0.74, 0.05], [0.06, 0.90, 0.02]],
+          [[0.01, 0.54, 0.01], [-0.02, 0.72, 0.07], [0.00, 0.86, -0.02]]
+        ];
+        for (const pts of stems) {
+          for (let i = 0; i < pts.length - 1; i++) {
+            const [x0, y0, z0] = pts[i], [x1, y1, z1] = pts[i + 1];
+            const d = 1.05 - i * 0.22;
+            partSlope('cylinderX', 'plaster', x0, y0, z0, x1, y1, z1, d / height, d / depth, '#6d5742');
+            part('sphere', 'plaster', x1, y1, z1, (d * 1.1) / width, (d * 1.1) / height, (d * 1.1) / depth, '#78624b', true);
           }
         }
-        cyl('soil', 0, 0.49, 0, 0.52, 0.06, 0.52, '#382218');
-        cyl('wood', 0, 0.62, 0, 0.055, 0.56, 0.055, '#78350f');                // woody trunk
-        for (let i = 0; i < 8; i++) {
-          const a = i * (Math.PI * 2 / 8);
-          const ly = 0.68 + (i % 3) * 0.12;
-          partRotEuler('box', 'foliage', Math.cos(a) * 0.18, ly, Math.sin(a) * 0.18, 0.24, 0.025, 0.32, -0.35, a, 0.15, i % 2 === 0 ? '#2d6a3e' : '#3d7e4d');
+        const fLeaves = [
+          [-0.03, 0.58,  0.00, -0.15, 0.62,  0.12, 12.2, -0.08,  2.3,  0.18, HP.shade(colBase, 0.58), false],
+          [ 0.04, 0.60,  0.02,  0.15, 0.65,  0.13, 12.6, -0.10, -2.2, -0.16, HP.shade(colBase, 0.64), false],
+          [-0.06, 0.68, -0.03, -0.18, 0.73, -0.11, 13.0, -0.12,  1.1,  0.22, HP.shade(colBase, 0.60), false],
+          [ 0.06, 0.70,  0.04,  0.18, 0.76, -0.09, 13.2, -0.14, -1.0, -0.18, HP.shade(colBase, 0.68), false],
+          [ 0.00, 0.72,  0.05,  0.02, 0.79,  0.18, 12.8, -0.06,  0.1,  0.12, HP.shade(colBase, 0.70), false],
+          [-0.09, 0.79, -0.05, -0.16, 0.85,  0.04, 12.4, -0.18,  1.8, -0.20, HP.shade(colBase, 0.66), false],
+          [ 0.07, 0.81,  0.04,  0.15, 0.86,  0.08, 12.4, -0.16, -1.7,  0.16, HP.shade(colBase, 0.74), false],
+          [-0.04, 0.75, -0.02, -0.08, 0.81, -0.17, 12.0, -0.10,  0.4, -0.14, HP.shade(colBase, 0.56), false],
+          [ 0.03, 0.78,  0.02,  0.12, 0.84,  0.15, 11.6, -0.12, -2.7,  0.16, HP.shade(colBase, 0.68), false],
+          [-0.11, 0.88, -0.07, -0.13, 0.94, -0.09, 11.2, -0.28,  0.6,  0.10, HP.shade(colBase, 0.76), true],
+          [ 0.06, 0.90,  0.02,  0.07, 0.96,  0.04, 11.0, -0.32, -0.4, -0.12, HP.shade(colBase, 0.82), true],
+          [ 0.00, 0.86, -0.02,  0.00, 0.95, -0.11, 10.6, -0.30,  3.0,  0.08, HP.shade(colBase, 0.80), true]
+        ];
+        for (const [sx, sy, sz, lx, ly, lz, lPx, tilt, yaw, roll, lc, det] of fLeaves) {
+          partSlope('cylinderX', 'plaster', sx, sy, sz, lx, ly, lz, 0.44 / height, 0.44 / depth, '#5e783a', det);
+          partYXZ('broadLeaf', 'leaf_cards', lx, ly, lz, (lPx * 0.95) / width, lPx / height, (lPx * 1.15) / depth, tilt, yaw, roll, lc, det);
         }
-        round('foliage', 0, 0.96, 0, 0.34, 0.18, 0.34, '#4d925c');
 
       } else if (/^plcactus$/i.test(t)) {
         // Trio of Desert Saguaro & Golden Barrel Cacti in PLANED Frosted Stone Dish
@@ -8028,23 +8205,33 @@ F.builder = function (group) {
         }
 
       } else if (/^plpalm$/i.test(t)) {
-        // Lush Feathery Parlor Palm / Bird of Paradise in PLANED Frosted Imitation Stone Pot
-        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
-        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
-        const speck = ((it && (it.v || 0) % 4) || 0) >= 2;
-        cyl('ceramic', 0, 0.11, 0, 0.36, 0.20, 0.36, HP.shade(pCol, 0.92));
-        cyl('ceramic', 0, 0.31, 0, 0.50, 0.24, 0.50, pCol);
-        cyl('ceramic', 0, 0.44, 0, 0.52, 0.04, 0.52, HP.shade(pCol, 1.06));
-        if (speck) {
-          for (let s = 0; s < 8; s++) {
-            const sa = s * 0.785;
-            box('stone', Math.cos(sa) * 0.24, 0.32 + (s % 3) * 0.04, Math.sin(sa) * 0.24, 0.022, 0.022, 0.022, '#cbd5e1');
+        // Lush Feathery Parlor Palm in PLANED Frosted Imitation Stone Pot with Arching Pinnate Fronds
+        const soilY = addPlanedPot(0.44, 0.52, (it && (it.v || 0) % 4) || 0);
+        const colBase = color || '#4d923e';
+        for (let p = 0; p < 9; p++) {
+          const pa = p * (Math.PI * 2 / 9) + (p % 2) * 0.16;
+          const tier = p % 3;
+          const rSpan = 0.24 + tier * 0.03;
+          const sx = Math.cos(pa) * 0.02, sz = Math.sin(pa) * 0.02;
+          const mx = Math.cos(pa) * (rSpan * 0.48), my = soilY + 0.26 + tier * 0.06, mz = Math.sin(pa) * (rSpan * 0.48);
+          const lx = Math.cos(pa) * rSpan, ly = soilY + 0.32 + tier * 0.06, lz = Math.sin(pa) * rSpan;
+          partSlope('cylinderX', 'plaster', sx, soilY - 0.01, sz, mx, my, mz, 0.42 / height, 0.42 / depth, '#4b6e2d');
+          partSlope('cylinderX', 'plaster', mx, my, mz, lx, ly, lz, 0.26 / height, 0.26 / depth, '#588236');
+          // Build arching feathery palm frond from paired slender pinnate leaflets along the curved rachis
+          const fc = HP.shade(colBase, 0.58 + tier * 0.10);
+          const frondYaw = Math.PI / 2 - pa;
+          for (let f = 0; f < 4; f++) {
+            const frac = 0.25 + f * 0.25;
+            const px = sx + (lx - sx) * (0.35 + frac * 0.65);
+            const py = soilY + 0.18 + tier * 0.05 + Math.sin(frac * 2.2) * 0.16;
+            const pz = sz + (lz - sz) * (0.35 + frac * 0.65);
+            const pLen = 7.4 - f * 0.8;
+            for (const side of [-1, 1]) {
+              partYXZ('broadLeaf', 'leaf_cards', px, py, pz, (pLen * 0.34) / width, pLen / height, (pLen * 1.15) / depth,
+                0.28 + f * 0.14, frondYaw + side * (1.05 - f * 0.18), side * 0.28, fc, f === 3);
+            }
           }
-        }
-        cyl('soil', 0, 0.46, 0, 0.44, 0.06, 0.44, '#382218');
-        for (let p = 0; p < 7; p++) {
-          const pa = p * (Math.PI * 2 / 7);
-          partRotEuler('box', 'foliage', Math.cos(pa) * 0.20, 0.74 + (p % 2) * 0.10, Math.sin(pa) * 0.20, 0.18, 0.02, 0.44, -0.45, pa, 0.1, p % 2 === 0 ? '#4d923e' : '#65a84c');
+          partYXZ('broadLeaf', 'leaf_cards', lx, ly, lz, 2.2 / width, 6.2 / height, 7.2 / depth, 0.55, frondYaw, 0, fc, true);
         }
 
       } else if (/^plpothos$/i.test(t)) {
@@ -8284,15 +8471,17 @@ F.builder = function (group) {
         }
 
       } else if (/^cascadetall$/i.test(t)) {
-        // Cascading Glass-Globe Chandelier — Double-Height / Stairwell Option (2x2 footprint, height 148px)
+        // Cascading Glass-Globe Chandelier — adapts cleanly to 1-story ceilings (74px) or open stairwells (148px)
         const plateCol = color || '#f8fafc';
-        box('metal', 0, 0.99, 0, 0.58, 0.015, 0.40, plateCol, true);          // rectangular ceiling plate at 2-story height
+        const isSingleStory = height <= 90;
+        box('metal', 0, 0.99, 0, 0.58, isSingleStory ? 0.025 : 0.015, 0.40, plateCol, true);
         for (let i = 0; i < 16; i++) {
           const a = i * 0.78, rad = 0.08 + (i % 4) * 0.065;
           const gx = Math.cos(a) * rad, gz = Math.sin(a) * rad * 0.72;
-          const dropY = 0.38 + (i / 15) * 0.52;                               // sweeps smoothly from y=56px up to 134px
+          const dropY = isSingleStory ? (0.54 + (i / 15) * 0.38) : (0.38 + (i / 15) * 0.52);
+          const gyRad = isSingleStory ? 0.068 : 0.048;
           cyl('metal', gx, (0.99 + dropY) * 0.5, gz, 0.008, 0.99 - dropY, 0.008, '#94a3b8', true);
-          round('glass', gx, dropY, gz, 0.072, 0.048, 0.072, '#fffbeb');
+          round('glass', gx, dropY, gz, 0.072, gyRad, 0.072, '#fffbeb');
         }
 
       /* ---------------- MIRRORS & WALL ACCENTS (4 ITEMS) ---------------- */

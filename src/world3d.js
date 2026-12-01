@@ -125,7 +125,7 @@ W3.init = function (canvas) {
 };
 
 /* ---------- time of day ---------- */
-let envNight = null, lightTimer = 0, lampPool = [];
+let envNight = null, lightTimer = 0, lampPool = [], snapNextAssign = false;
 const TIME = W3.time = { hour: 12, flow: true, speed: 1 / 60 };   // 1 game hour = 1 real min
 try {
   const saved = JSON.parse(localStorage.getItem('hp_3d_time') || 'null');
@@ -144,19 +144,26 @@ function buildLampPool(n) {
   for (const l of lampPool) scene.remove(l.light);
   lampPool = [];
   for (let i = 0; i < n; i++) {
-    // Distance 155, decay 2.0: smooth inverse-square room falloff without harsh cutouts
-    const light = new THREE.PointLight(0xffc98a, 0, 155, 2.0);
+    const light = new THREE.PointLight(0xffc98a, 0, 185, 1.85);
     light.position.set(0, -1000, 0);
     scene.add(light);
     lampPool.push({ light, src: null, target: 0 });
   }
 }
-function assignLamps(night) {
+function resetLampPool() {
+  for (const L of lampPool) {
+    L.src = null;
+    L.target = 0;
+    L.light.intensity = 0;
+    L.light.position.set(0, -1000, 0);
+  }
+}
+function assignLamps(night, snap) {
   if (!camera) return;
   const p = camera.position, srcs = W3.lamps || [];
   const V = HP.cull3d;
   if (night < 0.03 || srcs.length === 0) {
-    for (const L of lampPool) { L.src = null; L.target = 0; L.light.intensity = 0; L.light.position.set(0, -1000, 0); }
+    resetLampPool();
     return;
   }
   const WALL_H = (HP.geom3d && HP.geom3d.WALL_H) || 74;
@@ -172,7 +179,8 @@ function assignLamps(night) {
       const lampFloor = (s.it && s.it._levelIdx !== undefined)
         ? s.it._levelIdx
         : Math.max(0, Math.floor(((s.y || 0) + 0.1) / WALL_H));
-      if (lampFloor !== camFloor) return false;
+      const floorMatch = lampFloor === camFloor || (s.allowTallY && lampFloor === camFloor - 1);
+      if (!floorMatch) return false;
 
       // Strict line of sight check: solid walls and closed doors block light from bleeding through
       if (V && V.hasLineOfSight && !V.hasLineOfSight(p.x, p.z, s.x, s.z, camFloor)) {
@@ -181,11 +189,6 @@ function assignLamps(night) {
 
       if (s.room === undefined && env) {
         s.room = env.rAt(Math.floor(s.x / HP.CELL), Math.floor(s.z / HP.CELL));
-      }
-      if (s.room !== undefined && s.room >= 0 && camRoom >= 0 && s.room !== camRoom) {
-        if (!V || !V.hasLineOfSight || !V.hasLineOfSight(p.x, p.z, s.x, s.z, camFloor)) {
-          return false;
-        }
       }
       return !V || V.visibleAt(s.x, s.z);
     })
@@ -206,10 +209,13 @@ function assignLamps(night) {
     const L = lampPool.find(L => !L.src);
     if (!L) break;
     L.src = s; L.light.intensity = 0;                     // fade in, no pop
-    const bY = Math.floor((s.y || 0) / WALL_H) * WALL_H;
-    const clampedY = Math.min(s.y, bY + 54);
+    const baseFloor = (s.it && s.it._levelIdx !== undefined)
+      ? s.it._levelIdx
+      : Math.max(0, Math.floor(((s.y || 0) + 0.1) / WALL_H));
+    const bY = baseFloor * WALL_H;
+    const clampedY = s.allowTallY ? s.y : Math.min(s.y, bY + 56);
     let lx = s.x, lz = s.z;
-    if (env && env.rAt && !s.it?.hang && !/sconce/i.test((s.it && s.it.type) || '')) {
+    if (env && env.rAt && !s.isCeilingLight && !s.it?.hang && !/sconce/i.test((s.it && s.it.type) || '')) {
       const C = HP.CELL;
       const scx = Math.floor(s.x / C), scz = Math.floor(s.z / C);
       const myRoom = env.rAt(scx, scz);
@@ -221,6 +227,9 @@ function assignLamps(night) {
       }
     }
     L.light.position.set(lx, clampedY, lz);
+    L.light.distance = s.distance || (s.isCeilingLight ? (s.allowTallY ? 320 : 270) : 185);
+    L.light.decay = s.decay || (s.isCeilingLight ? 1.65 : 1.85);
+    L.light.color.setHex(s.lightHex || (s.isCeilingLight ? 0xffdfa8 : (s.isFire ? 0xffb454 : 0xffc98a)));
   }
   for (const L of lampPool) {
     if (L.src && (L.src.on === false || (L.src.it && L.src.it.on === false))) {
@@ -229,6 +238,7 @@ function assignLamps(night) {
       L.light.position.set(0, -1000, 0);
     } else {
       L.target = L.src && L.src.on !== false ? L.src.power * night * 1.35 : 0;
+      if (snap && L.src) L.light.intensity = L.target;
     }
   }
 }
@@ -277,7 +287,8 @@ function tickTime(dt, now) {
     G.setEnvScale(0.25 + 0.75 * s.day);
     G.setNight(s.night);
   }
-  assignLamps(s.night);
+  assignLamps(s.night, snapNextAssign);
+  snapNextAssign = false;
   const clock = document.getElementById('clock');
   if (clock) clock.textContent = HP.sky3d.clock(TIME.hour);
   return s;
@@ -632,9 +643,39 @@ const H3D = [
   [/ceilingfan/i, 74],
   [/pool|pond/i, 4],
 ];
+function hasSolidCeilingAbove(it) {
+  if (!it || !HP.state) return false;
+  const allLevels = (HP.state.levels && HP.state.levels.length) ? HP.state.levels : [HP.cur()];
+  const lIdx = it._levelIdx !== undefined ? it._levelIdx : (HP.state.level || 0);
+  const lvl = allLevels[lIdx] || HP.cur();
+  if (!lvl) return false;
+  const gw = HP.GRID_W, gh = HP.GRID_H;
+  const f = HP.footprint ? HP.footprint(it) : { x: it.x || 0, y: it.y || 0, w: it.w || 2, h: it.h || 2 };
+  const { regionOf } = HP.computeRegions ? HP.computeRegions(lvl) : { regionOf: null };
+  const stairHoles = W3.stairCeilingOpenings && W3.stairCeilingOpenings[lIdx];
+  const x0 = Math.max(0, Math.floor(f.x)), x1 = Math.min(gw - 1, Math.floor(f.x + f.w - 0.01));
+  const y0 = Math.max(0, Math.floor(f.y)), y1 = Math.min(gh - 1, Math.floor(f.y + f.h - 0.01));
+  for (let cy = y0; cy <= y1; cy++) {
+    for (let cx = x0; cx <= x1; cx++) {
+      const k = cx + ',' + cy;
+      if (stairHoles && stairHoles.has(k)) continue;
+      const rid = regionOf ? regionOf[cy * gw + cx] : -1;
+      const explicit = lvl.ceilings && lvl.ceilings[k];
+      const roomConf = rid >= 0 && lvl.roomCeilings && lvl.roomCeilings[rid];
+      if (rid < 0 && !explicit && !roomConf) continue;
+      const conf = explicit || roomConf || { style: 'plaster' };
+      const style = (typeof conf === 'string' ? conf : (conf.style || 'plaster')).toLowerCase();
+      if (style !== 'none' && style !== 'open' && style !== 'sky' && style !== 'pergola') return true;
+    }
+  }
+  return false;
+}
 function itemH3D(def, it) {
   if (def.hangs) return 0;                  // wall-mounted: handled separately
   const itType = (it && it.type) || (def && def.id) || '';
+  if (/cascadetall/i.test(itType) && it && hasSolidCeilingAbove(it)) {
+    return (HP.geom3d && HP.geom3d.WALL_H) || 74;
+  }
   if (/^greenhouse/i.test(itType)) {
     const span = it ? Math.max(it.w || def.w || 6, it.h || def.h || 8) : ((def && def.w) || 6);
     return Math.max(92, Math.min(125, Math.round(56 + span * 6.5)));
@@ -3341,6 +3382,9 @@ W3.buildLevel = function () {
   if (W3._lastBuildTimings) W3._lastBuildTimings.furnitureMs = +(performance.now() - tFurnStart).toFixed(1);
   W3.colliders = (W3.staticColliders || []).concat(res.furnColliders);
   W3.lamps = (W3.staticLamps || []).concat(res.furnLamps);
+  resetLampPool();
+  lightTimer = 0;
+  snapNextAssign = true;
   W3.movers = res.movers;
   W3.garageDoors = res.garageDoors;
   W3.elevatedDecks = (W3.elevatedDecks || []).concat(res.elevatedDecks || []);
@@ -3573,7 +3617,7 @@ HP.getLampLightTransform = function (it, def, f, C, lvlWalls, geomEnv) {
   let depth = Math.max(3, ((it && it.h) || (def && def.h) || 1) * C - 3);
   let clDx = 0, clDz = 0;
 
-  if (HP.geom3d && HP.geom3d.floorClearance) {
+  if (!def.ceilingLight && HP.geom3d && HP.geom3d.floorClearance) {
     const cl = HP.geom3d.floorClearance(f, lvlWalls, geomEnv, width, depth, rot);
     if (cl && (cl.dx || cl.dz || cl.w !== width || cl.d !== depth)) {
       clDx = cl.dx || 0;
@@ -3692,8 +3736,9 @@ HP.getLampLightTransform = function (it, def, f, C, lvlWalls, geomEnv) {
     r = 1.5;
     color = '#fff4d6';
   } else if (/^cascadetall$/i.test(t)) {
-    ly = 0.66 * height;
-    power = 2.0;
+    const isSingleStory = height <= 90;
+    ly = isSingleStory ? (0.72 * height) : (0.66 * height);
+    power = isSingleStory ? 1.85 : 2.0;
     r = 1.8;
     color = '#fff4d6';
   }
@@ -3706,6 +3751,10 @@ HP.getLampLightTransform = function (it, def, f, C, lvlWalls, geomEnv) {
 
   const cx = (f.x + f.w / 2) * C + clDx;
   const cz = (f.y + f.h / 2) * C + clDz;
+  const isCeilingLight = !!(def && def.ceilingLight);
+  const allowTallY = /^cascadetall$/i.test(t) && height > 90;
+  const distance = isCeilingLight ? (allowTallY ? 320 : 270) : (/^lamppost$/i.test(t) ? 240 : 185);
+  const lightHex = isCeilingLight ? 0xffdfa8 : (/^lampcandle$|^topcandles$|^fllantern$/i.test(t) ? 0xffb454 : 0xffc98a);
 
   return {
     x: cx + rx,
@@ -3716,7 +3765,11 @@ HP.getLampLightTransform = function (it, def, f, C, lvlWalls, geomEnv) {
     r,
     len,
     rot,
-    color
+    color,
+    isCeilingLight,
+    allowTallY,
+    distance,
+    lightHex
   };
 };
 
@@ -3751,6 +3804,10 @@ function buildFurnitureLamps(ctx) {
       z: lt.z,
       y: lt.y,
       power: lt.power,
+      isCeilingLight: !!lt.isCeilingLight,
+      allowTallY: !!lt.allowTallY,
+      distance: lt.distance,
+      lightHex: lt.lightHex,
       room: getRoom(lt.x, lt.z),
       on: it.on !== false
     });
@@ -3795,6 +3852,10 @@ function buildFurnitureLamps(ctx) {
       z: lt.z,
       y: lt.y,
       power: lt.power,
+      isCeilingLight: !!lt.isCeilingLight,
+      allowTallY: !!lt.allowTallY,
+      distance: lt.distance,
+      lightHex: lt.lightHex,
       room: getRoom(lt.x, lt.z),
       on: it.on !== false
     });
@@ -4284,6 +4345,9 @@ W3.updateFurniture = function () {
   W3.levelGroup.add(nextFG);
   W3.colliders = (W3.staticColliders || []).concat(res.furnColliders);
   W3.lamps = (W3.staticLamps || []).concat(res.furnLamps);
+  resetLampPool();
+  lightTimer = 0;
+  snapNextAssign = true;
   W3.movers = res.movers;
   W3.garageDoors = res.garageDoors;
   W3.elevatedDecks = (W3.elevatedDecks || []).filter(d => d.deckY >= 74).concat(res.elevatedDecks || []);
@@ -4316,6 +4380,9 @@ W3.updateFurnitureAsync = async function () {
   W3.levelGroup.add(nextFG);
   W3.colliders = (W3.staticColliders || []).concat(res.furnColliders);
   W3.lamps = (W3.staticLamps || []).concat(res.furnLamps);
+  resetLampPool();
+  lightTimer = 0;
+  snapNextAssign = true;
   W3.movers = res.movers;
   W3.garageDoors = res.garageDoors;
   W3.elevatedDecks = (W3.elevatedDecks || []).filter(d => d.deckY >= 74).concat(res.elevatedDecks || []);

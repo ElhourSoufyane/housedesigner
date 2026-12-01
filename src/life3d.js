@@ -393,9 +393,11 @@ function addLampBulb(cx, cy, cz, it, cfg) {
         addBulb(colI * 0.13 + (rowI % 2) * 0.03, 0.70 + ((i * 5) % 7) * 0.032, rowI * 0.10 + (colI % 2) * 0.02, 1.9);
       }
     } else {
+      const isSingleStory = height <= 90;
       for (let i = 0; i < 16; i++) {
         const a = i * 0.78, rad = 0.08 + (i % 4) * 0.065;
-        addBulb(Math.cos(a) * rad, 0.38 + (i / 15) * 0.52, Math.sin(a) * rad * 0.72, 2.0);
+        const dropY = isSingleStory ? (0.54 + (i / 15) * 0.38) : (0.38 + (i / 15) * 0.52);
+        addBulb(Math.cos(a) * rad, dropY, Math.sin(a) * rad * 0.72, isSingleStory ? 1.85 : 2.0);
       }
     }
     mesh = g;

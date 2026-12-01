@@ -288,11 +288,10 @@ V.hasLineOfSight = function (x0, z0, x1, z1, floor) {
   const C = HP.CELL;
   const sx = x0 / C, sz = z0 / C;
   const ex = x1 / C, ez = z1 / C;
-  let cx = Math.floor(sx), cz = Math.floor(sz);
-  const targetX = Math.floor(ex), targetZ = Math.floor(ez);
-  if (cx === targetX && cz === targetZ) return true;
-
   const dx = ex - sx, dz = ez - sz;
+  if (Math.abs(dx) < 1e-6 && Math.abs(dz) < 1e-6) return true;
+
+  let cx = Math.floor(sx), cz = Math.floor(sz);
   const stepX = dx > 0 ? 1 : (dx < 0 ? -1 : 0);
   const stepZ = dz > 0 ? 1 : (dz < 0 ? -1 : 0);
   const tdx = dx !== 0 ? Math.abs(1 / dx) : 1e9;
@@ -301,16 +300,22 @@ V.hasLineOfSight = function (x0, z0, x1, z1, floor) {
   let tz = dz > 0 ? (cz + 1 - sz) * tdz : (dz < 0 ? (sz - cz) * tdz : 1e9);
 
   const W = gw + 2;
-  const maxSteps = gw + gh;
+  const maxSteps = Math.abs(Math.floor(ex) - cx) + Math.abs(Math.floor(ez) - cz) + 8;
   for (let s = 0; s < maxSteps; s++) {
-    if (cx === targetX && cz === targetZ) return true;
+    // Any remaining grid crossings lie at or past the target endpoint (t >= 1),
+    // which prevents false occlusion when 2x2 fixtures sit on integer grid intersections.
+    if (Math.min(tx, tz) >= 1 - 1e-6) return true;
     if (Math.abs(tx - tz) < 1e-6) {
       const edgeX = stepX > 0 ? cx + 1 : cx;
       const edgeZ = stepZ > 0 ? cz + 1 : cz;
       if (edgeX >= 0 && edgeX <= gw && cz >= 0 && cz < gh && v[cz * W + edgeX]) return false;
       if (edgeZ >= 0 && edgeZ <= gh && cx >= 0 && cx < gw && h[edgeZ * W + cx]) return false;
-      cx += stepX; tx += tdx;
-      cz += stepZ; tz += tdz;
+      const ncx = cx + stepX, ncz = cz + stepZ;
+      if (edgeX >= 0 && edgeX <= gw && ncz >= 0 && ncz < gh &&
+          edgeZ >= 0 && edgeZ <= gh && ncx >= 0 && ncx < gw &&
+          v[ncz * W + edgeX] && h[edgeZ * W + ncx]) return false;
+      cx = ncx; tx += tdx;
+      cz = ncz; tz += tdz;
     } else if (tx < tz) {
       const edgeX = stepX > 0 ? cx + 1 : cx;
       if (edgeX >= 0 && edgeX <= gw && cz >= 0 && cz < gh && v[cz * W + edgeX]) return false;
@@ -322,9 +327,8 @@ V.hasLineOfSight = function (x0, z0, x1, z1, floor) {
       cz += stepZ;
       tz += tdz;
     }
-    if (cx < -1 || cz < -1 || cx > gw || cz > gh) return false;
   }
-  return false;
+  return true;
 };
 V.visibleAt = function (x, z) {
   const C = HP.CELL;

@@ -85,6 +85,13 @@ assert.equal(G.ceilingMaterial('wood').shadowSide, THREE.DoubleSide, 'Wood ceili
   V.setWalls(walls, []);
   V.update(10.5 * C, 10.5 * C, true);
   assert(behind.visible, 'Windows are see-through');
+  // Light line-of-sight: 2x2 fixtures sit on exact grid corners (int*C, int*C) and must pass from every quadrant.
+  for (const [dx, dz] of [[-110, 80], [110, -80], [-110, -80], [110, 80], [0, 80], [-80, 0]]) {
+    assert(V.hasLineOfSight(15 * C + dx, 15 * C + dz, 15 * C, 15 * C, 0),
+      `Open-room LOS to grid corner failed for offset (${dx},${dz})`);
+  }
+  assert(!V.hasLineOfSight(15 * C, 15 * C, 30 * C, 15 * C, 0), 'Wall must block light LOS');
+  assert(V.hasLineOfSight(15 * C, 10.5 * C, 30 * C, 10.5 * C, 0), 'Window must allow light LOS');
   // Long boxes are split at tile lines so they cull piecewise.
   const pieces = V.splitBoxes([{ x0: 0, x1: 40 * C, z0: 0, z1: 10, y0: 0, y1: 74 }]);
   assert(pieces.length >= 5 && pieces.every(p => p.x1 - p.x0 <= V.TILE * C + 0.01));
