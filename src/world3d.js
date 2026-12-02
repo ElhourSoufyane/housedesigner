@@ -140,6 +140,25 @@ W3.setLighting = v => W3.setTime(v === 'golden' ? 17.9 : 12);         // legacy 
 
 /* a FIXED number of point lights (count changes recompile every shader);
    each frame-ish they're handed to the nearest visible lamps/rooms     */
+function syncOccLights() {
+  const G = HP.graphics3d;
+  const arr = G && G._occUniforms && G._occUniforms.uLightWorld && G._occUniforms.uLightWorld.value;
+  if (!arr) return;
+  const WALL_H = (HP.geom3d && HP.geom3d.WALL_H) || 74;
+  for (let i = 0; i < arr.length; i++) {
+    const L = lampPool[i];
+    const s = L && L.src;
+    if (!s || s.on === false || (s.it && s.it.on === false) || L.light.position.y < -500) {
+      arr[i].set(0, -1000, 0, -1);
+      continue;
+    }
+    const baseFloor = (s.it && s.it._levelIdx !== undefined)
+      ? s.it._levelIdx
+      : Math.max(0, Math.floor(((s.y || 0) + 0.1) / WALL_H));
+    const p = L.light.position;
+    arr[i].set(p.x, p.y, p.z, baseFloor + (s.allowTallY ? 0.5 : 0));
+  }
+}
 function buildLampPool(n) {
   for (const l of lampPool) scene.remove(l.light);
   lampPool = [];
@@ -149,6 +168,7 @@ function buildLampPool(n) {
     scene.add(light);
     lampPool.push({ light, src: null, target: 0 });
   }
+  syncOccLights();
 }
 function resetLampPool() {
   for (const L of lampPool) {
@@ -157,6 +177,7 @@ function resetLampPool() {
     L.light.intensity = 0;
     L.light.position.set(0, -1000, 0);
   }
+  syncOccLights();
 }
 function assignLamps(night, snap) {
   if (!camera) return;
@@ -241,6 +262,7 @@ function assignLamps(night, snap) {
       if (snap && L.src) L.light.intensity = L.target;
     }
   }
+  syncOccLights();
 }
 W3.turnOffLamp = function (lampOrItem) {
   const id = lampOrItem.id !== undefined ? lampOrItem.id : (lampOrItem.it ? lampOrItem.it.id : null);
@@ -252,6 +274,7 @@ W3.turnOffLamp = function (lampOrItem) {
       L.light.position.set(0, -1000, 0);
     }
   }
+  syncOccLights();
 };
 W3.syncLamps = function () {
   const night = HP.sky3d ? HP.sky3d.sample(TIME.hour).night : 1;
@@ -280,6 +303,7 @@ function tickTime(dt, now) {
   scene.fog.color.copy(s.fog);
   HP.sky3d.apply(s, now / 1000);
   for (const L of lampPool) L.light.intensity += (L.target - L.light.intensity) * Math.min(1, dt * 3);
+  syncOccLights();
   if ((lightTimer -= dt) > 0) return s;
   lightTimer = 0.3;                                       // slow-changing work
   if (G) {

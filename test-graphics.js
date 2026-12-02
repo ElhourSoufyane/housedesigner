@@ -79,12 +79,20 @@ assert.equal(G.ceilingMaterial('wood').shadowSide, THREE.DoubleSide, 'Wood ceili
   assert(near.visible, 'Same-room object must draw');
   assert(!behind.visible, 'Object behind a wall + closed door must be culled');
   assert(ceilBehind.visible, 'Ceilings must stay visible to cast continuous shadows from the sun');
+  const occByte = (x, z, ch) => {
+    const t = G._occUniforms.uWallOccTex.value;
+    return t.image.data[(z * (HP.GRID_W + 2) + x) * 4 + ch];
+  };
+  assert.equal(occByte(24, 9, 0), 255, 'Solid vertical wall encoded in wall-occlusion R channel');
+  assert.equal(occByte(24, 10, 0), 255, 'Closed door encoded in wall-occlusion R channel');
   door.open = 1; V.update(10.5 * C, 10.5 * C);
   assert(behind.visible, 'Opening the door must reveal the next room');
+  assert.equal(occByte(24, 10, 0), 0, 'Opened door clears wall-occlusion R channel');
   walls['v,24,10'] = { f: 'window' };
   V.setWalls(walls, []);
   V.update(10.5 * C, 10.5 * C, true);
   assert(behind.visible, 'Windows are see-through');
+  assert.equal(occByte(24, 10, 0), 0, 'Windows do not occlude point lights');
   // Light line-of-sight: 2x2 fixtures sit on exact grid corners (int*C, int*C) and must pass from every quadrant.
   for (const [dx, dz] of [[-110, 80], [110, -80], [-110, -80], [110, 80], [0, 80], [-80, 0]]) {
     assert(V.hasLineOfSight(15 * C + dx, 15 * C + dz, 15 * C, 15 * C, 0),
@@ -95,6 +103,20 @@ assert.equal(G.ceilingMaterial('wood').shadowSide, THREE.DoubleSide, 'Wood ceili
   // Long boxes are split at tile lines so they cull piecewise.
   const pieces = V.splitBoxes([{ x0: 0, x1: 40 * C, z0: 0, z1: 10, y0: 0, y1: 74 }]);
   assert(pieces.length >= 5 && pieces.every(p => p.x1 - p.x0 <= V.TILE * C + 0.01));
+  // Per-pixel wall-occlusion hook survives .clone(), worldUV, windify, lite, and applyMaterials.
+  const patchProbe = (mat, libKey) => {
+    const base = THREE.ShaderLib[libKey];
+    const sh = { uniforms: THREE.UniformsUtils.clone(base.uniforms), vertexShader: base.vertexShader, fragmentShader: base.fragmentShader };
+    mat.onBeforeCompile(sh, null);
+    assert(sh.fragmentShader.includes('hpPointLightVis( uLightWorld[ i ]'), `${libKey} shader missing hpPointLightVis`);
+    assert(sh.uniforms.uWallOccTex === G._occUniforms.uWallOccTex, 'Shader must share uWallOccTex uniform ref');
+  };
+  patchProbe(G.floorMaterial('tile_cer', '#ddd'), 'standard');
+  patchProbe(G.ceilingMaterial('plaster', '#eee'), 'standard');
+  patchProbe(G.windify(G.material('foliage', '#584').clone()), 'standard');
+  const clonedMesh = new THREE.Mesh(new THREE.BoxGeometry(), G.material('brick', '#fff').clone());
+  G.applyMaterials(clonedMesh);
+  patchProbe(clonedMesh.material, G.current.lite ? 'lambert' : 'standard');
 }
 
 // Time of day: sun rises east, peaks at noon, sets west; night is dim moonlight.

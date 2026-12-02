@@ -15,6 +15,144 @@ const presets = G.presets = {
 const ORDER = ['low', 'medium', 'high'];
 const textures = new Map(), materials = new Map();
 const liteOf = new WeakMap(), fullOf = new WeakMap();
+const wallOccApplied = new WeakSet();
+const defaultCacheKey = THREE.Material && THREE.Material.prototype && THREE.Material.prototype.customProgramCacheKey;
+function chainCacheKey(prevKey, tag) {
+  return function () {
+    const prev = prevKey && prevKey !== defaultCacheKey ? prevKey.call(this) : '';
+    return prev ? prev + '|' + tag : tag;
+  };
+}
+const MAX_OCC_LIGHTS = 12;
+const fallbackOccTex = (typeof THREE !== 'undefined' && THREE.DataTexture)
+  ? new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat)
+  : null;
+if (fallbackOccTex) fallbackOccTex.needsUpdate = true;
+const occUniforms = G._occUniforms = {
+  uWallOccTex: { value: fallbackOccTex },
+  uWallInfo: { value: new THREE.Vector4(28, 1, 1, 1) },
+  uLightWorld: { value: Array.from({ length: MAX_OCC_LIGHTS }, () => new THREE.Vector4(0, -1000, 0, -1)) },
+};
+G._resetWallOcc = function () {
+  occUniforms.uWallOccTex.value = fallbackOccTex;
+  occUniforms.uWallInfo.value.set(HP.CELL || 28, 1, 1, 1);
+};
+const OCC_FRAG_PARS = `
+varying vec3 vLightWorldP;
+varying vec3 vLightWorldN;
+uniform sampler2D uWallOccTex;
+uniform vec4 uWallInfo;
+uniform vec4 uLightWorld[${MAX_OCC_LIGHTS}];
+float hpWallEdge(float cx, float cz, float floorIdx, float chan) {
+  if (cx < 0.0 || cz < 0.0 || cx >= uWallInfo.y - 0.5 || cz >= uWallInfo.w - 0.5) return 0.0;
+  float row = floorIdx * uWallInfo.w + cz;
+  if (row < 0.0 || row >= uWallInfo.z - 0.5) return 0.0;
+  vec2 uv = vec2((cx + 0.5) / uWallInfo.y, (row + 0.5) / uWallInfo.z);
+  vec4 t = texture2D(uWallOccTex, uv);
+  return chan < 0.5 ? t.r : t.g;
+}
+float hpPointLightVis(vec4 lightInfo, vec3 worldP, vec3 worldN) {
+  if (lightInfo.w < -0.5 || uWallInfo.z <= 2.0) return 1.0;
+  float floorIdx = floor(lightInfo.w + 0.1);
+  float isTall = lightInfo.w - floorIdx;
+  float vertVis = 1.0;
+  if (isTall < 0.25) {
+    float floorBase = floorIdx * 74.0;
+    float ceilLim = floorBase + 74.0;
+    vertVis = smoothstep(floorBase - 14.0, floorBase, worldP.y) * (1.0 - smoothstep(ceilLim, ceilLim + 14.0, worldP.y));
+    if (vertVis <= 0.001) return 0.0;
+  }
+  vec2 nXZ = worldN.xz;
+  float nLen = length(nXZ);
+  vec2 p0 = worldP.xz + (nLen > 0.05 ? (nXZ / nLen) * 0.85 : vec2(0.0));
+  float C = uWallInfo.x;
+  vec2 s = p0 / C;
+  vec2 e = lightInfo.xz / C;
+  vec2 d = e - s;
+  if (dot(d, d) < 1e-6) return vertVis;
+  float cx = floor(s.x);
+  float cz = floor(s.y);
+  float stepX = d.x > 0.0 ? 1.0 : (d.x < 0.0 ? -1.0 : 0.0);
+  float stepZ = d.y > 0.0 ? 1.0 : (d.y < 0.0 ? -1.0 : 0.0);
+  float tdx = abs(d.x) > 1e-6 ? abs(1.0 / d.x) : 1e6;
+  float tdz = abs(d.y) > 1e-6 ? abs(1.0 / d.y) : 1e6;
+  float tx = d.x > 0.0 ? (cx + 1.0 - s.x) * tdx : (d.x < 0.0 ? (s.x - cx) * tdx : 1e6);
+  float tz = d.y > 0.0 ? (cz + 1.0 - s.y) * tdz : (d.y < 0.0 ? (s.y - cz) * tdz : 1e6);
+  for (int k = 0; k < 28; k++) {
+    if (min(tx, tz) >= 1.0 - 1e-4) break;
+    if (abs(tx - tz) < 1e-4) {
+      float edgeX = stepX > 0.0 ? cx + 1.0 : cx;
+      float edgeZ = stepZ > 0.0 ? cz + 1.0 : cz;
+      if (hpWallEdge(edgeX, cz, floorIdx, 0.0) > 0.5) return 0.0;
+      if (hpWallEdge(cx, edgeZ, floorIdx, 1.0) > 0.5) return 0.0;
+      float ncx = cx + stepX;
+      float ncz = cz + stepZ;
+      if (hpWallEdge(edgeX, ncz, floorIdx, 0.0) > 0.5 &&
+          hpWallEdge(ncx, edgeZ, floorIdx, 1.0) > 0.5) return 0.0;
+      cx = ncx; tx += tdx;
+      cz = ncz; tz += tdz;
+    } else if (tx < tz) {
+      float edgeX = stepX > 0.0 ? cx + 1.0 : cx;
+      if (hpWallEdge(edgeX, cz, floorIdx, 0.0) > 0.5) return 0.0;
+      cx += stepX;
+      tx += tdx;
+    } else {
+      float edgeZ = stepZ > 0.0 ? cz + 1.0 : cz;
+      if (hpWallEdge(cx, edgeZ, floorIdx, 1.0) > 0.5) return 0.0;
+      cz += stepZ;
+      tz += tdz;
+    }
+  }
+  return vertVis;
+}`;
+G._patchWallOcclusion = function (shader) {
+  shader.uniforms.uWallOccTex = occUniforms.uWallOccTex;
+  shader.uniforms.uWallInfo = occUniforms.uWallInfo;
+  shader.uniforms.uLightWorld = occUniforms.uLightWorld;
+  shader.vertexShader = 'varying vec3 vLightWorldP;\nvarying vec3 vLightWorldN;\n' +
+    shader.vertexShader.replace('#include <worldpos_vertex>', `
+      #include <worldpos_vertex>
+      vec4 _hpOccP = vec4(transformed, 1.0);
+      vec3 _hpOccN = normal;
+      #ifdef USE_INSTANCING
+        _hpOccP = instanceMatrix * _hpOccP;
+        _hpOccN = mat3(instanceMatrix) * _hpOccN;
+      #endif
+      vLightWorldP = (modelMatrix * _hpOccP).xyz;
+      vec3 _hpOccWN = mat3(modelMatrix) * _hpOccN;
+      float _hpOccLen = length(_hpOccWN);
+      vLightWorldN = _hpOccLen > 1e-6 ? _hpOccWN / _hpOccLen : vec3(0.0, 1.0, 0.0);
+    `);
+  const lightsChunk = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin
+    ? THREE.ShaderChunk.lights_fragment_begin.replace(
+        'getPointLightInfo( pointLight, geometry, directLight );',
+        `getPointLightInfo( pointLight, geometry, directLight );
+        if ( directLight.visible && dot( geometry.normal, directLight.direction ) > 0.0 ) {
+          vec3 _hpN = vLightWorldN;
+          #ifdef DOUBLE_SIDED
+            if ( ! gl_FrontFacing ) _hpN = -_hpN;
+          #endif
+          directLight.color *= hpPointLightVis( uLightWorld[ i ], vLightWorldP, _hpN );
+          directLight.visible = any( greaterThan( directLight.color, vec3( 0.0 ) ) );
+        }`
+      )
+    : '#include <lights_fragment_begin>';
+  shader.fragmentShader = OCC_FRAG_PARS + '\n' +
+    shader.fragmentShader.replace('#include <lights_fragment_begin>', lightsChunk);
+};
+G.withWallOcclusion = function (m) {
+  if (!m || wallOccApplied.has(m)) return m;
+  if (!m.isMeshStandardMaterial && !m.isMeshLambertMaterial && !m.isMeshPhongMaterial) return m;
+  const prevCompile = m.onBeforeCompile;
+  const prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = function (shader, r) {
+    if (prevCompile) prevCompile.call(this, shader, r);
+    G._patchWallOcclusion(shader);
+  };
+  m.customProgramCacheKey = chainCacheKey(prevKey, 'wall-occ');
+  wallOccApplied.add(m);
+  return m;
+};
 let renderer, mode = 'auto', tier, slow = 0, fast = 0, settle = 5, resize, photoCount = 0;
 G.isMobile = function (nav, coarse) {
   nav = nav || (typeof navigator === 'undefined' ? {} : navigator);
@@ -109,12 +247,14 @@ G.sample = function (fps, seconds) {
    swapped in on Low so phones skip the PBR fragment shader entirely   */
 G.lite = function (full) {
   if (liteOf.has(full)) return liteOf.get(full);
+  if (!wallOccApplied.has(full)) G.withWallOcclusion(full);
   const l = new THREE.MeshLambertMaterial({
     color: full.color, map: full.map, transparent: full.transparent, opacity: full.opacity,
     depthWrite: full.depthWrite, side: full.side, vertexColors: full.vertexColors });
   if (full.onBeforeCompile) l.onBeforeCompile = full.onBeforeCompile;
   if (full.customProgramCacheKey) l.customProgramCacheKey = full.customProgramCacheKey;
   l.userData.shared3d = full.userData.shared3d;
+  if (wallOccApplied.has(full)) wallOccApplied.add(l);
   liteOf.set(full, l); fullOf.set(l, full);
   return l;
 };
@@ -125,12 +265,17 @@ G.setMap = function (m, t) {
 /* swap every PBR material ↔ its lite twin for the current tier        */
 G.applyMaterials = function (root) {
   const lite = G.current.lite, recompile = G.shadowChanged;
+  const fixMat = m => {
+    if (!m) return m;
+    if (!wallOccApplied.has(m) && !fullOf.has(m)) G.withWallOcclusion(m);
+    if (lite && m.isMeshStandardMaterial) m = G.lite(m);
+    else if (!lite && fullOf.has(m)) m = fullOf.get(m);
+    if (recompile) m.needsUpdate = true;
+    return m;
+  };
   root.traverse(o => {
     if (!o.isMesh || !o.material) return;
-    const m = o.material;
-    if (lite && m.isMeshStandardMaterial) o.material = G.lite(m);
-    else if (!lite && fullOf.has(m)) o.material = fullOf.get(m);
-    if (recompile) o.material.needsUpdate = true;
+    o.material = Array.isArray(o.material) ? o.material.map(fixMat) : fixMat(o.material);
   });
 };
 /* image-based lighting: prefiltered sky so PBR surfaces pick up soft
@@ -1096,6 +1241,7 @@ G.material = function (kind, color) {
     m.bumpMap = m.map; m.bumpScale = 0.8; m.roughness = 0.08;   // moving sun glints
   }
   m.userData.shared3d = true;
+  G.withWallOcclusion(m);
   materials.set(key, m); return m;
 };
 /* tileable ripple normal map — a few integer-frequency sine waves so
@@ -1172,6 +1318,7 @@ G.poolWater = function () {
   if (surf.normalScale) surf.normalScale.set(0.45, 0.45);
   surf.depthWrite = false; surf.side = THREE.DoubleSide;
   surf.userData.shared3d = false;
+  G.withWallOcclusion(surf);
   const caustic = new THREE.MeshBasicMaterial({
     map: causticTexture(), transparent: true, opacity: 0.45,
     blending: THREE.AdditiveBlending, depthWrite: false, color: 0xa6e3ff,
@@ -1190,6 +1337,7 @@ G.vertexColorMaterial = function (kind, color) {
   const m = G.material(kind, color).clone();
   m.vertexColors = true;
   m.userData.shared3d = true;
+  G.withWallOcclusion(m);
   if (kind === 'foliage' || kind === 'leaf_cards' || kind === 'petal') G.windify(m);
   materials.set(key, m); return m;
 };
@@ -1198,7 +1346,11 @@ G.wind = { value: 0 };
 /* leaves sway: displacement grows with height above the ground, phase
    varies across the yard so plants don't move in lockstep            */
 G.windify = function (m) {
-  m.onBeforeCompile = shader => {
+  G.withWallOcclusion(m);
+  const prevCompile = m.onBeforeCompile;
+  const prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = function (shader, r) {
+    if (prevCompile) prevCompile.call(this, shader, r);
     shader.uniforms.uWind = G.wind;
     shader.vertexShader = 'uniform float uWind;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
@@ -1210,7 +1362,7 @@ G.windify = function (m) {
       transformed.x += (sin(uWind * 1.6 + wp.x * .045 + wp.z * .03) + .5 * sin(uWind * 2.9 + wp.z * .08)) * 1.3 * hw;
       transformed.z += cos(uWind * 1.3 + wp.x * .05) * .9 * hw;`);
   };
-  m.customProgramCacheKey = () => 'wind';
+  m.customProgramCacheKey = chainCacheKey(prevKey, 'wind');
   return m;
 };
 const tracked = new Set();          // per-level clones (walls, ground…) — cleared each build
@@ -1230,7 +1382,11 @@ G.setNight = n => eachPBR(m => {
 });
 // World-space UVs keep grain and plaster the same scale on long wall instances.
 G.worldUV = function (mat, scale) {
-  mat.onBeforeCompile = shader => {
+  G.withWallOcclusion(mat);
+  const prevCompile = mat.onBeforeCompile;
+  const prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (shader, r) {
+    if (prevCompile) prevCompile.call(this, shader, r);
     shader.vertexShader = 'varying vec3 vSurfaceP; varying vec3 vSurfaceN;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', `
       #include <worldpos_vertex>
@@ -1279,7 +1435,7 @@ G.worldUV = function (mat, scale) {
       #endif
     `);
   };
-  mat.customProgramCacheKey = () => 'world-uv-' + scale;
+  mat.customProgramCacheKey = chainCacheKey(prevKey, 'world-uv-' + scale);
   return mat;
 };
 let floorStyle = '3d'; // '3d' (Architectural 3D Relief) | 'photo' (Photographic Slabs)

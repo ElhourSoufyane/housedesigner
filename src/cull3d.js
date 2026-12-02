@@ -14,6 +14,7 @@ V.TILE = 8;                                   // cells per tile edge
 const RAYS = 1024;
 let nx = 1, nz = 1, tileVis = new Uint8Array(1), entries = [];
 let vEdge = null, hEdge = null, gw = 0, gh = 0, doorEdges = [], levelWalls = [];
+let wallOccBytes = null, wallOccTex = null;
 let lastCell = -1, lastDoorSig = '', lastCamFloor = -1, dirty = true;
 const box3 = new THREE.Box3(), tmpBox = new THREE.Box3();
 
@@ -22,6 +23,9 @@ V.reset = function () {
   nx = Math.ceil(gw / V.TILE) + 1; nz = Math.ceil(gh / V.TILE) + 1;
   tileVis = new Uint8Array(nx * nz);
   entries = []; doorEdges = []; levelWalls = []; dirty = true; lastCell = -1; lastCamFloor = -1;
+  if (wallOccTex) { wallOccTex.dispose(); wallOccTex = null; }
+  wallOccBytes = null;
+  if (HP.graphics3d && HP.graphics3d._resetWallOcc) HP.graphics3d._resetWallOcc();
 };
 const tilePx = () => V.TILE * HP.CELL;
 const clampT = (t, n) => Math.max(0, Math.min(n - 1, t));
@@ -140,10 +144,46 @@ function buildWallEdges(walls, pivots) {
       const x = s.d === 'h' ? s.x + i : s.x, y = s.d === 'h' ? s.y : s.y + i;
       idx.push(y * (gw + 2) + x);
     }
-    dEdges.push({ arr: s.d === 'v' ? v : h, idx,
+    dEdges.push({ arr: s.d === 'v' ? v : h, isV: s.d === 'v', idx,
       fam: pivots.filter(o => o.a === d.a) });
   }
   return { vEdge: v, hEdge: h, doorEdges: dEdges };
+}
+
+function syncWallOccTexture() {
+  const texW = gw + 2, texStepZ = gh + 2;
+  const lvlCount = Math.max(1, levelWalls.length);
+  const texH = texStepZ * lvlCount;
+  const needed = texW * texH * 4;
+  if (!wallOccBytes || wallOccBytes.length !== needed) {
+    wallOccBytes = new Uint8Array(needed);
+    if (wallOccTex) { wallOccTex.dispose(); wallOccTex = null; }
+  }
+  for (let lIdx = 0; lIdx < lvlCount; lIdx++) {
+    const lw = levelWalls[lIdx] || {};
+    const v = lw.vEdge, h = lw.hEdge;
+    const base = lIdx * texStepZ * texW;
+    for (let i = 0; i < texW * texStepZ; i++) {
+      const o = (base + i) * 4;
+      wallOccBytes[o] = v && v[i] ? 255 : 0;
+      wallOccBytes[o + 1] = h && h[i] ? 255 : 0;
+      wallOccBytes[o + 2] = 0;
+      wallOccBytes[o + 3] = 255;
+    }
+  }
+  if (!wallOccTex && typeof THREE !== 'undefined' && THREE.DataTexture) {
+    wallOccTex = new THREE.DataTexture(wallOccBytes, texW, texH, THREE.RGBAFormat);
+    wallOccTex.magFilter = THREE.NearestFilter;
+    wallOccTex.minFilter = THREE.NearestFilter;
+    wallOccTex.needsUpdate = true;
+  } else if (wallOccTex) {
+    wallOccTex.needsUpdate = true;
+  }
+  const G = HP.graphics3d;
+  if (G && G._occUniforms && wallOccTex) {
+    G._occUniforms.uWallOccTex.value = wallOccTex;
+    G._occUniforms.uWallInfo.value.set(HP.CELL || 28, texW, texH, texStepZ);
+  }
 }
 
 /* opaque wall edges: supports single-level dictionary or multi-level array */
@@ -160,19 +200,36 @@ V.setWalls = function (wallsOrLevels, pivots) {
   }
   const cur = levelWalls[0] || { vEdge: new Uint8Array((gw + 2) * (gh + 2)), hEdge: new Uint8Array((gw + 2) * (gh + 2)), doorEdges: [] };
   vEdge = cur.vEdge; hEdge = cur.hEdge; doorEdges = cur.doorEdges;
+  syncWallOccTexture();
   dirty = true;
 };
 
 function doorSig() {
   let s = '';
   const list = levelWalls && levelWalls.length ? levelWalls : [{ doorEdges }];
-  for (const lvl of list) {
+  const texW = gw + 2, texStepZ = gh + 2;
+  let texChanged = false;
+  for (let lIdx = 0; lIdx < list.length; lIdx++) {
+    const lvl = list[lIdx];
+    const base = lIdx * texStepZ * texW;
     for (const e of lvl.doorEdges) {
       const open = e.fam.some(o => o.open > 0.02);
       s += open ? '1' : '0';
-      for (const i of e.idx) e.arr[i] = open ? 0 : 2;
+      const val = open ? 0 : 2;
+      const byteVal = open ? 0 : 255;
+      const ch = e.isV ? 0 : 1;
+      for (const i of e.idx) {
+        if (e.arr[i] !== val) {
+          e.arr[i] = val;
+          if (wallOccBytes && (base + i) * 4 + ch < wallOccBytes.length) {
+            wallOccBytes[(base + i) * 4 + ch] = byteVal;
+            texChanged = true;
+          }
+        }
+      }
     }
   }
+  if (texChanged && wallOccTex) wallOccTex.needsUpdate = true;
   return s;
 }
 
