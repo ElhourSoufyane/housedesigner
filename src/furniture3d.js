@@ -710,6 +710,106 @@ F.builder = function (group) {
     geom.computeVertexNormals();
     return geom;
   }
+  function createTerracottaPotGeometry(S) {
+    // Classic flared terracotta pot with thick rolled coping rim and hollow open soil basin
+    const prof = [
+      [0.00, -0.50], [0.34, -0.50], [0.44, 0.34], [0.49, 0.35],
+      [0.50,  0.42], [0.49,  0.50], [0.42, 0.50], [0.41, 0.30], [0.00, 0.30]
+    ];
+    const P = prof.length, pos = [], uvs = [], idx = [];
+    for (let i = 0; i <= S; i++) {
+      const a = (i / S) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      for (let k = 0; k < P; k++) {
+        const [r, y] = prof[k];
+        pos.push(ca * r, y, sa * r);
+        uvs.push(i / S, y + 0.5);
+      }
+    }
+    for (let i = 0; i < S; i++) {
+      for (let k = 0; k < P - 1; k++) {
+        const p00 = i * P + k, p01 = i * P + k + 1;
+        const p10 = (i + 1) * P + k, p11 = (i + 1) * P + k + 1;
+        idx.push(p00, p01, p11, p00, p11, p10);
+      }
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geom.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    geom.computeVertexNormals();
+    return geom;
+  }
+  function createSnakeLeafGeometry(edgeOnly) {
+    // Sculpted 3D cupped, gently twisted sword-shaped Sansevieria blade tapering gracefully from y=0 to pointed tip y=1
+    const pos = [], uvs = [], idx = [];
+    const widths = [0.22, 0.40, 0.46, 0.43, 0.33, 0.19, 0.00];
+    const N = widths.length;
+    const pt = (xNorm, row, zOff) => {
+      const t = row / (N - 1);
+      const y = t;
+      const w = widths[row];
+      const x0 = xNorm * w;
+      const cup = Math.abs(xNorm) * 0.06 * w;
+      const arch = Math.sin(t * Math.PI) * 0.09;
+      const z0 = cup + arch + zOff;
+      const tw = t * 0.30;
+      const ct = Math.cos(tw), st = Math.sin(tw);
+      return [x0 * ct - z0 * st, y, x0 * st + z0 * ct];
+    };
+    const pushV = (p, u, v) => { const i = pos.length / 3; pos.push(p[0], p[1], p[2]); uvs.push(u, v); return i; };
+    if (!edgeOnly) {
+      const rows = [];
+      for (let r = 0; r < N; r++) {
+        const v = 0.22 + (r / (N - 1)) * 0.56;
+        if (r === N - 1) {
+          const vi = pushV(pt(0, r, 0), 0.77, v);
+          rows.push([vi, vi, vi]);
+        } else {
+          rows.push([
+            pushV(pt(-0.5, r, 0), 0.66, v),
+            pushV(pt( 0.0, r, -0.025), 0.77, v),
+            pushV(pt( 0.5, r, 0), 0.88, v)
+          ]);
+        }
+      }
+      for (let r = 0; r < N - 1; r++) {
+        const a = rows[r], b = rows[r + 1];
+        if (r === N - 2) {
+          idx.push(a[0], a[1], b[0], a[1], a[2], b[0]);
+        } else {
+          idx.push(a[0], a[1], b[0], a[1], b[1], b[0], a[1], a[2], b[1], a[2], b[2], b[1]);
+        }
+      }
+    } else {
+      // Delicate curved golden marginal piping following exact twisted outer edges
+      for (const sgn of [-1, 1]) {
+        const strip = [];
+        for (let r = 0; r < N; r++) {
+          const v = 0.24 + (r / (N - 1)) * 0.52;
+          if (r === N - 1) {
+            const vi = pushV(pt(0, r, 0.002), 0.77, v);
+            strip.push([vi, vi]);
+          } else {
+            strip.push([
+              pushV(pt(sgn * 0.36, r, 0.004), 0.72, v),
+              pushV(pt(sgn * 0.52, r, 0.004), 0.82, v)
+            ]);
+          }
+        }
+        for (let r = 0; r < N - 1; r++) {
+          const a = strip[r], b = strip[r + 1];
+          if (r === N - 2) idx.push(a[0], a[1], b[0]);
+          else idx.push(a[0], a[1], b[0], a[1], b[1], b[0]);
+        }
+      }
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geom.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    geom.computeVertexNormals();
+    return geom;
+  }
   const geometries = {
     box: new THREE.BoxGeometry(1, 1, 1),
     wedge: createWedgeGeometry(),
@@ -720,6 +820,9 @@ F.builder = function (group) {
     cushionDisk: createCushionDiskGeometry(G.current.detail ? 28 : 16),
     tubShell: createTubShellGeometry(G.current.detail ? 28 : 16),
     planedPot: createPlanedPotGeometry(G.current.detail ? 28 : 16),
+    terracottaPot: createTerracottaPotGeometry(G.current.detail ? 28 : 16),
+    snakeBlade: createSnakeLeafGeometry(false),
+    snakeEdge: createSnakeLeafGeometry(true),
     monsteraLeaf: createMonsteraLeafGeometry(false),
     monsteraLeafY: createMonsteraLeafGeometry(true),
     sphere: new THREE.SphereGeometry(0.5, segments, G.current.detail ? 7 : 4),
@@ -4722,30 +4825,57 @@ F.builder = function (group) {
         });
 
       } else if (/^tomato$/i.test(t)) {
-        // Staked Garden Tomato Vine in Terracotta Planter Pot with Ripe Cherry Tomatoes (1x1 footprint)
-        // 1. Terracotta planter pot with rolled coping rim & loam soil
-        cyl('ceramic', 0, 0.18, 0, 0.72, 0.36, 0.72, '#c26d38');
-        cyl('ceramic', 0, 0.34, 0, 0.78, 0.08, 0.78, '#b45b29');
-        cyl('soil', 0, 0.35, 0, 0.68, 0.04, 0.68, '#3d1d0c');
-        // 2. Bamboo climbing stakes & wire support rings
-        for (let s = 0; s < 3; s++) {
-          const ang = s * (Math.PI * 2 / 3);
-          const sx = Math.cos(ang) * 0.22;
-          const sz = Math.sin(ang) * 0.22;
-          cyl('wood', sx, 0.58, sz, 0.03, 0.76, 0.03, '#78350f');
+        // Botanical Staked Garden Tomato Vine in Rolled-Rim Terracotta Pot with Open Bamboo Tripod, Leaf Sprays & Vine Clusters (1x1)
+        part('terracottaPot', 'ceramic', 0, 0.19, 0, 0.72, 0.38, 0.72, '#c26d38');
+        part('cushionDisk', 'soil', 0, 0.32, 0, 0.59, 0.04, 0.59, '#2d1c10'); // loam cleanly recessed inside rim
+        // 3 Converging tapered bamboo stakes + slender open perimeter twine rings (no solid disc plates!)
+        const stakePts = [0, 1, 2].map(s => {
+          const ang = s * (Math.PI * 2 / 3) + 0.35;
+          return [Math.cos(ang), Math.sin(ang)];
+        });
+        for (const [cx, cz] of stakePts) {
+          partSlope('cylinderX', 'wood', cx * 0.21, 0.31, cz * 0.21, cx * 0.12, 0.94, cz * 0.12, 0.65 / height, 0.65 / depth, '#8c6d3f');
         }
-        cyl('metal', 0, 0.55, 0, 0.44, 0.015, 0.44, '#15803d', true); // trellis ring 1
-        cyl('metal', 0, 0.78, 0, 0.48, 0.015, 0.48, '#15803d', true); // trellis ring 2
-        // 3. Sprawling leafy tomato vine clusters
-        round('foliage', 0, 0.52, 0, 0.56, 0.32, 0.56, color || '#16a34a');
-        round('foliage', -0.08, 0.68, 0.06, 0.48, 0.30, 0.48, HP.shade(color || '#16a34a', 1.15));
-        round('foliage', 0.06, 0.82, -0.06, 0.42, 0.28, 0.42, HP.shade(color || '#16a34a', 1.25));
-        // 4. Glossy cluster of vine-ripened red tomatoes
-        round('ceramic', -0.16, 0.48, 0.16, 0.11, 0.11, 0.11, '#ef4444');
-        round('ceramic', -0.14, 0.44, 0.22, 0.09, 0.09, 0.09, '#dc2626');
-        round('ceramic', 0.16, 0.62, 0.14, 0.10, 0.10, 0.10, '#ef4444');
-        round('ceramic', 0.20, 0.58, 0.10, 0.08, 0.08, 0.08, '#f87171');
-        round('ceramic', -0.12, 0.74, -0.12, 0.10, 0.10, 0.10, '#ef4444');
+        for (const ry of [0.54, 0.74]) {
+          const rr = ry < 0.65 ? 0.185 : 0.155;
+          for (let s = 0; s < 3; s++) {
+            const [ax, az] = stakePts[s], [bx, bz] = stakePts[(s + 1) % 3];
+            partSlope('cylinderX', 'wood', ax * rr, ry, az * rr, bx * rr, ry, bz * rr, 0.28 / height, 0.28 / depth, '#9c8256', true);
+          }
+        }
+        // Climbing branched green tomato vine with welded nodes & curving lateral fruiting stems
+        const vPts = [[0, 0.32, 0], [0.04, 0.48, 0.03], [-0.03, 0.66, -0.02], [0.02, 0.84, 0.02], [-0.01, 0.94, 0]];
+        for (let i = 0; i < vPts.length - 1; i++) {
+          const [x0, y0, z0] = vPts[i], [x1, y1, z1] = vPts[i + 1];
+          partSlope('cylinderX', 'plaster', x0, y0, z0, x1, y1, z1, (0.85 - i * 0.12) / height, (0.85 - i * 0.12) / depth, '#4b7328');
+          part('sphere', 'plaster', x1, y1, z1, 0.9 / width, 0.9 / height, 0.9 / depth, '#598732', true);
+        }
+        // Lush 3D tomato leaf_cards sprays fanning around the vine (zero sponge spheres)
+        const foliageBase = color || '#3f7d2c';
+        for (let i = 0; i < 13; i++) {
+          const a = i * 2.39996;
+          const frac = i / 12;
+          const r = 0.09 + (1 - frac * 0.45) * 0.14;
+          const sy = 0.40 + frac * 0.48;
+          const lx = Math.cos(a) * r, ly = sy + 0.05, lz = Math.sin(a) * r;
+          partSlope('cylinderX', 'plaster', 0, sy - 0.02, 0, lx, ly, lz, 0.38 / height, 0.38 / depth, '#4d782b', i > 8);
+          const sp = i % 3 === 1 ? 'leafSprig1' : (i % 3 === 2 ? 'leafSprig2' : 'leafSprig');
+          partRotEuler(sp, 'leaf_cards', lx, ly, lz, 7.6 / width, 8.2 / height, 7.6 / depth,
+            0.35 + (i % 3) * 0.25, a, (i % 2 ? 0.22 : -0.22), HP.shade(foliageBase, 0.56 + (i % 3) * 0.12), i > 9);
+        }
+        // Vine-ripened crimson & scarlet cherry tomatoes with green star calyxes + yellow blossoms
+        for (const [tx, ty, tz, dia, col] of [
+          [-0.14, 0.47,  0.14, 2.8, '#991b1b'], [-0.11, 0.43,  0.19, 2.3, '#b91c1c'],
+          [ 0.15, 0.59,  0.13, 2.6, '#991b1b'], [ 0.18, 0.55,  0.07, 2.2, '#c2410c'],
+          [-0.13, 0.70, -0.11, 2.5, '#b91c1c'], [ 0.08, 0.74, -0.14, 2.3, '#991b1b'],
+          [ 0.03, 0.63,  0.17, 2.4, '#b91c1c']
+        ]) {
+          partSlope('cylinderX', 'plaster', tx * 0.4, ty + 0.05, tz * 0.4, tx, ty + (1.2 / height), tz, 0.26 / height, 0.26 / depth, '#4b7328', true);
+          part('sphere', 'ceramic', tx, ty, tz, dia / width, (dia * 0.92) / height, dia / depth, col);
+          part('cone', 'leaf_cards', tx, ty + (dia * 0.42) / height, tz, (dia * 0.65) / width, (dia * 0.35) / height, (dia * 0.65) / depth, '#3a6e24', true);
+        }
+        addFlower(0.06, 0.80, 0.88, 0.08, 2.4, '#facc15', 'daisy', true);
+        addFlower(-0.07, 0.82, 0.90, -0.04, 2.2, '#facc15', 'daisy', true);
 
       } else if (/^pathlight$/i.test(t)) {
         // Ultra-Realistic Architectural Cast-Bronze Pagoda Pathway Stake Light with Glare-Free Halo
@@ -5860,6 +5990,15 @@ F.builder = function (group) {
           cyl(k, px / width, py / height, pz / depth, diamPx / width, ph / height, diamPx / depth, c, det, mat);
         const pCone = (k, px, py, pz, diamPx, ph, c, det, mat) =>
           part('cone', k, px / width, py / height, pz / depth, diamPx / width, ph / height, diamPx / depth, c, det, mat);
+        const pPot = (px, py, pz, diamPx, hPx, col) => {
+          part('terracottaPot', 'ceramic', px / width, py / height, pz / depth, diamPx / width, hPx / height, diamPx / depth, col);
+          part('cushionDisk', 'soil', px / width, (py + hPx * 0.31) / height, pz / depth, (diamPx * 0.80) / width, (hPx * 0.14) / height, (diamPx * 0.80) / depth, '#2b1b12');
+          return (py + hPx * 0.34) / height;
+        };
+        const pSprig = (px, py, pz, scPx, rx, ry, rz, c, vIdx, det) => {
+          const sp = vIdx === 1 ? 'leafSprig1' : (vIdx === 2 ? 'leafSprig2' : 'leafSprig');
+          partRotEuler(sp, 'leaf_cards', px / width, py / height, pz / depth, scPx / width, scPx / height, scPx / depth, rx, ry, rz, c, det);
+        };
         const pSlope = (k, x0, y0, z0, x1, y1, z1, ty, tz, c, det, mat) =>
           boxSlope(k, x0 / width, y0 / height, z0 / depth, x1 / width, y1 / height, z1 / depth, ty / height, tz / depth, c, det, mat);
         const pSlopeYZ = (k, px, y0, z0, y1, z1, wx, ty, c, det, mat) =>
@@ -6776,6 +6915,15 @@ F.builder = function (group) {
           round(k, px / width, py / height, pz / depth, diamPx / width, diamPx / height, diamPx / depth, c);
         const pCone = (k, px, py, pz, diamPx, ph, c, det, mat) =>
           part('cone', k, px / width, py / height, pz / depth, diamPx / width, ph / height, diamPx / depth, c, det, mat);
+        const pPot = (px, py, pz, diamPx, hPx, col) => {
+          part('terracottaPot', 'ceramic', px / width, py / height, pz / depth, diamPx / width, hPx / height, diamPx / depth, col);
+          part('cushionDisk', 'soil', px / width, (py + hPx * 0.31) / height, pz / depth, (diamPx * 0.80) / width, (hPx * 0.14) / height, (diamPx * 0.80) / depth, '#2b1b12');
+          return (py + hPx * 0.34) / height;
+        };
+        const pSprig = (px, py, pz, scPx, rx, ry, rz, c, vIdx, det) => {
+          const sp = vIdx === 1 ? 'leafSprig1' : (vIdx === 2 ? 'leafSprig2' : 'leafSprig');
+          partRotEuler(sp, 'leaf_cards', px / width, py / height, pz / depth, scPx / width, scPx / height, scPx / depth, rx, ry, rz, c, det);
+        };
 
         const sillY = 0.16;       // Dwarf brick knee-wall top
         const eaveY = 0.56;       // Eaves beam & wall top (comfortable door walkthrough clearance)
@@ -7010,23 +7158,27 @@ F.builder = function (group) {
           cylZ('wood', -0.08, 0.24, -0.37, 0.010, 0.010, 0.035, '#78350f');
           box('metal',  0.08, 0.24, -0.41, 0.030, 0.006, 0.05, '#dc2626', true);
 
-          // 8. Potted Plants, Flowers, Herbs, Succulents & Conservatory Decor
+          // 8. Potted Plants, Flowers, Herbs, Succulents & Conservatory Decor (real 3D leaf_cards foliage & petals in recessed soil)
           // ON LEFT BENCH:
           // Potted coral pink geranium
-          pCyl('ceramic', -0.32 * width, 0.22 * height + 3, -0.28 * depth, 15, 6, '#c26d38');
-          pSphere('foliage', -0.32 * width, 0.22 * height + 8, -0.28 * depth, 16, '#15803d');
-          pSphere('ceramic', -0.32 * width, 0.22 * height + 14, -0.28 * depth, 6, '#f43f5e');
+          let sy = pPot(-0.32 * width, 0.22 * height + 3, -0.28 * depth, 15, 6, '#c26d38');
+          addLeafRosette(-0.32, sy, -0.28, 6.2, '#2d6b26', '#4d9134', 7, 1.1, false);
+          addFlower(-0.32, sy, sy + 7 / height, -0.28, 4.4, '#f43f5e', 'geranium', false);
           // Potted scarlet red geranium
-          pCyl('ceramic', -0.32 * width, 0.22 * height + 3, 0.10 * depth, 15, 6, '#c26d38');
-          pSphere('foliage', -0.32 * width, 0.22 * height + 8, 0.10 * depth, 16, '#166534');
-          pSphere('ceramic', -0.32 * width, 0.22 * height + 14, 0.10 * depth, 6, '#ef4444');
+          sy = pPot(-0.32 * width, 0.22 * height + 3, 0.10 * depth, 15, 6, '#c26d38');
+          addLeafRosette(-0.32, sy, 0.10, 6.2, '#286122', '#478a30', 7, 2.2, false);
+          addFlower(-0.32, sy, sy + 7 / height, 0.10, 4.4, '#ef4444', 'geranium', false);
           // English purple lavender pot
-          pCyl('ceramic', -0.32 * width, 0.22 * height + 3, -0.08 * depth, 14, 6, '#c26d38');
-          pSphere('foliage', -0.32 * width, 0.22 * height + 8, -0.08 * depth, 14, '#3b7a57');
-          pCyl('fabric', -0.32 * width, 0.22 * height + 13, -0.08 * depth, 7, 6, '#a855f7');
+          sy = pPot(-0.32 * width, 0.22 * height + 3, -0.08 * depth, 14, 6, '#c26d38');
+          addLeafRosette(-0.32, sy, -0.08, 5.4, '#50704c', '#74986e', 6, 3.3, false);
+          addFlower(-0.32, sy, sy + 7.5 / height, -0.08, 3.8, '#8b5cf6', 'lavender', false);
+          addFlower(-0.32 + 2 / width, sy, sy + 6.5 / height, -0.08 + 2 / depth, 3.4, '#a855f7', 'lavender', true);
           // Spreading lush Boston fern
-          pCyl('ceramic', -0.32 * width, 0.22 * height + 3, 0.28 * depth, 16, 6, '#c26d38');
-          pSphere('foliage', -0.32 * width, 0.22 * height + 9, 0.28 * depth, 20, '#15803d');
+          sy = pPot(-0.32 * width, 0.22 * height + 3, 0.28 * depth, 16, 6, '#c26d38');
+          for (let f = 0; f < 6; f++) {
+            const fa = f * 1.047;
+            pSprig(-0.32 * width + Math.cos(fa) * 3.5, sy * height + 3.5, 0.28 * depth + Math.sin(fa) * 3.5, 9.0, 0.55, fa, 0.2, f % 2 ? '#3f7d2c' : '#549636', f % 3, f > 3);
+          }
           // Vintage hammered copper watering can with brass rose
           pCyl('metal', -0.32 * width, 0.22 * height + 4.5, 0.38 * depth, 13, 9, '#b45309', true);
           pCyl('metal', -0.32 * width, 0.22 * height + 10, 0.38 * depth, 4, 3, '#f59e0b', true);
@@ -7034,16 +7186,16 @@ F.builder = function (group) {
 
           // ON LEFT UPPER SHELF:
           // Blooming magenta orchid in white ceramic pot
-          pCyl('ceramic', -0.41 * width, 0.32 * height + 3, -0.20 * depth, 10, 6, '#f8fafc');
-          pCyl('metal', -0.41 * width, 0.32 * height + 8, -0.20 * depth, 1.5, 7, '#166534');
-          pSphere('ceramic', -0.41 * width, 0.32 * height + 13, -0.20 * depth, 6, '#ec4899');
+          sy = pPot(-0.41 * width, 0.32 * height + 3, -0.20 * depth, 10, 6, '#f8fafc');
+          addLeafRosette(-0.41, sy, -0.20, 4.2, '#2d6326', '#427d32', 4, 4.4, true);
+          addFlower(-0.41, sy, sy + 8 / height, -0.20, 3.2, '#ec4899', 'rose', true);
           // African violet in sky-blue pot
-          pCyl('ceramic', -0.41 * width, 0.32 * height + 2.5, 0.00 * depth, 10, 5, '#38bdf8');
-          pSphere('foliage', -0.41 * width, 0.32 * height + 6.5, 0.00 * depth, 11, '#15803d');
-          pSphere('ceramic', -0.41 * width, 0.32 * height + 10.5, 0.00 * depth, 5, '#8b5cf6');
+          sy = pPot(-0.41 * width, 0.32 * height + 2.5, 0.00 * depth, 10, 5, '#38bdf8');
+          addLeafRosette(-0.41, sy, 0.00, 4.4, '#295e24', '#3f7d2c', 6, 5.5, true);
+          addFlower(-0.41, sy, sy + 4.5 / height, 0.00, 3.0, '#8b5cf6', 'daisy', true);
           // Miniature jade plant
-          pCyl('ceramic', -0.41 * width, 0.32 * height + 2.5, 0.18 * depth, 10, 5, '#c26d38');
-          pSphere('foliage', -0.41 * width, 0.32 * height + 7, 0.18 * depth, 11, '#22c55e');
+          sy = pPot(-0.41 * width, 0.32 * height + 2.5, 0.18 * depth, 10, 5, '#c26d38');
+          pSprig(-0.41 * width, sy * height + 3.0, 0.18 * depth, 6.2, 0.1, 0.8, 0.15, '#468a32', 0, true);
 
           // UNDER LEFT BENCH:
           // Stack of 3 nested terracotta pots
@@ -7055,23 +7207,27 @@ F.builder = function (group) {
           box('soil', -0.34, 0.155, 0.12, 0.10, 0.02, 0.14, '#3e2723');
 
           // ON RIGHT BENCH:
-          // Seedling propagation flat with bright lime-green sprouts
+          // Seedling propagation flat with crisp green sprout leaves
           box('dark', 0.32, 0.24, -0.28, 0.16, 0.020, 0.22, '#181b20');
           box('soil', 0.32, 0.25, -0.28, 0.14, 0.010, 0.20, '#451a03');
-          box('foliage', 0.32, 0.265, -0.28, 0.12, 0.014, 0.18, '#84cc16');
-          // Staked tomato vine with ripe red tomatoes
-          pCyl('ceramic', 0.32 * width, 0.22 * height + 3, -0.06 * depth, 16, 6, '#c26d38');
-          pCyl('wood', 0.32 * width, 0.22 * height + 13, -0.06 * depth, 2, 20, '#78350f');
-          pSphere('foliage', 0.32 * width, 0.22 * height + 12, -0.06 * depth, 18, '#16a34a');
-          pSphere('ceramic', 0.32 * width + 4, 0.22 * height + 10, -0.06 * depth + 3, 5, '#ef4444');
-          pSphere('ceramic', 0.32 * width - 4, 0.22 * height + 14, -0.06 * depth - 2, 5, '#ef4444');
-          pSphere('ceramic', 0.32 * width + 2, 0.22 * height + 17, -0.06 * depth + 3, 4.5, '#ef4444');
+          for (let sp = -1; sp <= 1; sp++) {
+            pSprig(0.32 * width, 0.26 * height + 1.5, (-0.28 + sp * 0.06) * depth, 5.2, 0.2, sp * 1.1, 0, '#6db338', Math.abs(sp), true);
+          }
+          // Staked tomato vine with real compound leaf sprays & ripe cherry tomatoes
+          sy = pPot(0.32 * width, 0.22 * height + 3, -0.06 * depth, 16, 6, '#c26d38');
+          pCyl('wood', 0.32 * width, 0.22 * height + 12, -0.06 * depth, 1.5, 17, '#78350f');
+          for (let i = 0; i < 4; i++) {
+            pSprig(0.32 * width + Math.cos(i * 1.6) * 2.5, (sy + 0.04 + i * 0.03) * height, -0.06 * depth + Math.sin(i * 1.6) * 2.5, 7.6, 0.3, i * 1.6, 0.15, i % 2 ? '#3a7a29' : '#4e9134', i % 3, i > 1);
+          }
+          pSphere('ceramic', 0.32 * width + 3.5, 0.22 * height + 10, -0.06 * depth + 2.5, 3.6, '#ef4444');
+          pSphere('ceramic', 0.32 * width - 3.5, 0.22 * height + 13, -0.06 * depth - 2.0, 3.6, '#dc2626');
+          pSphere('ceramic', 0.32 * width + 1.5, 0.22 * height + 15.5, -0.06 * depth + 2.5, 3.2, '#ef4444');
           // Glazed ceramic pot with culinary basil & rosemary
-          pCyl('ceramic', 0.32 * width, 0.22 * height + 3, 0.12 * depth, 16, 6, '#e2ddd6');
-          pSphere('foliage', 0.32 * width, 0.22 * height + 9, 0.12 * depth, 17, '#22c55e');
+          sy = pPot(0.32 * width, 0.22 * height + 3, 0.12 * depth, 16, 6, '#e2ddd6');
+          addLeafRosette(0.32, sy, 0.12, 6.4, '#367529', '#5aa13c', 7, 6.6, false);
           // Victorian glass bell jar cloche covering tender sprout on saucer
           pCyl('ceramic', 0.32 * width, 0.22 * height + 2, 0.28 * depth, 15, 2, '#e2ddd6');
-          pSphere('foliage', 0.32 * width, 0.22 * height + 4.5, 0.28 * depth, 6, '#84cc16');
+          pSprig(0.32 * width, 0.22 * height + 4.5, 0.28 * depth, 4.4, 0.2, 0.4, 0, '#74bd3b', 0, true);
           pCyl('glass', 0.32 * width, 0.22 * height + 6.5, 0.28 * depth, 13, 8, glassCol);
           pSphere('glass', 0.32 * width, 0.22 * height + 11.5, 0.28 * depth, 6, glassCol);
           // Amber glass mister bottle with brass thumb lever
@@ -7079,20 +7235,24 @@ F.builder = function (group) {
           pCyl('metal', 0.32 * width, 0.22 * height + 8, 0.38 * depth, 3, 3, '#f59e0b', true);
 
           // ON RIGHT UPPER SHELF:
-          // Round ball golden barrel cactus with yellow bloom
-          pCyl('ceramic', 0.41 * width, 0.32 * height + 2.5, -0.22 * depth, 10, 5, '#c26d38');
-          pSphere('foliage', 0.41 * width, 0.32 * height + 6.5, -0.22 * depth, 10, '#15803d');
-          pSphere('ceramic', 0.41 * width, 0.32 * height + 11, -0.22 * depth, 4, '#f59e0b');
+          // Round ball golden barrel cactus with yellow bloom seated flush on crown
+          sy = pPot(0.41 * width, 0.32 * height + 2.5, -0.22 * depth, 10, 5, '#c26d38');
+          pSphere('foliage', 0.41 * width, sy * height + 3.5, -0.22 * depth, 8.5, '#15803d');
+          addFlower(0.41, sy + 5.0 / height, sy + 7.2 / height, -0.22, 2.4, '#f59e0b', 'daisy', true);
           // Blue-green echeveria rosette succulent
-          pCyl('ceramic', 0.41 * width, 0.32 * height + 2.5, -0.05 * depth, 10, 5, '#e2ddd6');
-          pSphere('foliage', 0.41 * width, 0.32 * height + 6, -0.05 * depth, 11, '#0d9488');
-          // Aloe vera with pointed foliage
-          pCyl('ceramic', 0.41 * width, 0.32 * height + 2.5, 0.12 * depth, 10, 5, '#c26d38');
-          pCone('foliage', 0.41 * width, 0.32 * height + 7, 0.12 * depth, 9, 8, '#15803d');
-          // Trailing string-of-pearls pot
-          pCyl('ceramic', 0.41 * width, 0.32 * height + 2.5, 0.26 * depth, 10, 5, '#f8fafc');
-          pSphere('foliage', 0.41 * width, 0.32 * height + 6, 0.26 * depth, 11, '#84cc16');
-          pCyl('foliage', 0.41 * width - 2, 0.32 * height + 2, 0.26 * depth, 4, 7, '#65a30d');
+          sy = pPot(0.41 * width, 0.32 * height + 2.5, -0.05 * depth, 10, 5, '#e2ddd6');
+          addLeafRosette(0.41, sy, -0.05, 4.6, '#1f7a70', '#38a395', 7, 7.7, true);
+          // Aloe vera with pointed upward succulent blades
+          sy = pPot(0.41 * width, 0.32 * height + 2.5, 0.12 * depth, 10, 5, '#c26d38');
+          for (let ab = 0; ab < 5; ab++) {
+            const aa = ab * 1.257;
+            partYXZ('snakeBlade', 'leaf_cards', 0.41 + Math.cos(aa) * 1.5 / width, sy, 0.12 + Math.sin(aa) * 1.5 / depth,
+              2.2 / width, 7.5 / height, 2.2 / depth, 0.30, aa, 0, ab % 2 ? '#2c7036' : '#3d8746', true);
+          }
+          // Trailing string-of-pearls pot with cascading vines (no green cylinder!)
+          sy = pPot(0.41 * width, 0.32 * height + 2.5, 0.26 * depth, 10, 5, '#f8fafc');
+          addLeafRosette(0.41, sy, 0.26, 4.4, '#54962c', '#7ac43b', 6, 8.8, true);
+          addTrailingVine(0.41 - 2 / width, sy, 0.26, -1, 0.1, 6.0, '#62ad32', 9.1, true, sy + 1 / height);
 
           // Wall-mounted brass thermometer & hygrometer dial
           pCyl('metal', -0.19 * width, 0.46 * height, 0.47 * depth, 7, 2, '#f59e0b', true);
@@ -7109,22 +7269,24 @@ F.builder = function (group) {
           boxSlope('metal', -0.32, eaveY, tz, 0, (eaveY + ridgeY) / 2 + 0.03, tz, 0.014, 0.014, frameCol);
           boxSlope('metal', 0, (eaveY + ridgeY) / 2 + 0.03, tz, 0.32, eaveY, tz, 0.014, 0.014, frameCol);
 
-          // Suspended macrame hanging baskets trailing ivy & pothos (suspended cleanly below tie beam)
+          // Suspended macrame hanging baskets with 3-cord ropes, smooth hollow pots, leaf crowns & cascading ivy vines
           const beamY = eaveY * height;
           const potY = Math.max(9, beamY - 12);
-          const cordY = (beamY + potY) * 0.5;
-          const cordH = Math.max(4, beamY - potY - 2);
-          const ivyY = potY + 3.5;
-          const trailY = potY - 4.0;
-          pCyl('dark', -0.12 * width, cordY, tz * depth, 1.0, cordH, '#d4b483', true);
-          pCyl('ceramic', -0.12 * width, potY, tz * depth, 12, 4.5, '#c26d38');
-          pSphere('foliage', -0.12 * width, ivyY, tz * depth, 10, '#4ade80');
-          pCyl('foliage', -0.12 * width, trailY, tz * depth, 4, 5, '#22c55e');
-
-          pCyl('dark', 0.12 * width, cordY, tz * depth, 1.0, cordH, '#d4b483', true);
-          pCyl('ceramic', 0.12 * width, potY, tz * depth, 12, 4.5, '#c26d38');
-          pSphere('foliage', 0.12 * width, ivyY, tz * depth, 10, '#22c55e');
-          pCyl('foliage', 0.12 * width, trailY, tz * depth, 4, 5, '#16a34a');
+          for (const bxN of [-0.12, 0.12]) {
+            const bpx = bxN * width, bpz = tz * depth;
+            for (let c = 0; c < 3; c++) {
+              const ca = c * (Math.PI * 2 / 3);
+              partSlope('cylinderX', 'wood', bxN, eaveY, tz,
+                bxN + (Math.cos(ca) * 4.8) / width, (potY + 2) / height, tz + (Math.sin(ca) * 4.8) / depth,
+                0.55 / height, 0.55 / depth, '#d4b483', true);
+            }
+            const sy = pPot(bpx, potY, bpz, 12, 5.2, '#c26d38');
+            addLeafRosette(bxN, sy, tz, 5.6, '#347528', '#5aa638', 7, bxN * 17 + tz * 9, false);
+            pSprig(bpx, sy * height + 3.5, bpz, 7.6, 0.2, bxN * 10, 0.1, '#4c9432', 0, true);
+            for (const [dx, dz, sd] of [[0, 1, 1.3], [-0.9, -0.5, 2.7], [0.9, -0.5, 4.1]]) {
+              addTrailingVine(bxN + dx * (2 / width), sy, tz + dz * (2 / depth), dx, dz, 8.0, '#468a30', sd, true, (potY + 2.6) / height);
+            }
+          }
         }
 
         // Central vintage brass & glass hanging pendant grow lamp
@@ -7132,12 +7294,15 @@ F.builder = function (group) {
         pCone('metal', 0, eaveY * height + 2, 0, 20, 6, '#1e293b', true); // industrial enamel shade
         pSphere('glow', 0, eaveY * height, 0, 8, '#fef08a'); // warm glowing light bulb
 
-        // 10. Climbing English Ivy Winding Up the 4 Corner Iron Columns
+        // 10. Climbing English Ivy Winding Organically Up the 4 Corner Iron Columns
         for (const [ix, iz] of [[-0.47, -0.47], [0.47, -0.47], [-0.47, 0.47], [0.47, 0.47]]) {
-          pSphere('foliage', ix * width, 8, iz * depth, 12, '#15803d');
-          pSphere('foliage', ix * width, 18, iz * depth, 11, '#166534');
-          pSphere('foliage', ix * width, 28, iz * depth, 10, '#15803d');
-          pSphere('foliage', ix * width, eaveY * height - 2, iz * depth, 12, '#16a34a');
+          const sxSign = ix < 0 ? 1 : -1, szSign = iz < 0 ? 1 : -1;
+          partSlope('cylinderX', 'plaster', ix, 0.04, iz, ix + sxSign * 2 / width, eaveY - 0.02, iz + szSign * 2 / depth, 0.65 / height, 0.65 / depth, '#4b6e2c', true);
+          for (let lv = 0; lv < 5; lv++) {
+            const pyPx = 6 + lv * ((eaveY * height - 8) / 4);
+            const ang = lv * 1.4 + (ix > 0 ? 1.2 : 0) + (iz > 0 ? 0.8 : 0);
+            pSprig(ix * width + sxSign * 2.5, pyPx, iz * depth + szSign * 2.5, 7.8, 0.3, ang, (lv % 2 ? 0.25 : -0.25), lv % 2 ? '#2e6b25' : '#458732', lv % 3, lv > 2);
+          }
         }
       } else if (/^scarecrow$/i.test(t)) {
         // Classic Burlap & Straw Garden Scarecrow on Timber Cross-Pole with Floppy Hat (1x1)
@@ -8055,32 +8220,30 @@ F.builder = function (group) {
 
       /* ---------------- DECORATIVE INDOOR BOTANICALS (8 ITEMS) ---------------- */
       } else if (/^plsnake$/i.test(t)) {
-        // Potted Sansevieria Snake Plant in PLANED Frosted Imitation Stone Pot
-        const potFinishes = ['#eceae4', '#22252a', '#4c5055', '#9d948a'];
-        const pCol = potFinishes[(it && (it.v || 0) % 4) || 0];
-        const speck = ((it && (it.v || 0) % 4) || 0) >= 2;
-        cyl('ceramic', 0, 0.12, 0, 0.40, 0.22, 0.40, HP.shade(pCol, 0.92));
-        cyl('ceramic', 0, 0.34, 0, 0.54, 0.26, 0.54, pCol);
-        cyl('ceramic', 0, 0.47, 0, 0.56, 0.04, 0.56, HP.shade(pCol, 1.06));
-        if (speck) {
-          for (let s = 0; s < 8; s++) {
-            const sa = s * 0.785;
-            box('stone', Math.cos(sa) * 0.26, 0.34 + (s % 3) * 0.04, Math.sin(sa) * 0.26, 0.025, 0.025, 0.025, '#cbd5e1');
-          }
+        // Botanical Sansevieria Snake Plant in Smooth Planed Pot with Recessed Soil & Tapered Twisted 3D Sword Blades
+        const soilY = addPlanedPot(0.45, 0.56, (it && (it.v || 0) % 4) || 0);
+        for (const [sx, sz, sd, sc] of [[-0.08, 0.08, 0.055, '#8a8275'], [0.09, 0.06, 0.050, '#9e978b'], [-0.02, -0.09, 0.048, '#5c554c'], [0.05, -0.07, 0.044, '#736c62']]) {
+          part('sphere', 'stone', sx, soilY + 0.008, sz, sd, 0.024, sd, sc, true);
         }
-        cyl('soil', 0, 0.49, 0, 0.48, 0.06, 0.48, '#382218');
-        for (let b = 0; b < 9; b++) {
-          const bang = b * 0.698;
-          const rad = (b % 2 === 0 ? 0.06 : 0.13);
-          const bx = Math.cos(bang) * rad, bz = Math.sin(bang) * rad;
-          const bh = 0.28 + (b % 3) * 0.09 + (b % 2) * 0.04;
-          const bladeW = 0.095 - (b % 3) * 0.012;
-          const pitch = -Math.sin(bang) * 0.10, roll = Math.cos(bang) * 0.10;
-          const cy = 0.48 + bh * 0.42;
-          const folCol = b % 2 === 0 ? '#15803d' : '#166534';
-          partRotEuler('box', 'foliage', bx, cy, bz, bladeW, bh, 0.022, pitch, bang, roll, folCol);
-          partRotEuler('box', 'foliage', bx * 1.15, cy + bh * 0.50, bz * 1.15, bladeW * 0.55, bh * 0.22, 0.016, pitch, bang, roll, '#22c55e');
-          partRotEuler('box', 'foliage', bx, cy, bz, bladeW + 0.008, bh * 0.94, 0.015, pitch, bang, roll, '#eab308');
+        const blades = [
+          [ 0.00,  0.00, 0.58, 7.6,  0.05, 0.2, '#245420', true,  false],
+          [-0.05,  0.02, 0.53, 7.2, -0.11, 1.3, '#346e2e', true,  false],
+          [ 0.06, -0.02, 0.54, 7.2,  0.14, 2.4, '#418038', true,  false],
+          [-0.03, -0.06, 0.48, 6.8,  0.12, 3.6, '#214a1c', true,  false],
+          [ 0.07,  0.06, 0.46, 6.8,  0.20, 4.7, '#326b2c', true,  false],
+          [-0.10, -0.02, 0.42, 6.4,  0.24, 5.8, '#3f7c36', true,  false],
+          [ 0.01,  0.09, 0.41, 6.2,  0.26, 0.7, '#2b6126', true,  false],
+          [-0.08,  0.08, 0.37, 5.8,  0.28, 1.9, '#498c3e', true,  true],
+          [ 0.11, -0.07, 0.39, 6.0,  0.27, 2.9, '#2f6629', true,  true],
+          [-0.02, -0.11, 0.36, 5.6,  0.29, 4.1, '#397532', true,  true],
+          [ 0.10,  0.01, 0.43, 6.2,  0.22, 5.1, '#255220', false, true],
+          [-0.09, -0.08, 0.34, 5.4,  0.30, 0.1, '#47883c', true,  true]
+        ];
+        for (const [bx, bz, bh, bwPx, lean, yaw, folCol, hasGoldEdge, det] of blades) {
+          partYXZ('snakeBlade', 'leaf_cards', bx, soilY - 0.01, bz, bwPx / width, bh, bwPx / depth, lean, yaw, 0, folCol, det);
+          if (hasGoldEdge) {
+            partYXZ('snakeEdge', 'leaf_cards', bx, soilY - 0.01, bz, bwPx / width, bh, bwPx / depth, lean, yaw, 0, '#d8ca52', det);
+          }
         }
 
       } else if (/^plmonstera$/i.test(t)) {
