@@ -3,8 +3,37 @@
    HP.status, HP.updateUndoButtons (called from tools.js / save.js). */
 (function () {
 const $ = s => document.querySelector(s);
+const ic = id => `<svg class="ic" aria-hidden="true"><use href="#i-${id}"/></svg>`;
 
-/* ---------- status bar ---------- */
+/* ---------- local UI preferences (recent floors, recent/fav furniture, theme) ---------- */
+function readList(key) {
+  try { const a = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(a) ? a : []; }
+  catch (_) { return []; }
+}
+function pushRecent(key, val, max) {
+  if (!val) return;
+  const list = [val, ...readList(key).filter(x => x !== val)].slice(0, max || 6);
+  try { localStorage.setItem(key, JSON.stringify(list)); } catch (_) {}
+}
+const favItems = new Set(readList('hp_fav_items'));
+function toggleFavItem(id) {
+  if (favItems.has(id)) favItems.delete(id);
+  else favItems.add(id);
+  try { localStorage.setItem('hp_fav_items', JSON.stringify([...favItems])); } catch (_) {}
+}
+function getThemePref() {
+  try { return localStorage.getItem('hp_theme') || 'light'; } catch (_) { return 'light'; }
+}
+function applyTheme(mode) {
+  try { localStorage.setItem('hp_theme', mode); } catch (_) {}
+  let resolved = mode;
+  if (mode === 'auto' && typeof window.matchMedia === 'function') {
+    resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.dataset.theme = resolved === 'dark' ? 'dark' : 'light';
+}
+
+/* ---------- status bar & header sync ---------- */
 HP.status = function (m) {
   if (!m || m === HP._status) return;
   HP._status = m;
@@ -15,19 +44,63 @@ HP.updateZoomUI = function () {
   const el = $('#zoom-val'); if (el) el.textContent = Math.round(HP.camera.zoom * 100) + '%';
 };
 HP.updateFloorUI = function () {
-  const t = 'Floor ' + (HP.state.level + 1) + '/' + HP.state.levels.length;
-  const a = $('#floor-val'), b = $('#st-floor');
-  if (a) a.textContent = t; if (b) b.textContent = t;
+  const n = HP.state.levels.length, lvl = HP.state.level + 1;
+  const full = 'Floor ' + lvl + '/' + n;
+  const short = n > 1 ? (lvl + '/' + n) : '1F';
+  const a = $('#floor-val'), b = $('#st-floor'), fc = $('#floor-ctrl');
+  if (a) {
+    const sp = a.querySelector('span');
+    if (sp) sp.textContent = short; else a.textContent = short;
+    a.setAttribute('aria-label', full + ' — open floor menu');
+  }
+  if (fc) fc.classList.toggle('single', n <= 1);
+  if (b) b.textContent = full;
   const del = $('#floor-del');
-  if (del) del.disabled = HP.state.levels.length <= 1;
+  if (del) del.disabled = n <= 1;
+  const list = $('#floor-list');
+  if (list) {
+    list.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('role', 'menuitemradio');
+      const cur = i === HP.state.level;
+      btn.setAttribute('aria-checked', cur ? 'true' : 'false');
+      if (cur) btn.className = 'on';
+      btn.innerHTML = (cur ? ic('check') : '<span style="width:14px;display:inline-block"></span>') + `<span>Floor ${i + 1}</span>`;
+      btn.onclick = () => {
+        const fm = $('#floor-menu'), fv = $('#floor-val');
+        if (fm) fm.classList.add('hidden');
+        if (fv) fv.setAttribute('aria-expanded', 'false');
+        HP.setLevel(i);
+      };
+      list.appendChild(btn);
+    }
+  }
 };
 HP.zoomBtn = function (d) {
   const z = Math.max(HP.MIN_ZOOM, Math.min(HP.MAX_ZOOM, HP.camera.zoom * (d > 0 ? 1.25 : 0.8)));
   HP.camera.zoom = z; (HP.markCamDirty || HP.markDirty)(); HP.updateZoomUI();
 };
+HP.fitHouse = function () {
+  const fit = Math.min(HP.canvas.clientWidth / (HP.GRID_W * HP.CELL + 120),
+                       HP.canvas.clientHeight / (HP.GRID_H * HP.CELL + 160));
+  HP.camera.zoom = Math.max(HP.MIN_ZOOM, Math.min(1.2, fit));
+  HP.camera.x = HP.GRID_W * HP.CELL / 2;
+  HP.camera.y = HP.GRID_H * HP.CELL / 2;
+  (HP.markCamDirty || HP.markDirty)();
+  HP.updateZoomUI();
+  HP.status('Centered house');
+};
+function syncGridUI() {
+  const on = !!HP.showGrid;
+  const st = $('#st-grid'); if (st) { st.textContent = 'Grid: ' + (on ? 'ON' : 'OFF'); st.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  const b = $('#btn-grid'); if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  const gm = $('#btn-grid-menu'); if (gm) gm.innerHTML = ic('gridlines') + 'Grid: ' + (on ? 'ON' : 'OFF');
+}
 HP.toggleGrid = function () {
   HP.showGrid = !HP.showGrid; HP.invalidateRegions(); HP.saveState();
-  const el = $('#st-grid'); if (el) el.textContent = 'Grid: ' + (HP.showGrid ? 'ON' : 'OFF');
+  syncGridUI();
 };
 function markAutosaved() {
   const el = $('#st-save');
@@ -36,24 +109,96 @@ function markAutosaved() {
 const _saveState = HP.saveState;
 HP.saveState = function () { _saveState(); markAutosaved(); };
 
-/* ---------- mobile inspector drawer ---------- */
+const _updateUndo = HP.updateUndoButtons;
+HP.updateUndoButtons = function () {
+  if (_updateUndo) _updateUndo();
+  const bu = $('#btn-undo'), br = $('#btn-redo');
+  const du = $('#td-undo'), dr = $('#td-redo');
+  if (du && bu) du.disabled = !!bu.disabled;
+  if (dr && br) dr.disabled = !!br.disabled;
+};
+
+/* ---------- native <dialog> helpers with closedby light-dismiss fallback ---------- */
+function wireDialogLightDismiss(dlg) {
+  if (!dlg || dlg._wiredLightDismiss) return;
+  dlg._wiredLightDismiss = true;
+  dlg.addEventListener('close', () => {
+    dlg.classList.add('hidden');
+    dlg.returnValue = '';
+  });
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    let outsideDown = false;
+    const isOutside = e => {
+      const box = dlg.firstElementChild ? dlg.firstElementChild.getBoundingClientRect() : dlg.getBoundingClientRect();
+      return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+    };
+    dlg.addEventListener('pointerdown', e => { outsideDown = isOutside(e); });
+    dlg.addEventListener('pointerup', e => { if (outsideDown && isOutside(e)) closeModal(dlg); outsideDown = false; });
+  }
+}
+function openModal(dlg) {
+  if (!dlg) return;
+  wireDialogLightDismiss(dlg);
+  dlg.classList.remove('hidden');
+  if (typeof dlg.showModal === 'function') {
+    if (!dlg.open) dlg.showModal();
+  }
+}
+function closeModal(dlg) {
+  if (!dlg) return;
+  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  dlg.classList.add('hidden');
+}
+HP.openModal = openModal;
+HP.closeModal = closeModal;
+
+/* ---------- mobile inspector drawer & touch toast ---------- */
+let touchToastTimer = null;
+function showTouchToast(txt) {
+  if (!txt || window.innerWidth > 820 && !(HP.graphics3d && HP.graphics3d.touch)) return;
+  const el = $('#touch-toast');
+  if (!el) return;
+  el.textContent = txt;
+  el.classList.remove('hidden');
+  clearTimeout(touchToastTimer);
+  touchToastTimer = setTimeout(() => el.classList.add('hidden'), 2300);
+}
 function syncToolRailActive() {
   const insp = $('#inspector');
   const openSettings = insp && insp.dataset.sec === 'settings' &&
     (insp.classList.contains('open') || window.innerWidth > 820);
   const activeKey = openSettings ? 'settings' : HP.tool;
-  document.querySelectorAll('#toolrail .tool').forEach(b =>
-    b.classList.toggle('active', b.dataset.tool === activeKey));
+  document.querySelectorAll('#toolrail .tool').forEach(b => {
+    const on = b.dataset.tool === activeKey;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+function updateSheetHeaderTitle() {
+  const t = $('#insp-sheet-title');
+  if (!t) return;
+  const sec = ($('#inspector') && $('#inspector').dataset.sec) || 'generic';
+  const map = { furniture: 'Catalog', floor: 'Flooring', wall: 'Walls', door: 'Doors', window: 'Windows', fence: 'Fences', settings: 'Setup' };
+  const editVis = $('#edit-panel') && !$('#edit-panel').classList.contains('hidden');
+  t.textContent = editVis ? ($('#edit-title')?.textContent || 'Properties') : (map[sec] || 'Inspector');
 }
 function openInspector() {
-  $('#inspector').classList.add('open');
+  const insp = $('#inspector');
+  insp.classList.add('open');
   document.body.classList.add('insp-open');
+  const fab = $('#catalog-fab');
+  if (fab) fab.setAttribute('aria-expanded', 'true');
+  updateSheetHeaderTitle();
   syncToolRailActive();
 }
 function closeInspector() {
   const insp = $('#inspector');
-  insp.classList.remove('open');
+  insp.classList.remove('open', 'expanded');
   document.body.classList.remove('insp-open');
+  const fab = $('#catalog-fab');
+  if (fab) fab.setAttribute('aria-expanded', 'false');
+  const exp = $('#insp-expand-btn');
+  if (exp) exp.setAttribute('aria-pressed', 'false');
   if (insp.dataset.sec === 'settings') {
     insp.dataset.sec = SEC_FOR[HP.tool] || 'generic';
   }
@@ -62,35 +207,44 @@ function closeInspector() {
 
 /* ---------- generic choice dialog ---------- */
 function showDialog({ title, desc, buttons }) {
+  const dlg = $('#dialog-overlay');
   $('#dialog-title').textContent = title;
   $('#dialog-desc').textContent = desc || '';
   const box = $('#dialog-buttons');
   box.innerHTML = '';
   for (const b of buttons) {
     const el = document.createElement('button');
+    el.type = 'button';
     el.className = 'panel-btn' + (b.cls ? ' ' + b.cls : '');
     el.textContent = b.label;
-    el.onclick = () => { $('#dialog-overlay').classList.add('hidden'); if (b.fn) b.fn(); };
+    el.onclick = () => { closeModal(dlg); if (b.fn) b.fn(); };
     box.appendChild(el);
   }
-  $('#dialog-overlay').classList.remove('hidden');
+  openModal(dlg);
+  const firstSafe = box.querySelector('.panel-btn:not(.danger)') || box.firstElementChild;
+  if (firstSafe) firstSafe.focus();
 }
 HP.showDialog = showDialog;
+HP.openHelp = () => openModal($('#help-dialog'));
 
 /* ---------- tool rail ---------- */
 HP.defaultDoorSwing = HP.defaultDoorSwing || 'in';
 HP.defaultWindowSwing = HP.defaultWindowSwing || 'in';
 const TOOL_HINTS = {
-  select: 'Select furniture or tap any door/window to change opening inside / outside. Tap a room to edit properties.',
-  wall: 'Draw walls between grid lines, or switch to Paint Room / Paint Wall to colour them.',
+  select: 'Select furniture, or tap any door/window/wall/room to edit properties. Left-drag draws a selection box.',
+  wall: 'Draw walls between grid dots, or switch to Paint Room / Paint Wall to colour them.',
   door: 'Tap a wall to place a door (Inside / Outside). Tap an existing door to flip its swing.',
   window: 'Tap a wall to place a window (Inside / Outside). Tap an existing window to flip its swing.',
   fence: 'Pick a fence type, then drag on the plan to draw a fence run of any length.',
   floor: 'Pick a material below, then tap a room to repaint its floor.',
   furniture: 'Pick an item below, then tap the plan to place it.',
-  label: 'Tap a room to rename it.',
+  label: 'Tap a room to rename it (or double-click any room in Select mode).',
   measure: 'Drag between two points to measure distance.',
-  erase: 'Tap a wall segment or furniture to delete it.',
+  erase: 'Tap or drag across walls, fences, paths, or furniture to delete them.',
+};
+const TOOL_NAMES = {
+  select: 'Select', wall: 'Wall', door: 'Door', window: 'Window', fence: 'Fence',
+  floor: 'Floor', furniture: 'Items', label: 'Label', measure: 'Ruler', erase: 'Delete', settings: 'Setup'
 };
 function setTool(t) {
   const insp = $('#inspector');
@@ -110,6 +264,11 @@ function setTool(t) {
   if (HP.tool && HP.tools && HP.tools[HP.tool] && HP.tools[HP.tool].cancel && t !== HP.tool) {
     HP.tools[HP.tool].cancel();
   }
+  if (t !== HP.tool && t !== 'select' && t !== 'settings') {
+    HP.selected = null; HP.selectedSet = []; HP.selectedRoom = null;
+    HP.selectedWall = null; HP.selectedFeature = null;
+  }
+  if (t !== 'select') HP.touchBoxMode = false;
   if (t === HP.tool && SEC_FOR[t]) {
     if (insp.dataset.sec === 'settings') {
       insp.dataset.sec = SEC_FOR[t];
@@ -119,18 +278,20 @@ function setTool(t) {
     }
     if (insp.classList.contains('open')) closeInspector(); else openInspector();
     return;
-  }   // 2nd tap toggles the panel
+  }   // 2nd tap toggles the drawer on mobile
   HP.tool = t;
   HP.measureLine = null;
   HP.linkPick = null;
-  HP.status(TOOL_HINTS[t] || 'Ready');
+  const hintMsg = TOOL_HINTS[t] || 'Ready';
+  HP.status(hintMsg);
+  showTouchToast((TOOL_NAMES[t] || t) + ' — ' + hintMsg);
   if (SEC_FOR[t]) {
     insp.dataset.sec = SEC_FOR[t];
     openInspector();
   } else {
     closeInspector();
-  }   // drawer only for tools with a panel
-  if (t === 'furniture') $('#insp-catalog-sec').scrollIntoView({ block: 'start' });
+  }
+  insp.scrollTop = 0;
   syncToolRailActive();
   HP.markDirty();
   refreshInspector();
@@ -140,6 +301,7 @@ HP.setTool = setTool;
 /* ---------- inspector: top section ---------- */
 function btn(label, cls, fn) {
   const b = document.createElement('button');
+  b.type = 'button';
   b.className = 'ibtn' + (cls ? ' ' + cls : '');
   b.innerHTML = label; b.onclick = fn;
   return b;
@@ -154,6 +316,7 @@ function treehouseControlsUI(container, def, activeV, curW, curH, onStyle, onSiz
   sWrap.className = 'seg wrap';
   names.forEach((nm, vi) => {
     const b = document.createElement('button');
+    b.type = 'button';
     b.className = 'seg-btn' + (vi === (activeV || 0) ? ' on' : '');
     b.textContent = nm;
     b.onclick = () => onStyle(vi);
@@ -169,6 +332,7 @@ function treehouseControlsUI(container, def, activeV, curW, curH, onStyle, onSiz
   szWrap.className = 'seg wrap';
   for (const s of [3, 4, 5, 6, 7, 8, 9, 10, 12]) {
     const b = document.createElement('button');
+    b.type = 'button';
     b.className = 'seg-btn' + (curW === s && curH === s ? ' on' : '');
     b.textContent = `${s}×${s}`;
     b.title = `${(s / 2).toFixed(1)}m × ${(s / 2).toFixed(1)}m`;
@@ -185,12 +349,31 @@ function placingUI() {
   $('#edit-title').textContent = 'Placing — ' + (p.def.brand ? p.def.brand + ' ' : '') + p.def.name;
   const s = document.createElement('div');
   s.className = 'insp-section';
-  s.innerHTML = `<div class="hint" style="margin-top:0">Tap the floor plan to place it.</div>`;
+  const pw = p.w || p.def.w, ph = p.h || p.def.h;
+  const rotW = (p.rot % 2 === 0) ? pw : ph;
+  const rotH = (p.rot % 2 === 0) ? ph : pw;
+  s.innerHTML = `<div class="hint" style="margin-top:0">Tap or drag on the plan (${(rotW * 0.5).toFixed(1)}m × ${(rotH * 0.5).toFixed(1)}m).</div>`;
   const row = document.createElement('div');
-  row.appendChild(btn('Rotate', '', () => HP.rotateActive()));
-  if (p.def.colors.length > 1) row.appendChild(btn('Style', '', () => HP.cycleVariant()));
-  row.appendChild(btn('Cancel', 'danger', () => HP.cancelPending()));
+  row.className = 'btn-row';
+  row.style.marginTop = '8px';
+  row.appendChild(btn(ic('rotate') + 'Rotate', '', () => { HP.rotateActive(); placingUI(); }));
+  if (p.def.colors.length > 1) row.appendChild(btn('Next Style', '', () => { HP.cycleVariant(); placingUI(); }));
+  row.appendChild(btn(ic('close') + 'Cancel', 'danger', () => HP.cancelPending()));
   s.appendChild(row);
+  if (p.def.colors.length > 1) {
+    const sw = document.createElement('div'); sw.className = 'swatches';
+    p.def.colors.forEach((c, vi) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sw' + (vi === (p.v || 0) ? ' active' : '');
+      b.style.background = c;
+      b.title = 'Colour ' + (vi + 1);
+      b.ariaLabel = 'Variant ' + (vi + 1);
+      b.onclick = () => { p.v = vi; HP.markDirty(); placingUI(); };
+      sw.appendChild(b);
+    });
+    s.appendChild(sw);
+  }
   if (p.def.id === 'treehouse') {
     const cw = p.w || p.def.w, ch = p.h || p.def.h;
     treehouseControlsUI(s, p.def, p.v || 0, cw, ch,
@@ -212,13 +395,15 @@ function itemUI(it) {
   if (isMultiSet) {
     $('#edit-title').textContent = setMembers.length + ' items selected';
     const row = document.createElement('div');
-    row.appendChild(btn('Rotate All', '', () => HP.rotateActive()));
-    row.appendChild(btn('Copy', '', () => HP.duplicateSelected()));
-    row.appendChild(btn('Delete', 'danger', () => HP.deleteSelected()));
+    row.className = 'btn-row';
+    row.appendChild(btn(ic('rotate') + 'Rotate All', '', () => HP.rotateActive()));
+    row.appendChild(btn(ic('copy') + 'Copy', '', () => HP.duplicateSelected()));
+    row.appendChild(btn(ic('trash') + 'Delete', 'danger', () => HP.deleteSelected()));
     s.appendChild(row);
     const sameGroup = setMembers.every(m => m.g && m.g === setMembers[0].g);
     if (!sameGroup) {
       const row2 = document.createElement('div');
+      row2.className = 'btn-row';
       row2.appendChild(btn('Connect Group', '', () => {
         HP.pushUndo();
         const gid = HP.maxGroup ? HP.maxGroup() + 1 : 1;
@@ -227,6 +412,25 @@ function itemUI(it) {
         HP.status('Grouped ' + setMembers.length + ' items together');
       }));
       s.appendChild(row2);
+    }
+    if (HP.alignSelected) {
+      const alField = document.createElement('div');
+      alField.className = 'field';
+      alField.innerHTML = '<label>Align &amp; Distribute</label>';
+      const alRow = document.createElement('div');
+      alRow.className = 'size-row';
+      [
+        ['Left', 'left'], ['Center H', 'cx'], ['Right', 'right'],
+        ['Top', 'top'], ['Middle V', 'cy'], ['Bottom', 'bottom'],
+        ...(setMembers.length >= 3 ? [['Space H', 'distH'], ['Space V', 'distV']] : [])
+      ].forEach(([lbl, md]) => {
+        const ab = btn(lbl, '', () => HP.alignSelected(md));
+        ab.style.padding = '5px 7px';
+        ab.style.fontSize = '11px';
+        alRow.appendChild(ab);
+      });
+      alField.appendChild(alRow);
+      s.appendChild(alField);
     }
     const counts = {};
     for (const m of setMembers) {
@@ -246,12 +450,14 @@ function itemUI(it) {
   const members = HP.groupOf(it);
   $('#edit-title').textContent = (def.brand ? def.brand + ' ' : '') + def.name + (members.length > 1 ? ' ×' + members.length : '');
   const row = document.createElement('div');
-  row.appendChild(btn('Rotate', '', () => HP.rotateActive()));
+  row.className = 'btn-row';
+  row.appendChild(btn(ic('rotate') + 'Rotate', '', () => HP.rotateActive()));
   if (def.colors.length > 1) row.appendChild(btn('Style', '', () => HP.cycleVariant()));
-  row.appendChild(btn('Copy', '', () => HP.duplicateSelected()));
-  row.appendChild(btn('Delete', 'danger', () => HP.deleteSelected()));
+  row.appendChild(btn(ic('copy') + 'Copy', '', () => HP.duplicateSelected()));
+  row.appendChild(btn(ic('trash') + 'Delete', 'danger', () => HP.deleteSelected()));
   s.appendChild(row);
   const row2 = document.createElement('div');
+  row2.className = 'btn-row';
   row2.appendChild(btn('Connect', '', () => HP.connectSelected()));
   if (it.g) row2.appendChild(btn('Disconnect', '', () => HP.disconnectSelected()));
   s.appendChild(row2);
@@ -259,8 +465,9 @@ function itemUI(it) {
     const linked = HP.switchLinks ? HP.switchLinks(it) : [];
     const picking = HP.linkPick && HP.linkPick.source === it && HP.linkPick.kind === 'pick-lights';
     const swRow = document.createElement('div');
+    swRow.className = 'btn-row';
     swRow.style.marginTop = '8px';
-    const pb = btn(picking ? '✓ Done Picking Lights' : '💡 Pick Lights', picking ? 'primary' : '', () => {
+    const pb = btn(picking ? (ic('check') + 'Done Picking Lights') : (ic('bulb') + 'Pick Lights'), picking ? 'primary' : '', () => {
       HP.linkPick = picking ? null : { source: it, kind: 'pick-lights' };
       HP.status(HP.linkPick
         ? 'Green boxes show ceiling lights — tap any to link or unlink, Esc when done'
@@ -287,8 +494,9 @@ function itemUI(it) {
     const sws = HP.lightSwitches ? HP.lightSwitches(it) : [];
     const picking = HP.linkPick && HP.linkPick.source === it && HP.linkPick.kind === 'pick-switch';
     const ltRow = document.createElement('div');
+    ltRow.className = 'btn-row';
     ltRow.style.marginTop = '8px';
-    const pb = btn(picking ? '✓ Done Picking Switch' : '🔌 Pick Switch', picking ? 'primary' : '', () => {
+    const pb = btn(picking ? (ic('check') + 'Done Picking Switch') : (ic('plug') + 'Pick Switch'), picking ? 'primary' : '', () => {
       HP.linkPick = picking ? null : { source: it, kind: 'pick-switch' };
       HP.status(HP.linkPick
         ? 'Green boxes show wall switches — tap a switch to link or unlink, Esc when done'
@@ -308,16 +516,33 @@ function itemUI(it) {
     const editRow = document.createElement('div');
     editRow.style.marginTop = '8px';
     const isGH = it.type === 'greenhouse';
-    const b = btn(isGH ? '🌿 Edit Greenhouse Interior' : '🏡 Edit Treehouse & Deck', 'primary', () => HP.enterInterior(it));
+    const b = btn(ic('home') + (isGH ? 'Edit Greenhouse Interior' : 'Edit Treehouse & Deck'), 'primary', () => HP.enterInterior(it));
     b.style.width = '100%';
-    b.style.fontWeight = '700';
     b.style.padding = '8px 10px';
-    b.style.justifyContent = 'center';
-    b.style.display = 'flex';
-    b.style.alignItems = 'center';
-    b.style.gap = '6px';
     editRow.appendChild(b);
     s.appendChild(editRow);
+  }
+  // Nudge controls (helpful on both phone touch and mouse-only precision)
+  if (HP.nudgeSelected) {
+    const nf = document.createElement('div');
+    nf.className = 'field';
+    const stepM = ((HP.snapStep || 0.5) * 0.5).toFixed(2);
+    nf.innerHTML = `<label>Nudge Position (${stepM}m step)</label>`;
+    const nr = document.createElement('div'); nr.className = 'nudge-pad';
+    const mkNudge = (glyph, aria, dx, dy) => {
+      const nb = btn(glyph, '', () => {
+        const st = HP.snapStep || 0.5;
+        HP.nudgeSelected(dx * st, dy * st);
+      });
+      nb.setAttribute('aria-label', aria);
+      nr.appendChild(nb);
+    };
+    mkNudge(ic('chev-l'), 'Nudge left', -1, 0);
+    mkNudge(ic('up'), 'Nudge up', 0, -1);
+    mkNudge(ic('down'), 'Nudge down', 0, 1);
+    mkNudge(ic('chev-r'), 'Nudge right', 1, 0);
+    nf.appendChild(nr);
+    s.appendChild(nf);
   }
   // size steppers (visual footprint, shown in metres)
   const f = HP.footprint(it);
@@ -342,24 +567,31 @@ function itemUI(it) {
   const defW = it.rot % 2 === 0 ? def.w : def.h;
   const defH = it.rot % 2 === 0 ? def.h : def.w;
   if (f.w !== defW || f.h !== defH) {
-    const rs = btn('<svg class="ic"><use href="#i-reset"/></svg>', '', () => {
+    const rs = btn(ic('reset'), '', () => {
       HP.resizeItem(it, defW - f.w, defH - f.h);
     });
     rs.title = 'Reset size to ' + (defW / 2).toFixed(1) + 'm × ' + (defH / 2).toFixed(1) + 'm';
+    rs.setAttribute('aria-label', 'Reset size');
     sr.appendChild(rs);
   }
   sizeF.appendChild(sr);
   s.appendChild(sizeF);
   if (def.colors.length > 1) {
+    const cf = document.createElement('div'); cf.className = 'field';
+    cf.innerHTML = '<label>Colour Variant</label>';
     const sw = document.createElement('div'); sw.className = 'swatches';
     def.colors.forEach((c, vi) => {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'sw' + (vi === (it.v || 0) ? ' active' : '');
       b.style.background = c;
+      b.title = 'Variant ' + (vi + 1);
+      b.setAttribute('aria-label', 'Colour variant ' + (vi + 1));
       b.onclick = () => { HP.pushUndo(); for (const m of HP.groupOf(it)) m.v = vi; HP.markDirty(); HP.saveState(); itemUI(it); };
       sw.appendChild(b);
     });
-    s.appendChild(sw);
+    cf.appendChild(sw);
+    s.appendChild(cf);
   }
   top.appendChild(s);
 }
@@ -484,49 +716,70 @@ function roomUI() {
   let curCeilStyle = (typeof roomCeil === 'string' ? roomCeil : (roomCeil.style || 'plaster')).toLowerCase();
   let curCeilColor = typeof roomCeil === 'object' ? (roomCeil.color || '') : '';
 
-  s.innerHTML = `<div class="field"><label>Room Name</label>
+  const CEIL_STYLE_DEFS = [
+    ['plaster', 'Plaster', '#f4efe4'], ['coffered', 'Coffered', '#e8e2d5'],
+    ['wood', 'Wood Planks', '#c49c71'], ['beams', 'Beams', '#8c5835'],
+    ['tray', 'Tray', '#f5f0e6'], ['tin', 'Tin Tiles', '#d8dee6'],
+    ['concrete', 'Concrete', '#a6adb5'], ['pergola', 'Pergola', '#9b6b43'],
+    ['porch', 'Porch Soffit', '#cbe3eb'], ['glass', 'Glass', '#bae6fd'],
+    ['metal', 'Metal', '#94a3b8'], ['sail', 'Sun Sail', '#f8fafc']
+  ];
+  const wallPreviewChip = k => (typeof WALL_MATERIAL_DEFS !== 'undefined' && WALL_MATERIAL_DEFS[k]) ? WALL_MATERIAL_DEFS[k].svg : '';
+
+  s.innerHTML = `<div class="field"><label for="room-name-i">Room Name</label>
       <input type="text" id="room-name-i" value="${curName.replace(/"/g, '&quot;')}" placeholder="e.g. Bedroom">
-      <button class="ibtn primary" id="room-name-apply" style="display:none;margin-top:8px">Apply Name</button></div>
+      <button type="button" class="ibtn primary" id="room-name-apply" style="display:none;margin-top:8px">Apply Name</button></div>
     <div class="field"><label>Flooring — click to apply</label><div class="fam-list" id="room-sw"></div></div>
     <div class="field"><label>Apply Wall Changes To</label>
       <div class="seg" id="room-wall-scope-seg">
-        <button class="seg-btn ${curWallScope === 'inside' ? 'on' : ''}" data-scope="inside">Only Inside</button>
-        <button class="seg-btn ${curWallScope === 'both' ? 'on' : ''}" data-scope="both">Inside &amp; Outside</button>
+        <button type="button" class="seg-btn ${curWallScope === 'inside' ? 'on' : ''}" data-scope="inside">Only Inside</button>
+        <button type="button" class="seg-btn ${curWallScope === 'both' ? 'on' : ''}" data-scope="both">Inside &amp; Outside</button>
       </div>
     </div>
     <div class="field"><label>Wall Style / Material</label>
-      <div class="seg wrap" id="room-wall-style-seg">
-        <button class="seg-btn ${curWallStyle === 'plaster' ? 'on' : ''}" data-style="plaster">Plaster</button>
-        <button class="seg-btn ${curWallStyle === 'brick' ? 'on' : ''}" data-style="brick">Brick</button>
-        <button class="seg-btn ${curWallStyle === 'stone' ? 'on' : ''}" data-style="stone">Stone</button>
-        <button class="seg-btn ${curWallStyle === 'wood' ? 'on' : ''}" data-style="wood">Wood</button>
-        <button class="seg-btn ${curWallStyle === 'tile' ? 'on' : ''}" data-style="tile">Tile</button>
-        <button class="seg-btn ${curWallStyle === 'glass' ? 'on' : ''}" data-style="glass">Glass</button>
+      <div class="finish-chip-grid" id="room-wall-style-seg">
+        ${['plaster', 'brick', 'stone', 'wood', 'tile', 'glass'].map(st => `
+          <button type="button" class="finish-chip ${curWallStyle === st ? 'on' : ''}" data-style="${st}">
+            <span class="fc-swatch">${wallPreviewChip(st)}</span>
+            <span>${st[0].toUpperCase() + st.slice(1)}</span>
+          </button>`).join('')}
       </div>
     </div>
     <div class="field"><label>Wall Paint — click to apply</label><div class="swatches" id="room-wall-sw"></div></div>
-    <div class="field"><label>Ceiling Style & Design</label>
-      <div class="seg wrap" id="room-ceil-style-seg">
-        <button class="seg-btn ${curCeilStyle === 'plaster' ? 'on' : ''}" data-style="plaster">Plaster</button>
-        <button class="seg-btn ${curCeilStyle === 'coffered' ? 'on' : ''}" data-style="coffered">Coffered</button>
-        <button class="seg-btn ${curCeilStyle === 'wood' ? 'on' : ''}" data-style="wood">Wood Planks</button>
-        <button class="seg-btn ${curCeilStyle === 'beams' ? 'on' : ''}" data-style="beams">Exposed Beams</button>
-        <button class="seg-btn ${curCeilStyle === 'tray' ? 'on' : ''}" data-style="tray">Tray</button>
-        <button class="seg-btn ${curCeilStyle === 'tin' ? 'on' : ''}" data-style="tin">Tin Tiles</button>
-        <button class="seg-btn ${curCeilStyle === 'concrete' ? 'on' : ''}" data-style="concrete">Concrete</button>
-        <button class="seg-btn ${curCeilStyle === 'pergola' ? 'on' : ''}" data-style="pergola">Pergola</button>
-        <button class="seg-btn ${curCeilStyle === 'porch' ? 'on' : ''}" data-style="porch">Porch Soffit</button>
-        <button class="seg-btn ${curCeilStyle === 'glass' ? 'on' : ''}" data-style="glass">Glass Canopy</button>
-        <button class="seg-btn ${curCeilStyle === 'metal' ? 'on' : ''}" data-style="metal">Metal Awning</button>
-        <button class="seg-btn ${curCeilStyle === 'sail' ? 'on' : ''}" data-style="sail">Sun Sail</button>
+    <div class="field"><label>Ceiling Style &amp; Design</label>
+      <div class="finish-chip-grid" id="room-ceil-style-seg">
+        ${CEIL_STYLE_DEFS.map(([st, nm, col]) => `
+          <button type="button" class="finish-chip ${curCeilStyle === st ? 'on' : ''}" data-style="${st}">
+            <span class="fc-swatch" style="background:${col}"></span>
+            <span>${nm}</span>
+          </button>`).join('')}
       </div>
     </div>
     <div class="field"><label>Ceiling Paint / Finish — click to apply</label><div class="swatches" id="room-ceil-sw"></div></div>
     <div class="stat-row"><span class="k">Area</span><span class="v accent">${r.m2.toFixed(1)} m²</span></div>
     <div class="stat-row"><span class="k">Wall segments</span><span class="v">${cnt.walls}</span></div>
     <div class="stat-row"><span class="k">Doors</span><span class="v">${cnt.doors}</span></div>
-    <div class="stat-row"><span class="k">Windows</span><span class="v">${cnt.wins}</span></div>`;
+    <div class="stat-row"><span class="k">Windows</span><span class="v">${cnt.wins}</span></div>
+    <div class="btn-row" style="margin-top:8px"><button type="button" class="ibtn" id="room-sel-items">${ic('box')}Select Items in Room</button></div>`;
   top.appendChild(s);
+
+  const selItemsBtn = $('#room-sel-items');
+  if (selItemsBtn) {
+    selItemsBtn.onclick = () => {
+      const cellSet = new Set(r.cells.map(([cx, cy]) => cx + ',' + cy));
+      const found = (HP.cur().furniture || []).filter(it => {
+        const f = HP.footprint(it);
+        const mx = Math.floor(f.x + f.w / 2), my = Math.floor(f.y + f.h / 2);
+        return cellSet.has(mx + ',' + my);
+      });
+      if (!found.length) { HP.status('No items in this room'); return; }
+      HP.selectedRoom = null;
+      HP.selectedSet = found;
+      HP.selected = found[0];
+      HP.refreshContext(); HP.markDirty();
+      HP.status('Selected ' + found.length + ' items in room');
+    };
+  }
 
   const roomScopeSeg = $('#room-wall-scope-seg');
   if (roomScopeSeg) {
@@ -541,7 +794,7 @@ function roomUI() {
 
   const roomStyleSeg = $('#room-wall-style-seg');
   if (roomStyleSeg) {
-    roomStyleSeg.querySelectorAll('.seg-btn').forEach(b => {
+    roomStyleSeg.querySelectorAll('.finish-chip').forEach(b => {
       b.onclick = () => {
         HP.pushUndo();
         const st = b.dataset.style;
@@ -556,7 +809,7 @@ function roomUI() {
 
   const roomCeilSeg = $('#room-ceil-style-seg');
   if (roomCeilSeg) {
-    roomCeilSeg.querySelectorAll('.seg-btn').forEach(b => {
+    roomCeilSeg.querySelectorAll('.finish-chip').forEach(b => {
       b.onclick = () => {
         HP.pushUndo();
         const st = b.dataset.style;
@@ -683,6 +936,19 @@ function settingsUI() {
   bgI.onchange = () => { HP.saveState(); settingsUI(); };
   sw.appendChild(bgI);
 
+  const thF = document.createElement('div'); thF.className = 'field';
+  const curTheme = getThemePref();
+  thF.innerHTML = `<label>Editor Theme</label>
+    <div class="seg" id="ui-theme-seg">
+      <button type="button" class="seg-btn ${curTheme === 'light' ? 'on' : ''}" data-th="light">Paper Light</button>
+      <button type="button" class="seg-btn ${curTheme === 'dark' ? 'on' : ''}" data-th="dark">Blueprint Dark</button>
+      <button type="button" class="seg-btn ${curTheme === 'auto' ? 'on' : ''}" data-th="auto">System</button>
+    </div>`;
+  thF.querySelectorAll('.seg-btn').forEach(b => {
+    b.onclick = () => { applyTheme(b.dataset.th); settingsUI(); HP.markDirty(); };
+  });
+  s.insertBefore(thF, s.firstChild);
+
   const mkTog = (label, on, fn) => {
     const f = document.createElement('div'); f.className = 'field';
     f.innerHTML = `<label>${label}</label>`;
@@ -690,14 +956,6 @@ function settingsUI() {
     f.appendChild(b); s.appendChild(f);
   };
   mkTog('Grid lines', HP.showGrid, () => { HP.toggleGrid(); HP.saveState(); });
-  mkTog('Photo floor textures', HP.state.photoFloors !== false,
-    () => {
-      HP.state.photoFloors = !(HP.state.photoFloors !== false);
-      if (HP.invalidateFloors) HP.invalidateFloors(); else HP.invalidateRegions();
-      if (HP.repaintFloorPreviews) HP.repaintFloorPreviews();
-      HP.saveState(); HP.markDirty();
-      HP.status('Photo floor textures: ' + (HP.state.photoFloors !== false ? 'ON' : 'OFF'));
-    });
 
   const fStyle = document.createElement('div'); fStyle.className = 'field';
   const curFloorStyle = (HP.graphics3d && HP.graphics3d.getFloorStyle) ? HP.graphics3d.getFloorStyle() : (localStorage.getItem('hp_floor_style') || '3d');
@@ -705,10 +963,10 @@ function settingsUI() {
     ? 'Smooth flat photographic slabs in 3D view.'
     : 'Physical beveled tiles, recessed grout seams, and tactile relief in 3D view.';
   fStyle.innerHTML = `
-    <label>Floor material style</label>
-    <select id="ui-floor-style" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--border);background:var(--panel-2);color:var(--text);font-size:12px">
-      <option value="3d"${curFloorStyle === '3d' ? ' selected' : ''}>✨ 3D Relief (Beveled Pavers & Planks)</option>
-      <option value="photo"${curFloorStyle === 'photo' ? ' selected' : ''}>📷 Photographic (Smooth Slabs)</option>
+    <label for="ui-floor-style">Floor material style</label>
+    <select id="ui-floor-style" class="insp-select">
+      <option value="3d"${curFloorStyle === '3d' ? ' selected' : ''}>3D Relief (Beveled Pavers &amp; Planks)</option>
+      <option value="photo"${curFloorStyle === 'photo' ? ' selected' : ''}>Photographic (Smooth Slabs)</option>
     </select>
     <div class="hint" id="ui-floor-style-desc" style="margin-top:4px">${styleDescText(curFloorStyle)}</div>
   `;
@@ -730,8 +988,14 @@ function settingsUI() {
     mkTog('Ghost of floor below', HP.showUnderlay !== false,
       () => { HP.showUnderlay = HP.showUnderlay === false; HP.invalidateRegions(); HP.saveState(); });
 
+  const helpRow = document.createElement('div'); helpRow.className = 'field';
+  helpRow.innerHTML = '<label>Shortcuts &amp; Touch Guide</label>';
+  helpRow.appendChild(btn(ic('help') + 'View Shortcuts &amp; Gestures', '', () => HP.openHelp && HP.openHelp()));
+  s.appendChild(helpRow);
+
   if (HP.state.levels.length > 1) {
     const d = document.createElement('button');
+    d.type = 'button';
     d.className = 'btn-danger'; d.textContent = 'Delete Floor ' + (HP.state.level + 1);
     d.onclick = () => showDialog({
       title: 'Delete Floor ' + (HP.state.level + 1) + '?',
@@ -748,36 +1012,141 @@ function settingsUI() {
   v.className = 'hint';
   v.style.marginTop = '14px';
   const badgeVer = (document.getElementById('btn-ver')?.textContent || '').replace(/\s*✓.*/, '').trim();
-  v.textContent = 'Build ' + (badgeVer || HP.VERSION || '?') + ' — house-designer on GitHub Pages';
+  v.textContent = 'Build ' + (badgeVer || HP.VERSION || '?') + ' — House Designer';
   s.appendChild(v);
 }
 
-/* grouped floor swatches — one block per family, colourways under it */
+const FLOOR_GRP_CAT = {
+  wood: 'wood', walnut: 'wood', parquet: 'wood', bamboo: 'wood', laminate: 'wood', whitewash: 'wood', herring: 'wood', cork: 'wood',
+  tile: 'tile', checker: 'tile', terracotta: 'tile', mosaic: 'tile', hextile: 'tile', vinyl: 'tile', lino: 'tile', terrazzo: 'tile',
+  marble: 'stone', concrete: 'stone', slate: 'stone', pebble: 'stone', travertine: 'stone', granite: 'stone', brick: 'stone', onyx: 'stone',
+  carpet: 'carpet', tatami: 'carpet', foam: 'carpet', gym: 'carpet',
+  deck: 'outdoor', grass: 'outdoor', gravel: 'outdoor', sand: 'outdoor', dirt: 'outdoor', mulch: 'outdoor', flagstone: 'outdoor'
+};
+let floorCatFilter = 'all', floorTextFilter = '';
+
+/* grouped floor swatches — filterable by category & query, plus Recent strip */
 function floorSwatches(wrap, activeId, onPick) {
+  if (!wrap) return;
   if (wrap._io) { wrap._io.disconnect(); wrap._io = null; }
   wrap.innerHTML = '';
-  for (const base of HP.FLOOR_MATS) {
-    if (base.fam || base.grp) continue;                       // variants render under their family
-    const fam = [base, ...HP.FLOOR_MATS.filter(m => (m.grp || m.fam) === base.id)];
-    const h = document.createElement('div');
-    h.className = 'fam-h'; h.textContent = base.name;
-    wrap.appendChild(h);
-    const row = document.createElement('div');
-    row.className = 'swatches fam-row';
-    wrap.appendChild(row);
-    for (const m of fam) {
-      const c = document.createElement('button');
-      c.className = 'sw' + (m.id === activeId ? ' active' : '');
-      const i = document.createElement('i'); i.textContent = m.name; c.appendChild(i);
-      c.onclick = () => {
-        onPick(m.id);
-        wrap.querySelectorAll('.sw').forEach(x => x.classList.remove('active'));
-        c.classList.add('active');
-      };
-      row.appendChild(c);
-      lazyThumb(wrap, c, m.id, id => HP.floorPreview(id, 52, 52));
-    }
+
+  const pickMat = id => {
+    pushRecent('hp_recent_floors', id, 6);
+    onPick(id);
+    wrap.querySelectorAll('.sw').forEach(x => x.classList.toggle('active', x.dataset.mat === id));
+  };
+
+  const ctrl = document.createElement('div');
+  const qWrap = document.createElement('div'); qWrap.className = 'cat-search-wrap';
+  const inp = document.createElement('input');
+  inp.type = 'search'; inp.className = 'cat-search';
+  inp.placeholder = `Filter ${HP.FLOOR_MATS.length} floors (oak, marble, tile…)`;
+  inp.setAttribute('aria-label', 'Filter flooring materials');
+  inp.value = floorTextFilter;
+  const clrBtn = document.createElement('button');
+  clrBtn.type = 'button'; clrBtn.className = 'cat-search-clear' + (floorTextFilter ? '' : ' hidden');
+  clrBtn.setAttribute('aria-label', 'Clear floor filter');
+  clrBtn.innerHTML = ic('close');
+  qWrap.appendChild(inp); qWrap.appendChild(clrBtn);
+  ctrl.appendChild(qWrap);
+
+  const tabs = document.createElement('div'); tabs.className = 'cat-tabs';
+  for (const [cid, cname] of [['all', 'All'], ['wood', 'Wood'], ['tile', 'Tile'], ['stone', 'Stone'], ['carpet', 'Carpet'], ['outdoor', 'Outdoor']]) {
+    const tb = document.createElement('button');
+    tb.type = 'button';
+    tb.className = 'cat-tab' + (floorCatFilter === cid ? ' active' : '');
+    tb.textContent = cname;
+    tb.onclick = () => { floorCatFilter = cid; renderList(); };
+    tabs.appendChild(tb);
   }
+  ctrl.appendChild(tabs);
+  wrap.appendChild(ctrl);
+
+  const listWrap = document.createElement('div');
+  wrap.appendChild(listWrap);
+
+  const renderList = () => {
+    if (wrap._io) { wrap._io.disconnect(); wrap._io = null; }
+    listWrap.innerHTML = '';
+    tabs.querySelectorAll('.cat-tab').forEach(tb => {
+      tb.classList.toggle('active', tb.textContent.toLowerCase() === floorCatFilter || (floorCatFilter === 'all' && tb.textContent === 'All'));
+    });
+    const q = (floorTextFilter || '').trim().toLowerCase();
+    clrBtn.classList.toggle('hidden', !q);
+
+    if (!q && floorCatFilter === 'all') {
+      const recents = readList('hp_recent_floors').filter(id => HP.FLOOR_MATS.some(m => m.id === id));
+      if (recents.length) {
+        const rh = document.createElement('div'); rh.className = 'fam-h'; rh.textContent = 'Recently Used';
+        listWrap.appendChild(rh);
+        const rrow = document.createElement('div'); rrow.className = 'swatches fam-row';
+        for (const id of recents) {
+          const m = HP.FLOOR_MATS.find(x => x.id === id);
+          if (!m) continue;
+          const c = document.createElement('button');
+          c.type = 'button'; c.dataset.mat = m.id;
+          c.className = 'sw' + (m.id === activeId ? ' active' : '');
+          c.style.background = m.col || '#e8e2d6';
+          const img = document.createElement('img');
+          img.draggable = false; img.alt = ''; img.decoding = 'async';
+          img.src = 'textures/' + m.id + '.jpg';
+          c.appendChild(img);
+          const i = document.createElement('i'); i.textContent = m.name; c.appendChild(i);
+          c.onclick = () => pickMat(m.id);
+          rrow.appendChild(c);
+        }
+        listWrap.appendChild(rrow);
+      }
+    }
+
+    let totalShown = 0;
+    for (const base of HP.FLOOR_MATS) {
+      if (base.fam || base.grp) continue;
+      if (floorCatFilter !== 'all' && (FLOOR_GRP_CAT[base.id] || 'stone') !== floorCatFilter) continue;
+      const allFam = [base, ...HP.FLOOR_MATS.filter(m => (m.grp || m.fam) === base.id)];
+      const fam = q
+        ? (base.name.toLowerCase().includes(q) ? allFam : allFam.filter(m => m.name.toLowerCase().includes(q)))
+        : allFam;
+      if (!fam.length) continue;
+      totalShown += fam.length;
+      const h = document.createElement('div');
+      h.className = 'fam-h'; h.textContent = base.name;
+      listWrap.appendChild(h);
+      const row = document.createElement('div');
+      row.className = 'swatches fam-row';
+      listWrap.appendChild(row);
+      for (const m of fam) {
+        const c = document.createElement('button');
+        c.type = 'button'; c.dataset.mat = m.id;
+        c.className = 'sw' + (m.id === activeId ? ' active' : '');
+        c.style.background = m.col || '#e8e2d6';
+        const img = document.createElement('img');
+        img.draggable = false; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+        img.src = 'textures/' + m.id + '.jpg';
+        c.appendChild(img);
+        const i = document.createElement('i'); i.textContent = m.name; c.appendChild(i);
+        c.onclick = () => pickMat(m.id);
+        row.appendChild(c);
+      }
+    }
+    if (!totalShown) {
+      const em = document.createElement('div'); em.className = 'cat-empty';
+      em.innerHTML = '<span>No matching floor material.</span>';
+      const rb = btn('Show All Floors', 'primary', () => {
+        floorCatFilter = 'all'; floorTextFilter = ''; inp.value = ''; renderList();
+      });
+      em.appendChild(rb);
+      listWrap.appendChild(em);
+    }
+  };
+  let fTimer = null;
+  inp.addEventListener('input', () => {
+    clearTimeout(fTimer);
+    fTimer = setTimeout(() => { floorTextFilter = inp.value; renderList(); }, 70);
+  });
+  clrBtn.onclick = () => { floorTextFilter = ''; inp.value = ''; renderList(); inp.focus(); };
+  renderList();
 }
 
 /* wall paint swatches + custom colour picker */
@@ -797,16 +1166,24 @@ function wallSwatches(wrap, activeCol, onPick) {
     };
     wrap.appendChild(b);
   }
+  const cust = document.createElement('div');
+  const isCust = /^#[0-9a-f]{6}$/i.test(activeCol || '');
+  cust.className = 'sw sw-custom' + (isCust ? ' active' : '');
+  cust.style.background = isCust ? activeCol : '#d6dfd4';
+  cust.title = 'Custom wall colour';
   const ci = document.createElement('input');
   ci.type = 'color';
-  ci.title = 'Custom wall colour';
-  ci.value = /^#[0-9a-f]{6}$/i.test(activeCol || '') ? activeCol : '#d6dfd4';
-  ci.style.cssText = 'width:34px;height:34px;border:2px solid var(--border);border-radius:7px;background:none;padding:0;cursor:pointer';
+  ci.setAttribute('aria-label', 'Custom wall colour');
+  ci.value = isCust ? activeCol : '#d6dfd4';
   ci.oninput = () => {
     wrap.querySelectorAll('.sw').forEach(x => x.classList.remove('active'));
+    cust.style.background = ci.value;
+    cust.classList.add('active');
     onPick(ci.value);
   };
-  wrap.appendChild(ci);
+  const cl = document.createElement('i'); cl.textContent = 'Custom';
+  cust.appendChild(ci); cust.appendChild(cl);
+  wrap.appendChild(cust);
 }
 
 const CEILING_PAINTS = [
@@ -843,16 +1220,24 @@ function ceilingSwatches(wrap, activeCol, onPick) {
     };
     wrap.appendChild(b);
   }
+  const cust = document.createElement('div');
+  const isCust = /^#[0-9a-f]{6}$/i.test(activeCol || '') && !CEILING_PAINTS.some(p => p.id.toLowerCase() === (activeCol || '').toLowerCase());
+  cust.className = 'sw sw-custom' + (isCust ? ' active' : '');
+  cust.style.background = /^#[0-9a-f]{6}$/i.test(activeCol || '') ? activeCol : '#ffffff';
+  cust.title = 'Custom ceiling colour';
   const ci = document.createElement('input');
   ci.type = 'color';
-  ci.title = 'Custom ceiling colour';
+  ci.setAttribute('aria-label', 'Custom ceiling colour');
   ci.value = /^#[0-9a-f]{6}$/i.test(activeCol || '') ? activeCol : '#ffffff';
-  ci.style.cssText = 'width:34px;height:34px;border:2px solid var(--border);border-radius:7px;background:none;padding:0;cursor:pointer';
   ci.oninput = () => {
     wrap.querySelectorAll('.sw').forEach(x => x.classList.remove('active'));
+    cust.style.background = ci.value;
+    cust.classList.add('active');
     onPick(ci.value);
   };
-  wrap.appendChild(ci);
+  const cl = document.createElement('i'); cl.textContent = 'Custom';
+  cust.appendChild(ci); cust.appendChild(cl);
+  wrap.appendChild(cust);
 }
 
 HP.setRoomCeilingStyle = function (r, style) {
@@ -1212,10 +1597,10 @@ function wallSelectedUI(selWall) {
       <div class="swatches" id="selwall-sw"></div>
     </div>
     <div class="field" style="margin-top:10px">
-      <button class="ibtn" id="selwall-room-btn" style="width:100%;margin-bottom:8px">
-        🏠 Apply Style to Entire Room
+      <button type="button" class="ibtn" id="selwall-room-btn" style="width:100%;margin-bottom:8px">
+        ${ic('home')}Apply Style to Entire Room
       </button>
-      <button class="btn-danger" id="selwall-del-btn" style="width:100%">
+      <button type="button" class="btn-danger" id="selwall-del-btn" style="width:100%">
         Delete Wall
       </button>
     </div>
@@ -1301,29 +1686,15 @@ function floorUI() {
   top.innerHTML = '';
 
   const s = document.createElement('div');
-  s.innerHTML = `<div class="seg" id="floor-style">
-      <button class="seg-btn" data-v="1">Photo</button>
-      <button class="seg-btn" data-v="0">Drawn</button>
-    </div>
-    <div class="seg" id="floor-mode">
-      <button class="seg-btn" data-v="0">Room</button>
-      <button class="seg-btn" data-v="1">Path</button>
+  s.innerHTML = `<div class="seg" id="floor-mode">
+      <button type="button" class="seg-btn" data-v="0">Room</button>
+      <button type="button" class="seg-btn" data-v="1">Path</button>
     </div>
     <div class="field"><label>Material</label><div class="fam-list" id="mat-sw"></div></div>
     <div class="field"><label>Also name the room (optional)</label>
       <input type="text" id="mat-name" value="" placeholder="leave empty to keep name"></div>
     <div class="hint">Then tap a room on the plan.</div>`;
   top.appendChild(s);
-  const seg = $('#floor-style');
-  const mark = () => seg.querySelectorAll('.seg-btn').forEach(b =>
-    b.classList.toggle('on', (b.dataset.v === '1') === (HP.state.photoFloors !== false)));
-  seg.querySelectorAll('.seg-btn').forEach(b => b.onclick = () => {
-    HP.state.photoFloors = b.dataset.v === '1';
-    if (HP.invalidateFloors) HP.invalidateFloors(); else HP.invalidateRegions();
-    HP.saveState();
-    mark(); floorSwatches($('#mat-sw'), HP.floorMat, id => { HP.floorMat = id; });  // repaint swatches
-  });
-  mark();
   const mseg = $('#floor-mode');
   const mmark = () => mseg.querySelectorAll('.seg-btn').forEach(b =>
     b.classList.toggle('on', (b.dataset.v === '1') === !!HP.floorBrush));
@@ -1509,8 +1880,8 @@ function doorUI() {
     <div class="field">
       <label>Default Door Opening</label>
       <div class="seg" id="door-tool-seg">
-        <button class="seg-btn ${curDef === 'in' ? 'on' : ''}" data-s="in">🚪 Inside</button>
-        <button class="seg-btn ${curDef === 'out' ? 'on' : ''}" data-s="out">🚪 Outside</button>
+        <button type="button" class="seg-btn ${curDef === 'in' ? 'on' : ''}" data-s="in">${ic('door')}Inside</button>
+        <button type="button" class="seg-btn ${curDef === 'out' ? 'on' : ''}" data-s="out">${ic('door')}Outside</button>
       </div>
     </div>
     <div class="field" style="margin-top:10px">
@@ -1555,19 +1926,19 @@ function windowUI() {
     <div class="field">
       <label>Default Window Opening</label>
       <div class="seg" id="window-tool-seg">
-        <button class="seg-btn ${curDef === 'in' ? 'on' : ''}" data-s="in">🪟 Inside</button>
-        <button class="seg-btn ${curDef === 'out' ? 'on' : ''}" data-s="out">🪟 Outside</button>
+        <button type="button" class="seg-btn ${curDef === 'in' ? 'on' : ''}" data-s="in">${ic('window')}Inside</button>
+        <button type="button" class="seg-btn ${curDef === 'out' ? 'on' : ''}" data-s="out">${ic('window')}Outside</button>
       </div>
     </div>
     <div class="field" style="margin-top:10px">
-      <label>Default Window Style & Animation</label>
+      <label>Default Window Style &amp; Animation</label>
       <div id="window-tool-style-picker-wrap"></div>
     </div>
     <div class="hint" style="margin-top:10px;line-height:1.45">
       <b>Tips:</b><br>
       • Tap any wall to place a window.<br>
-      • Tap an existing window on the plan to inspect or change its style & swing.<br>
-      • Choose Casement, Awning, Hopper, Gliding Slider, or Single Hung!
+      • Tap an existing window on the plan to inspect or change its style &amp; swing.<br>
+      • Choose Casement, Awning, Hopper, Gliding Slider, or Single Hung.
     </div>
   `;
   top.appendChild(s);
@@ -1601,18 +1972,15 @@ function featureSelectedUI(feat) {
   $('#edit-title').textContent = kindName + ' Properties';
   
   const curSwing = w.swing || 'in';
+  const featIc = ic(isDoor ? 'door' : 'window');
   const s = document.createElement('div');
   s.className = 'insp-section';
   s.innerHTML = `
     <div class="field">
       <label>Opening Direction</label>
       <div class="seg" id="feat-swing-seg">
-        <button class="seg-btn ${curSwing === 'in' ? 'on' : ''}" data-s="in">
-          ${isDoor ? '🚪' : '🪟'} Inside
-        </button>
-        <button class="seg-btn ${curSwing === 'out' ? 'on' : ''}" data-s="out">
-          ${isDoor ? '🚪' : '🪟'} Outside
-        </button>
+        <button type="button" class="seg-btn ${curSwing === 'in' ? 'on' : ''}" data-s="in">${featIc}Inside</button>
+        <button type="button" class="seg-btn ${curSwing === 'out' ? 'on' : ''}" data-s="out">${featIc}Outside</button>
       </div>
     </div>
     ${isDoor ? `
@@ -1621,32 +1989,32 @@ function featureSelectedUI(feat) {
       <div id="feat-doorstyle-picker-wrap"></div>
     </div>
     <div class="field" style="margin-top:10px">
-      <label>Wall Material (Wall & Casing)</label>
+      <label>Wall Material (Wall &amp; Casing)</label>
       <div id="feat-wallstyle-picker-wrap"></div>
     </div>
     ` : `
     <div class="field" style="margin-top:10px">
-      <label>Window Style & Animation</label>
+      <label>Window Style &amp; Animation</label>
       <div id="feat-windowstyle-picker-wrap"></div>
     </div>
     `}
     <div class="field" style="margin-top:10px">
-      <button class="ibtn" id="feat-flip-btn" style="width:100%;margin-bottom:8px">
-        ⇄ Flip Inside / Outside
+      <button type="button" class="ibtn" id="feat-flip-btn" style="width:100%;margin-bottom:8px">
+        ${ic('flip')}Flip Inside / Outside
       </button>
       ${isDoor ? `
-      <button class="ibtn" id="feat-toggle-closed" style="width:100%;margin-bottom:8px">
-        ${w.c ? '👁 Show Open Leaf in 2D' : '🔒 Show Closed Leaf in 2D'}
+      <button type="button" class="ibtn" id="feat-toggle-closed" style="width:100%;margin-bottom:8px">
+        ${w.c ? (ic('eye') + 'Show Open Leaf in 2D') : (ic('lock') + 'Show Closed Leaf in 2D')}
       </button>
       ` : ''}
-      <button class="btn-danger" id="feat-del-btn" style="width:100%">
+      <button type="button" class="btn-danger" id="feat-del-btn" style="width:100%">
         Remove ${kindName}
       </button>
     </div>
     <div class="hint" style="margin-top:10px;line-height:1.4">
       ${isDoor 
-        ? (curSwing === 'out' ? '🚪 Opens <b>Outside</b> (outward swing).' : '🚪 Opens <b>Inside</b> (inward swing).')
-        : (curSwing === 'out' ? '🪟 Casement hinges <b>Outside</b> (exterior opening).' : '🪟 Casement hinges <b>Inside</b> (room opening).')}
+        ? (curSwing === 'out' ? 'Opens <b>Outside</b> (outward swing).' : 'Opens <b>Inside</b> (inward swing).')
+        : (curSwing === 'out' ? 'Casement hinges <b>Outside</b> (exterior opening).' : 'Casement hinges <b>Inside</b> (room opening).')}
     </div>
   `;
   top.appendChild(s);
@@ -1799,8 +2167,204 @@ function projectStats() {
 }
 HP.projectStats = projectStats;
 
-/* sidebar shows only the active tool's section; selection edits float on the canvas */
+/* sidebar shows active tool options + docked selection inspector; desktop quick actions float near selection */
 const SEC_FOR = { wall: 'wall', floor: 'floor', furniture: 'furniture', fence: 'fence', door: 'door', window: 'window' };
+function getActiveTargetRect() {
+  if (HP.pending) {
+    if (HP.ghost) return HP.ghost;
+    return null;
+  }
+  if (HP.selected) {
+    const members = HP.selSet ? HP.selSet() : [HP.selected];
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const m of members) {
+      const f = HP.footprint(m);
+      x0 = Math.min(x0, f.x); y0 = Math.min(y0, f.y);
+      x1 = Math.max(x1, f.x + f.w); y1 = Math.max(y1, f.y + f.h);
+    }
+    if (x0 < 1e8) return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  if (HP.selectedFeature && HP.parseWallKey) {
+    const s = HP.parseWallKey(HP.selectedFeature.k);
+    if (s) return s.d === 'h' ? { x: s.x, y: s.y - 0.25, w: 1, h: 0.5 } : { x: s.x - 0.25, y: s.y, w: 0.5, h: 1 };
+  }
+  return null;
+}
+
+function positionFloatBar() {
+  const bar = $('#sel-floatbar');
+  if (!bar) return;
+  const isCompact = window.innerWidth <= 820 || (HP.graphics3d && HP.graphics3d.touch && window.innerHeight <= 540);
+  if (isCompact || bar.classList.contains('hidden') || !bar.childElementCount || !HP.canvas) {
+    bar.style.left = '-9999px';
+    return;
+  }
+  const rect = getActiveTargetRect();
+  if (!rect) { bar.classList.add('hidden'); return; }
+  const C = HP.CELL, cam = HP.camera;
+  const vw = HP.canvas.clientWidth, vh = HP.canvas.clientHeight;
+  if (!vw || !vh) return;
+  const sx0 = (rect.x * C - cam.x) * cam.zoom + vw / 2;
+  const sy0 = (rect.y * C - cam.y) * cam.zoom + vh / 2;
+  const sx1 = ((rect.x + rect.w) * C - cam.x) * cam.zoom + vw / 2;
+  const sy1 = ((rect.y + rect.h) * C - cam.y) * cam.zoom + vh / 2;
+  const bw = bar.offsetWidth || 180, bh = bar.offsetHeight || 40;
+  let minTop = 10;
+  const banner = $('#interior-banner');
+  if (banner && !banner.classList.contains('hidden')) {
+    minTop = Math.max(minTop, banner.offsetTop + banner.offsetHeight + 8);
+  }
+  let left = Math.round((sx0 + sx1) / 2 - bw / 2);
+  left = Math.max(10, Math.min(vw - bw - 10, left));
+  let top = Math.round(sy0 - bh - 12);
+  if (top < minTop) top = Math.round(sy1 + 12);
+  top = Math.max(minTop, Math.min(vh - bh - 10, top));
+  bar.style.left = left + 'px';
+  bar.style.top = top + 'px';
+}
+HP.positionFloatBar = positionFloatBar;
+
+function renderSelectionFloatBar() {
+  const bar = $('#sel-floatbar');
+  if (!bar) return;
+  const isCompact = window.innerWidth <= 820 || (HP.graphics3d && HP.graphics3d.touch && window.innerHeight <= 540);
+  bar.innerHTML = '';
+  const show = !isCompact && !HP.playing && !!(HP.pending || HP.selected || HP.selectedFeature);
+  if (!show) { bar.classList.add('hidden'); return; }
+
+  const addBtn = (id, label, icon, cls, fn, title) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sf-btn' + (cls ? ' ' + cls : '');
+    if (id) b.id = id;
+    if (title) b.title = title;
+    b.innerHTML = (icon ? ic(icon) : '') + (label ? `<span>${label}</span>` : '');
+    b.onclick = e => { e.stopPropagation(); fn(); };
+    bar.appendChild(b);
+  };
+  const addSep = () => {
+    const s = document.createElement('span');
+    s.className = 'sf-sep';
+    s.setAttribute('aria-hidden', 'true');
+    bar.appendChild(s);
+  };
+
+  if (HP.pending) {
+    const def = HP.pending.def;
+    if (def.rotatable !== false) addBtn('sf-rot', 'Rotate', 'rotate', '', () => { HP.rotateActive(); refreshInspector(); }, 'Rotate 90° (R)');
+    if (def.colors && def.colors.length > 1) addBtn('sf-col', 'Color', null, '', () => { HP.cycleVariant(); refreshInspector(); }, 'Next color/variant');
+    addSep();
+    addBtn('sf-cancel', 'Cancel', 'close', 'danger', () => HP.cancelPending(), 'Cancel placement (Esc)');
+  } else if (HP.selected) {
+    const members = HP.selSet ? HP.selSet() : [HP.selected];
+    const def = HP.itemDef(HP.selected.type);
+    if (members.length > 1 || def.rotatable !== false) {
+      addBtn('sf-rot', 'Rotate', 'rotate', '', () => HP.rotateActive(), 'Rotate 90° (R)');
+    }
+    addBtn('sf-dup', 'Duplicate', 'copy', '', () => HP.duplicateSelected(), 'Duplicate (Ctrl+D)');
+    if (members.length === 1 && def.colors && def.colors.length > 1) {
+      addBtn('sf-col', 'Style', null, '', () => { HP.cycleVariant(); refreshInspector(); }, 'Next color/variant');
+    }
+    if (members.length > 1 && HP.alignSelected) {
+      addBtn('sf-align', 'Align C', null, '', () => HP.alignSelected('cx'), 'Align horizontal centers');
+    }
+    addSep();
+    addBtn('sf-del', 'Delete', 'trash', 'danger', () => HP.deleteSelected(), 'Delete (Del)');
+  } else if (HP.selectedFeature) {
+    const isDoor = HP.selectedFeature.w && HP.selectedFeature.w.f === 'door';
+    addBtn('sf-flip', 'Flip', 'flip', '', () => { const b = $('#feat-flip-btn'); if (b) b.click(); }, 'Flip Inside / Outside');
+    if (isDoor) {
+      const closed = !!(HP.selectedFeature.w && HP.selectedFeature.w.c);
+      addBtn('sf-door-open', closed ? 'Show Open' : 'Show Closed', closed ? 'eye' : 'lock', '', () => {
+        const b = $('#feat-toggle-closed'); if (b) b.click();
+      });
+    }
+    addSep();
+    addBtn('sf-del', 'Remove', 'trash', 'danger', () => { const b = $('#feat-del-btn'); if (b) b.click(); });
+  }
+  bar.classList.toggle('hidden', !bar.childElementCount);
+  positionFloatBar();
+}
+
+let touchNudgeMode = false;
+let lastTouchSelId = null;
+
+function syncTouchDock() {
+  const curId = HP.selected ? (HP.selected.id || HP.selected.type) : null;
+  if (curId !== lastTouchSelId) { touchNudgeMode = false; lastTouchSelId = curId; }
+  const boxBtn = $('#td-box');
+  if (boxBtn) {
+    boxBtn.classList.toggle('on', !!HP.touchBoxMode);
+    boxBtn.setAttribute('aria-pressed', HP.touchBoxMode ? 'true' : 'false');
+  }
+  const snapBtn = $('#td-snap');
+  if (snapBtn) {
+    const fine = HP.snapStep !== 1;
+    const sp = snapBtn.querySelector('span');
+    if (sp) sp.textContent = fine ? '0.25m' : '0.5m';
+    snapBtn.classList.toggle('on', fine);
+    snapBtn.setAttribute('aria-pressed', fine ? 'true' : 'false');
+  }
+  const fab = $('#catalog-fab');
+  if (fab) {
+    const hasSel = !!(HP.pending || HP.selected || HP.selectedFeature || HP.selectedWall || HP.selectedRoom);
+    const secLabels = { furniture: 'Catalog', floor: 'Floors', wall: 'Walls', door: 'Doors', window: 'Windows', fence: 'Fences', settings: 'Setup' };
+    const inspSec = ($('#inspector') && $('#inspector').dataset.sec) || 'generic';
+    const sp = fab.querySelector('span');
+    if (sp) sp.textContent = hasSel ? 'Options' : (secLabels[inspSec] || 'Catalog');
+  }
+
+  const row = $('#touch-ctx-row');
+  if (!row) return;
+  row.innerHTML = '';
+  const addTd = (label, icon, cls, fn, ariaLabel) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'td-btn' + (cls ? ' ' + cls : '');
+    if (ariaLabel) b.setAttribute('aria-label', ariaLabel);
+    b.innerHTML = (icon ? ic(icon) : '') + (label ? `<span>${label}</span>` : '');
+    b.onclick = fn;
+    row.appendChild(b);
+  };
+
+  if (HP.pending) {
+    const def = HP.pending.def;
+    if (def.rotatable !== false) addTd('Rotate', 'rotate', '', () => { HP.rotateActive(); refreshInspector(); });
+    if (def.colors && def.colors.length > 1) addTd('Color', null, '', () => { HP.cycleVariant(); refreshInspector(); });
+    addTd('Options', 'settings', '', () => openInspector());
+    addTd('Cancel', 'close', 'danger', () => HP.cancelPending());
+  } else if (HP.selected) {
+    const members = HP.selSet ? HP.selSet() : [HP.selected];
+    const def = HP.itemDef(HP.selected.type);
+    const step = HP.snapStep || 0.5;
+    if (touchNudgeMode) {
+      addTd('', 'chev-l', '', () => HP.nudgeSelected && HP.nudgeSelected(-step, 0), 'Nudge left');
+      addTd('', 'up', '', () => HP.nudgeSelected && HP.nudgeSelected(0, -step), 'Nudge up');
+      addTd('', 'down', '', () => HP.nudgeSelected && HP.nudgeSelected(0, step), 'Nudge down');
+      addTd('', 'chev-r', '', () => HP.nudgeSelected && HP.nudgeSelected(step, 0), 'Nudge right');
+      addTd('Done', 'check', 'primary', () => { touchNudgeMode = false; syncTouchDock(); });
+    } else {
+      if (members.length > 1 || def.rotatable !== false) addTd('Rot', 'rotate', '', () => HP.rotateActive(), 'Rotate 90°');
+      addTd('Nudge', 'expand', '', () => { touchNudgeMode = true; syncTouchDock(); }, 'Nudge step controls');
+      addTd('Copy', 'copy', '', () => HP.duplicateSelected(), 'Duplicate');
+      addTd('Props', 'settings', '', () => openInspector(), 'Open properties');
+      addTd('', 'trash', 'danger', () => HP.deleteSelected(), 'Delete selected');
+    }
+  } else if (HP.selectedFeature) {
+    const isDoor = HP.selectedFeature.w && HP.selectedFeature.w.f === 'door';
+    addTd('Flip', 'flip', '', () => { const b = $('#feat-flip-btn'); if (b) b.click(); });
+    if (isDoor) {
+      const closed = !!(HP.selectedFeature.w && HP.selectedFeature.w.c);
+      addTd(closed ? 'Open' : 'Close', closed ? 'eye' : 'lock', '', () => { const b = $('#feat-toggle-closed'); if (b) b.click(); });
+    }
+    addTd('Options', 'settings', '', () => openInspector());
+    addTd('Delete', 'trash', 'danger', () => { const b = $('#feat-del-btn'); if (b) b.click(); });
+  } else if (HP.selectedWall || HP.selectedRoom) {
+    addTd(HP.selectedRoom ? 'Edit Room' : 'Edit Wall', 'settings', 'primary', () => openInspector());
+  }
+  row.classList.toggle('hidden', !row.childElementCount);
+}
+
 function refreshInspector(force) {
   const insp = $('#inspector');
   if (force === 'settings') { insp.dataset.sec = 'settings'; settingsUI(); }
@@ -1818,29 +2382,36 @@ function refreshInspector(force) {
   const ep = $('#edit-panel');
   const showEp = !!top.firstChild;
   ep.classList.toggle('hidden', !showEp);
-  if (!showEp) {
-    ep.style.left = ''; ep.style.top = ''; ep.style.right = '';
-  } else {
-    const banner = $('#interior-banner');
-    if (banner && !banner.classList.contains('hidden')) {
-      const wrap = ep.parentElement?.getBoundingClientRect();
-      const bRect = banner.getBoundingClientRect();
-      const minTop = wrap ? Math.max(16, Math.ceil(bRect.bottom - wrap.top + 8)) : 68;
-      if (!ep.style.top || parseFloat(ep.style.top) < minTop) ep.style.top = minTop + 'px';
-    }
+  ep.style.left = ''; ep.style.top = ''; ep.style.right = '';
+  insp.dataset.hasSel = showEp ? '1' : '0';
+  let viewKey = 'sec:' + insp.dataset.sec;
+  if (HP.pending) viewKey = 'p:' + HP.pending.def.id;
+  else if (HP.selected) viewKey = 'i:' + HP.selected.id;
+  else if (HP.selectedFeature) viewKey = 'f:' + HP.selectedFeature.k;
+  else if (HP.selectedWall) viewKey = 'w:' + HP.selectedWall.k;
+  else if (HP.selectedRoom) {
+    const reg = HP.regionAt && HP.regionAt(HP.selectedRoom.cx, HP.selectedRoom.cy);
+    viewKey = 'r:' + (reg ? reg.id : (HP.selectedRoom.cx + ',' + HP.selectedRoom.cy));
+  }
+  if (insp._lastViewKey !== viewKey) {
+    insp._lastViewKey = viewKey;
+    insp.scrollTop = 0;
   }
   const hasDoorWinSel = !!(HP.selectedFeature && (HP.tool === 'door' || HP.tool === 'window'));
   if (insp.dataset.sec === 'wall') wallUI();
   if (insp.dataset.sec === 'floor') floorUI();
   if (insp.dataset.sec === 'fence') fenceUI();
   if (insp.dataset.sec === 'door') {
-    if (hasDoorWinSel) $('#door-panel').innerHTML = '<div class="hint">Editing selected door in floating inspector. Click an empty wall to place another.</div>';
+    if (hasDoorWinSel) $('#door-panel').innerHTML = '<div class="hint">Editing selected door in the inspector above. Tap an empty wall to place another.</div>';
     else doorUI();
   }
   if (insp.dataset.sec === 'window') {
-    if (hasDoorWinSel) $('#window-panel').innerHTML = '<div class="hint">Editing selected window in floating inspector. Click an empty wall to place another.</div>';
+    if (hasDoorWinSel) $('#window-panel').innerHTML = '<div class="hint">Editing selected window in the inspector above. Tap an empty wall to place another.</div>';
     else windowUI();
   }
+  updateSheetHeaderTitle();
+  renderSelectionFloatBar();
+  syncTouchDock();
   projectStats();
 }
 HP.refreshContext = refreshInspector;
@@ -1892,6 +2463,13 @@ function catMatches(def, terms) {
   return terms.every(t => hay.includes(t));
 }
 
+function catTag(def) {
+  if (def.hangs) return 'Wall';
+  if (def.onTop) return 'Top';
+  if (def.ceiling) return 'Ceil';
+  return '';
+}
+
 function buildCatalog(filter) {
   const wrap = $('#catalog-items');
   if (!wrap) return;
@@ -1906,7 +2484,12 @@ function buildCatalog(filter) {
   const orderMap = HP.CATALOG_VIEWS && (isType ? HP.CATALOG_VIEWS.typeOrder : HP.CATALOG_VIEWS.roomOrder);
 
   const q = (filter != null ? filter : ($('#cat-search')?.value || '')).trim().toLowerCase();
+  const clr = $('#cat-search-clear');
+  if (clr) clr.classList.toggle('hidden', !q);
   const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+
+  const catalogById = new Map();
+  for (const c of HP.CATALOG) catalogById.set(c.id, c);
 
   const items = HP.CATALOG
     .filter(def => catMatches(def, terms))
@@ -1967,15 +2550,103 @@ function buildCatalog(filter) {
   if (!items.length) {
     const empty = document.createElement('div');
     empty.className = 'cat-empty';
-    empty.textContent = 'No matching furniture found. Try "sofa", "lamp", "rug", "plant", or "wall".';
+    empty.innerHTML = '<span>No matching furniture found. Try "sofa", "lamp", "rug", "plant", or "wall".</span>';
+    const clrBtn = document.createElement('button');
+    clrBtn.type = 'button';
+    clrBtn.className = 'ibtn';
+    clrBtn.textContent = 'Clear search';
+    clrBtn.onclick = () => {
+      const inp = $('#cat-search');
+      if (inp) inp.value = '';
+      buildCatalog('');
+      if (inp) inp.focus();
+    };
+    empty.appendChild(clrBtn);
     wrap.appendChild(empty);
     return;
   }
 
+  let itemIdx = 0;
+  const makeCatCard = (def, immediate) => {
+    const card = document.createElement('div');
+    card.className = 'cat-card';
+
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.className = 'cat-item';
+    const th = document.createElement('div'); th.className = 'cat-thumb';
+    d.appendChild(th);
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = def.name;
+    d.appendChild(nm);
+    const tag = catTag(def);
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.textContent = `${(def.w * 0.5).toFixed(1)}×${(def.h * 0.5).toFixed(1)}m` + (tag ? ` · ${tag}` : '');
+    d.appendChild(meta);
+    if (def.brand) {
+      const br = document.createElement('div'); br.className = 'br'; br.textContent = def.brand;
+      d.appendChild(br);
+    }
+    d.onclick = () => {
+      pushRecent('hp_recent_items', def.id, 6);
+      HP.selectedRoom = null; HP.selected = null; HP.selectedSet = [];
+      HP.pending = { def, rot: 0, v: 0 };
+      HP.ghost = null;
+      HP.setTool('furniture');
+      closeInspector();
+      HP.status('Placing ' + def.name + ' — tap the plan');
+      refreshInspector();
+      HP.markDirty();
+    };
+    card.appendChild(d);
+
+    const fav = favItems.has(def.id);
+    const fb = document.createElement('button');
+    fb.type = 'button';
+    fb.className = 'cat-fav-btn' + (fav ? ' on' : '');
+    fb.setAttribute('aria-label', (fav ? 'Remove favorite ' : 'Favorite ') + def.name);
+    fb.setAttribute('aria-pressed', fav ? 'true' : 'false');
+    fb.title = fav ? 'Remove favorite' : 'Favorite item';
+    fb.innerHTML = ic('star');
+    fb.onclick = e => {
+      e.stopPropagation();
+      toggleFavItem(def.id);
+      buildCatalog();
+    };
+    card.appendChild(fb);
+
+    lazyThumb(wrap, d, def.id, id => HP.itemPreview(id, 112, 80), immediate);
+    itemIdx++;
+    return card;
+  };
+
   const activeCat = !terms.length ? (catSelected[mode] || 'All') : 'All';
+  if (!terms.length && activeCat === 'All') {
+    const favDefs = [...favItems].map(id => catalogById.get(id)).filter(Boolean);
+    if (favDefs.length) {
+      const fh = document.createElement('div');
+      fh.className = 'cat-title';
+      fh.innerHTML = `<span>Favorites</span><span class="cnt">${favDefs.length}</span>`;
+      wrap.appendChild(fh);
+      const fg = document.createElement('div');
+      fg.className = 'cat-grid';
+      for (const def of favDefs) fg.appendChild(makeCatCard(def, true));
+      wrap.appendChild(fg);
+    }
+    const recDefs = readList('hp_recent_items').map(id => catalogById.get(id)).filter(Boolean);
+    if (recDefs.length) {
+      const rh = document.createElement('div');
+      rh.className = 'cat-title';
+      rh.innerHTML = `<span>Recent</span><span class="cnt">${recDefs.length}</span>`;
+      wrap.appendChild(rh);
+      const rg = document.createElement('div');
+      rg.className = 'cat-grid';
+      for (const def of recDefs) rg.appendChild(makeCatCard(def, true));
+      wrap.appendChild(rg);
+    }
+  }
+
   const visibleCats = activeCat !== 'All' && byCat[activeCat] ? [activeCat] : orderedCats;
 
-  let itemIdx = 0;
   for (const cat of visibleCats) {
     const h = document.createElement('div');
     h.className = 'cat-title';
@@ -2001,29 +2672,7 @@ function buildCatalog(filter) {
       wrap.appendChild(grid);
 
       for (const def of byCat[cat][sub]) {
-        const d = document.createElement('button');
-        d.className = 'cat-item';
-        const th = document.createElement('div'); th.className = 'cat-thumb';
-        d.appendChild(th);
-        const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = def.name;
-        d.appendChild(nm);
-        if (def.brand) {
-          const br = document.createElement('div'); br.className = 'br'; br.textContent = def.brand;
-          d.appendChild(br);
-        }
-        d.onclick = () => {
-          HP.selectedRoom = null; HP.selected = null; HP.selectedSet = [];
-          HP.pending = { def, rot: 0, v: 0 };
-          HP.ghost = null;
-          HP.setTool('furniture');
-          closeInspector();
-          HP.status('Placing ' + def.name + ' — tap the plan');
-          refreshInspector();
-          HP.markDirty();
-        };
-        grid.appendChild(d);
-        lazyThumb(wrap, d, def.id, id => HP.itemPreview(id, 112, 80), itemIdx < 36 || !!terms.length);
-        itemIdx++;
+        grid.appendChild(makeCatCard(def, itemIdx < 36 || !!terms.length));
       }
     }
   }
@@ -2033,33 +2682,36 @@ function buildCatalog(filter) {
 function presetCard(p) {
   const d = document.createElement('div');
   d.className = 'preset-card';
-  d.setAttribute('role', 'button');
-  d.tabIndex = 0;
-  d.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.click(); } };
+
+  const mainBtn = document.createElement('button');
+  mainBtn.type = 'button';
+  mainBtn.className = 'pc-main';
   const cv = document.createElement('canvas');
   cv.width = 240; cv.height = 168;
   HP.presetPreview(cv, p.build());
-  d.appendChild(cv);
+  mainBtn.appendChild(cv);
   const tx = document.createElement('div');
   tx.innerHTML = `<div class="pc-name">${p.name}</div><div class="pc-desc">${p.desc}</div>`;
-  d.appendChild(tx);
-  d.onclick = () => {
+  mainBtn.appendChild(tx);
+  mainBtn.onclick = () => {
     HP.loadPreset(p.id);
     HP.updateFloorUI();
-    $('#preset-overlay').classList.add('hidden');
+    closeModal($('#preset-overlay'));
   };
+  d.appendChild(mainBtn);
+
   if (p.sizes) {                                   // Empty Plot → pick lot size
     const row = document.createElement('div');
     row.className = 'pc-sizes';
     p.sizes.forEach(s => {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'pc-chip';
       b.innerHTML = `<b>${s.label}</b> ${s.w * 0.5}×${s.h * 0.5} m` +
         (s.label === 'XL' ? ' <i>best on PC</i>' : '');
-      b.onclick = e => {
-        e.stopPropagation();
+      b.onclick = () => {
         HP.newSizedPlot(s.w, s.h);
-        $('#preset-overlay').classList.add('hidden');
+        closeModal($('#preset-overlay'));
       };
       row.appendChild(b);
     });
@@ -2069,7 +2721,27 @@ function presetCard(p) {
 }
 
 /* ---------- wiring ---------- */
+HP.focusCatalogSearch = function () {
+  if (HP.tool !== 'furniture') setTool('furniture');
+  else openInspector();
+  const inp = $('#cat-search');
+  if (inp) { inp.focus(); inp.select(); }
+};
+
+HP.focusRoomName = function () {
+  openInspector();
+  const inp = $('#room-name-i');
+  if (inp) { inp.focus(); inp.select(); }
+};
+
 HP.initUI = function () {
+  if (typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onScheme = () => { if (getThemePref() === 'auto') applyTheme('auto'); };
+    if (mq.addEventListener) mq.addEventListener('change', onScheme);
+    else if (mq.addListener) mq.addListener(onScheme);
+  }
+
   const modeBar = $('#cat-mode-bar');
   const syncModeButtons = () => {
     if (!modeBar) return;
@@ -2093,31 +2765,105 @@ HP.initUI = function () {
     });
   }
   buildCatalog();
-  $('#cat-search').addEventListener('input', e => buildCatalog(e.target.value));
+  let catSearchTimer = 0;
+  const catSearch = $('#cat-search');
+  if (catSearch) {
+    catSearch.addEventListener('input', e => {
+      const val = e.target.value;
+      const clr = $('#cat-search-clear');
+      if (clr) clr.classList.toggle('hidden', !val.trim());
+      clearTimeout(catSearchTimer);
+      catSearchTimer = setTimeout(() => buildCatalog(val), 80);
+    });
+  }
+  const catClear = $('#cat-search-clear');
+  if (catClear) {
+    catClear.onclick = () => {
+      if (catSearch) { catSearch.value = ''; catSearch.focus(); }
+      buildCatalog('');
+    };
+  }
 
+  const rail = $('#toolrail');
   document.querySelectorAll('#toolrail .tool').forEach(b => {
     b.onclick = () => setTool(b.dataset.tool);
   });
+  if (rail && !('focusGroup' in HTMLElement.prototype)) {
+    rail.addEventListener('keydown', e => {
+      const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
+      if (!keys.includes(e.key)) return;
+      const btns = [...rail.querySelectorAll('.tool:not(:disabled)')];
+      const idx = btns.indexOf(document.activeElement);
+      if (idx < 0 || !btns.length) return;
+      e.preventDefault();
+      let next = idx;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = (idx + 1) % btns.length;
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = (idx - 1 + btns.length) % btns.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = btns.length - 1;
+      btns[next].focus();
+    });
+  }
+
+  const overflow = $('#tb-overflow');
+  const moreBtn = $('#btn-more');
+  const closeOverflow = () => {
+    if (overflow) overflow.classList.remove('open');
+    if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
+  };
+  if (moreBtn && overflow) {
+    moreBtn.onclick = e => {
+      e.stopPropagation();
+      const open = overflow.classList.toggle('open');
+      moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    overflow.querySelectorAll('button').forEach(b => {
+      b.addEventListener('click', () => closeOverflow());
+    });
+  }
 
   $('#btn-new').onclick = () => {
     const l = $('#preset-list');
     l.innerHTML = '';
     HP.PRESETS.forEach(p => l.appendChild(presetCard(p)));
-    $('#preset-overlay').classList.remove('hidden');
+    openModal($('#preset-overlay'));
   };
-  $('#preset-cancel').onclick = () => $('#preset-overlay').classList.add('hidden');
+  $('#preset-cancel').onclick = () => closeModal($('#preset-overlay'));
+  const px = $('#preset-x');
+  if (px) px.onclick = () => closeModal($('#preset-overlay'));
   $('#preset-open').onclick = () => {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = '.json,application/json';
     inp.onchange = () => { if (inp.files[0]) HP.importFile(inp.files[0]); };
     inp.click();
   };
-  $('#preset-overlay').onclick = e => { if (e.target.id === 'preset-overlay') e.target.classList.add('hidden'); };
-  $('#dialog-overlay').onclick = e => { if (e.target.id === 'dialog-overlay') e.target.classList.add('hidden'); };
+
+  const helpBtn = $('#btn-help');
+  if (helpBtn) helpBtn.onclick = () => HP.openHelp();
+  const helpMenuBtn = $('#btn-help-menu');
+  if (helpMenuBtn) helpMenuBtn.onclick = () => { closeOverflow(); HP.openHelp(); };
+  const helpClose = $('#help-close');
+  if (helpClose) helpClose.onclick = () => closeModal($('#help-dialog'));
+  const helpOk = $('#help-ok');
+  if (helpOk) helpOk.onclick = () => closeModal($('#help-dialog'));
 
   $('#btn-undo').onclick = () => HP.undo();
   $('#btn-redo').onclick = () => HP.redo();
   $('#btn-snap').onclick = () => HP.toggleSnap();
+  const stSnap = $('#st-snap');
+  if (stSnap) stSnap.onclick = () => HP.toggleSnap();
+  const tdSnap = $('#td-snap');
+  if (tdSnap) tdSnap.onclick = () => HP.toggleSnap();
+
+  const btnGrid = $('#btn-grid');
+  if (btnGrid) btnGrid.onclick = () => HP.toggleGrid();
+  const stGrid = $('#st-grid');
+  if (stGrid) stGrid.onclick = () => HP.toggleGrid();
+  const gridMenuBtn = $('#btn-grid-menu');
+  if (gridMenuBtn) gridMenuBtn.onclick = () => { closeOverflow(); HP.toggleGrid(); };
+  const walkMenuBtn = $('#btn-walk-menu');
+  if (walkMenuBtn) walkMenuBtn.onclick = () => { closeOverflow(); HP.togglePlay(); };
+
   $('#btn-save').onclick = () => HP.exportFile();
   $('#btn-export').onclick = () => HP.exportPNG();
   $('#btn-coop').onclick = () => HP.coop && HP.coop.show();
@@ -2126,24 +2872,81 @@ HP.initUI = function () {
   $('#btn-zoomin').onclick = () => HP.zoomBtn(1);
   $('#btn-zoomout').onclick = () => HP.zoomBtn(-1);
   const zv = $('#zoom-val');
-  if (zv) {
-    zv.style.cursor = 'pointer';
-    zv.title = 'Click to center & fit house';
-    zv.onclick = () => {
-      const fit = Math.min(HP.canvas.clientWidth / (HP.GRID_W * HP.CELL + 120),
-                           HP.canvas.clientHeight / (HP.GRID_H * HP.CELL + 160));
-      HP.camera.zoom = Math.max(HP.MIN_ZOOM, Math.min(1.2, fit));
-      HP.camera.x = HP.GRID_W * HP.CELL / 2;
-      HP.camera.y = HP.GRID_H * HP.CELL / 2;
-      (HP.markCamDirty || HP.markDirty)();
-      HP.updateZoomUI();
-      HP.status('Centered house');
+  const zm = $('#zoom-menu');
+  const closeZoomMenu = () => {
+    if (zm) zm.classList.add('hidden');
+    if (zv) zv.setAttribute('aria-expanded', 'false');
+  };
+  const fm = $('#floor-menu');
+  const fv = $('#floor-val');
+  const closeFloorMenu = () => {
+    if (fm) fm.classList.add('hidden');
+    if (fv) fv.setAttribute('aria-expanded', 'false');
+  };
+  if (zv && zm) {
+    zv.onclick = e => {
+      e.stopPropagation();
+      closeOverflow();
+      closeFloorMenu();
+      const willOpen = zm.classList.contains('hidden');
+      if (willOpen) {
+        const r = zv.getBoundingClientRect();
+        zm.style.left = Math.max(8, Math.min(window.innerWidth - 130, Math.round(r.left - 24))) + 'px';
+        zm.style.top = Math.round(r.bottom + 6) + 'px';
+        zm.classList.remove('hidden');
+        zv.setAttribute('aria-expanded', 'true');
+      } else {
+        closeZoomMenu();
+      }
+    };
+    zm.querySelectorAll('button[data-zoom]').forEach(b => {
+      b.onclick = () => {
+        const val = b.dataset.zoom;
+        closeZoomMenu();
+        if (val === 'fit') { HP.fitHouse(); return; }
+        const z = parseFloat(val);
+        if (z > 0) {
+          HP.camera.zoom = Math.max(HP.MIN_ZOOM, Math.min(HP.MAX_ZOOM, z));
+          (HP.markCamDirty || HP.markDirty)();
+          HP.updateZoomUI();
+          HP.status('Zoom ' + Math.round(z * 100) + '%');
+        }
+      };
+    });
+  } else if (zv) {
+    zv.onclick = () => HP.fitHouse();
+  }
+
+  if (fv && fm) {
+    fv.onclick = e => {
+      e.stopPropagation();
+      closeOverflow();
+      closeZoomMenu();
+      const willOpen = fm.classList.contains('hidden');
+      if (willOpen) {
+        HP.updateFloorUI();
+        const r = fv.getBoundingClientRect();
+        fm.style.left = Math.max(8, Math.min(window.innerWidth - 174, Math.round(r.left - 36))) + 'px';
+        fm.style.top = Math.round(r.bottom + 6) + 'px';
+        fm.classList.remove('hidden');
+        fv.setAttribute('aria-expanded', 'true');
+      } else {
+        closeFloorMenu();
+      }
     };
   }
+
+  document.addEventListener('pointerdown', e => {
+    if (zm && !zm.classList.contains('hidden') && !e.target.closest('#zoom-menu, #zoom-val')) closeZoomMenu();
+    if (fm && !fm.classList.contains('hidden') && !e.target.closest('#floor-menu, #floor-val')) closeFloorMenu();
+    if (overflow && overflow.classList.contains('open') && !e.target.closest('#tb-overflow, #btn-more')) closeOverflow();
+  });
+
   $('#floor-up').onclick = () => HP.setLevel(HP.state.level + 1);
   $('#floor-down').onclick = () => HP.setLevel(HP.state.level - 1);
-  $('#floor-add').onclick = () => HP.addLevel();
+  $('#floor-add').onclick = () => { closeFloorMenu(); HP.addLevel(); };
   $('#floor-del').onclick = () => {
+    closeFloorMenu();
     if (HP.state.levels.length <= 1) return;
     showDialog({
       title: 'Delete Floor ' + (HP.state.level + 1) + '?',
@@ -2156,10 +2959,60 @@ HP.initUI = function () {
   };
 
   $('#btn-play').onclick = () => HP.togglePlay();
-  $('#catalog-fab').onclick = () => $('#inspector').classList.contains('open') ? closeInspector() : openInspector();
-  $('#insp-grabber').onclick = () => closeInspector();
 
-  /* floating edit panel: close button + drag by header */
+  const tdUndo = $('#td-undo'); if (tdUndo) tdUndo.onclick = () => HP.undo();
+  const tdRedo = $('#td-redo'); if (tdRedo) tdRedo.onclick = () => HP.redo();
+  const tdFit = $('#td-fit'); if (tdFit) tdFit.onclick = () => HP.fitHouse();
+  const tdBox = $('#td-box');
+  if (tdBox) {
+    tdBox.onclick = () => {
+      HP.touchBoxMode = !HP.touchBoxMode;
+      if (HP.touchBoxMode && HP.tool !== 'select') setTool('select');
+      else syncTouchDock();
+      HP.status(HP.touchBoxMode ? 'Box select ON — drag a rectangle around items' : 'Box select OFF');
+    };
+  }
+
+  const fab = $('#catalog-fab');
+  if (fab) {
+    fab.onclick = () => {
+      const insp = $('#inspector');
+      if (insp.classList.contains('open')) { closeInspector(); return; }
+      const hasSel = !!(HP.pending || HP.selected || HP.selectedFeature || HP.selectedWall || HP.selectedRoom);
+      if (!hasSel && !SEC_FOR[HP.tool]) setTool('furniture');
+      else openInspector();
+    };
+  }
+  $('#insp-grabber').onclick = () => closeInspector();
+  const inspClose = $('#insp-close-btn');
+  if (inspClose) inspClose.onclick = () => closeInspector();
+  const inspExpand = $('#insp-expand-btn');
+  if (inspExpand) {
+    inspExpand.onclick = () => {
+      const on = $('#inspector').classList.toggle('expanded');
+      inspExpand.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+  }
+
+  const sheetBar = $('#insp-sheet-bar');
+  if (sheetBar) {
+    let sheetSwipeY = null;
+    sheetBar.addEventListener('pointerdown', e => {
+      if (e.target.closest('.sheet-bar-btn')) return;
+      sheetSwipeY = e.clientY;
+    });
+    sheetBar.addEventListener('pointerup', e => {
+      if (sheetSwipeY == null) return;
+      const dy = e.clientY - sheetSwipeY;
+      sheetSwipeY = null;
+      if (dy > 48) closeInspector();
+      else if (dy < -48) {
+        const on = $('#inspector').classList.toggle('expanded');
+        if (inspExpand) inspExpand.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+    });
+  }
+
   $('#edit-close').onclick = () => {
     if (HP.pending) HP.cancelPending();
     else {
@@ -2169,26 +3022,6 @@ HP.initUI = function () {
     }
     refreshInspector();
   };
-  const ep = $('#edit-panel'), eh = $('#edit-head');
-  let epd = null;
-  eh.addEventListener('pointerdown', e => {
-    if (e.target.closest('#edit-close')) return;
-    const r = ep.getBoundingClientRect(), w = ep.parentElement.getBoundingClientRect();
-    const banner = $('#interior-banner');
-    const minY = (banner && !banner.classList.contains('hidden'))
-      ? Math.max(6, Math.ceil(banner.getBoundingClientRect().bottom - w.top + 8)) : 6;
-    const sb = document.querySelector('.statusbar');
-    const maxBottom = sb ? Math.min(w.height, sb.getBoundingClientRect().top - w.top) : w.height;
-    epd = { dx: e.clientX - r.left, dy: e.clientY - r.top, left: w.left, top: w.top, w: w.width, minY, maxH: Math.max(120, maxBottom - 8) };
-    eh.setPointerCapture(e.pointerId);
-  });
-  eh.addEventListener('pointermove', e => {
-    if (!epd) return;
-    const x = Math.max(6, Math.min(e.clientX - epd.dx - epd.left, epd.w - ep.offsetWidth - 6));
-    const y = Math.max(epd.minY, Math.min(e.clientY - epd.dy - epd.top, epd.maxH - ep.offsetHeight));
-    ep.style.left = x + 'px'; ep.style.top = y + 'px'; ep.style.right = 'auto';
-  });
-  eh.addEventListener('pointerup', () => { epd = null; });
 
   const ibDone = $('#ib-done');
   if (ibDone) ibDone.onclick = () => HP.exitInterior();
@@ -2220,6 +3053,13 @@ HP.initUI = function () {
     HP.status('Interior furniture and floors cleared');
   };
 
+  window.addEventListener('resize', () => {
+    syncToolRailActive();
+    renderSelectionFloatBar();
+    syncTouchDock();
+  });
+
+  syncGridUI();
   HP.updateFloorUI();
   HP.updateZoomUI();
   HP.updateUndoButtons();
@@ -2237,7 +3077,7 @@ HP.showInteriorUI = function (it) {
     const titleEl = $('#ib-title');
     const iconEl = $('#ib-icon');
     if (titleEl) titleEl.textContent = isGH ? 'Editing Greenhouse Interior' : 'Editing Treehouse Cabin & Deck';
-    if (iconEl) iconEl.textContent = isGH ? '🌿' : '🏡';
+    if (iconEl) iconEl.innerHTML = ic('home');
   }
 };
 

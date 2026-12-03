@@ -1,7 +1,7 @@
 /* grid.js — core constants, shared state, coordinate math */
 window.HP = {};
 
-HP.VERSION = 'v1.3.67';
+HP.VERSION = 'v1.3.80';
 HP.GRID_W = 64;          // cells wide  (32 m)
 HP.GRID_H = 44;          // cells tall  (22 m)
 HP.CELL   = 28;          // world px per cell (1 cell = 0.5 m)
@@ -67,13 +67,8 @@ HP.FLOOR_MATS = [
   { id: 'flagstone', name: 'Flagstone', col: '#b0a898' },
   { id: 'onyx',     name: 'Black Marble', col: '#23262c' },
   { id: 'terrazzo', name: 'Terrazzo', col: '#e4ddd0' },
-  /* grass style family — 6 drawn/photo variants */
-  { id: 'grassA',   name: 'Tufts',     col: '#86b060', grp: 'grass' },
-  { id: 'grassB',   name: 'Blades',    col: '#7fae5e', grp: 'grass' },
-  { id: 'grassC',   name: 'Meadow',    col: '#84ae62', grp: 'grass' },
-  { id: 'grassD',   name: 'Stipple',   col: '#7aa85a', grp: 'grass' },
-  { id: 'grassE',   name: 'Photo',     col: '#7da464', grp: 'grass' },
-  { id: 'grassF',   name: 'Mown',      col: '#83ad60', grp: 'grass' },
+  /* grass style — photo variants */
+  { id: 'grassE',   name: 'Lush Grass', col: '#7da464', grp: 'grass' },
 ];
 
 /* Colourway variants — same texture/painter as the family base + tint wash.
@@ -120,7 +115,7 @@ for (const f in _FV)
 /* Architectural world-space texture scaling (units = world px; CELL is 24px = 0.5m).
    Shared between 2D canvas patterns and 3D worldUV projection so floor scales match identically. */
 HP.FLOOR_SCALES = {
-  marble: 168, flagstone: 160, grassE: 150, gravel: 140, dirt: 140, sand: 140,
+  marble: 168, flagstone: 160, grass: 150, grassE: 150, gravel: 140, dirt: 140, sand: 140,
   wood: 112, walnut: 112, concrete: 112, granite: 112, deck: 112, tatami: 112,
   laminate: 112, whitewash: 112, herring: 112, onyx: 112, carpet: 112, brick: 112,
   slate: 112,

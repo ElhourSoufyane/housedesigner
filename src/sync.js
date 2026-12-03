@@ -398,7 +398,7 @@ function mergeRemote(cur, base, inc, incStamps, baseStamps) {
       }
     }
   }
-  for (const k of ['bg', 'photoFloors', 'w', 'h'])
+  for (const k of ['bg', 'w', 'h'])
     if (inc[k] !== undefined && (!base || JSON.stringify(inc[k]) !== JSON.stringify(base[k]))) {
       cur[k] = inc[k];
       staticChanged = true;

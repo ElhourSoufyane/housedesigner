@@ -75,9 +75,12 @@ HP.migrate = function (state) {
   }
   state.w = state.w || 64; state.h = state.h || 44;  // plot size (pre-size saves = standard lot)
   state.level = state.level || 0;
+  state.photoFloors = true;
+  const legacyGrass = { grassA: 1, grassB: 1, grassC: 1, grassD: 1, grassF: 1 };
   for (const l of state.levels) {
     l.walls = l.walls || {}; l.floors = l.floors || {}; l.fences = l.fences || {};
     l.roomNames = l.roomNames || {}; l.furniture = l.furniture || [];
+    for (const k in l.floors) if (legacyGrass[l.floors[k]]) l.floors[k] = 'grass';
     delete l._gdEdgeCache; delete l._gdEdgeSig; delete l._cachedRegions;
   }
   return state;
@@ -289,7 +292,10 @@ HP.importFile = function (file) {
   HP.invalidateRegions(); HP.saveState(); HP.refreshContext();
       if (HP.updateFloorUI) HP.updateFloorUI();
       const ov = document.getElementById('preset-overlay');
-      if (ov) ov.classList.add('hidden');
+      if (ov) {
+        if (typeof ov.close === 'function' && ov.open) ov.close();
+        ov.classList.add('hidden');
+      }
       HP.status('House file loaded — ' + HP.state.levels.length + ' floor(s)');
     } catch (e) {
       HP.status('Could not open that file — pick a .house.json saved by this app', false);

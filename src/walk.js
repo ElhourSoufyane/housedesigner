@@ -124,7 +124,10 @@ HP.togglePlay = function () {
     spawn();
     HP.camera.zoom = Math.max(1.15, HP.camera.zoom);
     if (HP.updateZoomUI) HP.updateZoomUI();
-    if (btn) btn.innerHTML = '<svg class="ic"><use href="#i-stop"/></svg>Stop';
+    if (btn) {
+      btn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg>Stop';
+      btn.setAttribute('aria-pressed', 'true');
+    }
     if (hint) {
       const hasTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches);
       hint.textContent = hasTouch
@@ -141,7 +144,10 @@ HP.togglePlay = function () {
     if (ui) { ui.classList.add('hidden'); ui.innerHTML = ''; }
     const uu = document.getElementById('use-ui');
     if (uu) { uu.classList.add('hidden'); uu.innerHTML = ''; }
-    if (btn) btn.innerHTML = '<svg class="ic"><use href="#i-play"/></svg>Play';
+    if (btn) {
+      btn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>Walk 2D';
+      btn.setAttribute('aria-pressed', 'false');
+    }
     if (hint) hint.classList.add('hidden');
     HP.status('Ready');
     if (HP.updateZoomUI) HP.updateZoomUI();

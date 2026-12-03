@@ -7,13 +7,104 @@ let drag = null;          // per-gesture tool state
 /* fine-snap toggle: 1 cell (0.5m) <-> half cell (0.25m) */
 HP.toggleSnap = function () {
   HP.snapStep = HP.snapStep === 1 ? 0.5 : 1;
-  const b = document.getElementById('btn-snap');
-  if (b) b.textContent = 'Snap ' + (HP.snapStep === 1 ? '0.5m' : '0.25m');
-  if (b) b.classList.toggle('on', HP.snapStep !== 1);
-  HP.status(HP.snapStep === 1
-    ? 'Snap 0.5m — items place on whole cells'
-    : 'Fine snap 0.25m — nudge items half a cell (wall items stay on grid)');
+  const fine = HP.snapStep !== 1;
+  const label = fine ? '0.25m' : '0.5m';
+  const b = typeof document !== 'undefined' && document.getElementById('btn-snap');
+  if (b) {
+    b.textContent = 'Snap ' + label;
+    b.classList.toggle('on', fine);
+    b.setAttribute('aria-pressed', fine ? 'true' : 'false');
+  }
+  const st = typeof document !== 'undefined' && document.getElementById('st-snap');
+  if (st) {
+    st.textContent = 'Snap: ' + label;
+    st.setAttribute('aria-pressed', fine ? 'true' : 'false');
+  }
+  const td = typeof document !== 'undefined' && document.getElementById('td-snap');
+  if (td) {
+    const sp = td.querySelector('span');
+    if (sp) sp.textContent = label;
+    else td.textContent = label;
+    td.classList.toggle('on', fine);
+    td.setAttribute('aria-pressed', fine ? 'true' : 'false');
+  }
+  HP.status(fine
+    ? 'Fine snap 0.25m — nudge items half a cell (wall items stay on grid)'
+    : 'Snap 0.5m — items place on whole cells');
   HP.markDirty();
+};
+
+/* smart alignment guides & wall-clearance calculation for a moving/ghost bbox */
+HP.computeDragGuides = function (box, ignoreList) {
+  HP._dragGuides = null;
+  HP._dragClearances = null;
+  if (!box || !HP.cur) return;
+  const C = HP.CELL;
+  const x0 = box.x, y0 = box.y, x1 = box.x + box.w, y1 = box.y + box.h;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const guides = [];
+  const tol = 0.06;
+  const items = HP.cur().furniture || [];
+  let bestDx = 1e9, bestDy = 1e9, gxLine = null, gyLine = null;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (ignoreList && ignoreList.includes(it)) continue;
+    const f = HP.footprint(it);
+    const ix0 = f.x, iy0 = f.y, ix1 = f.x + f.w, iy1 = f.y + f.h;
+    const icx = (ix0 + ix1) / 2, icy = (iy0 + iy1) / 2;
+    if (Math.hypot(icx - cx, icy - cy) > 22) continue;
+    for (const ax of [x0, cx, x1]) {
+      for (const tx of [ix0, icx, ix1]) {
+        const d = Math.abs(ax - tx);
+        if (d < tol && d < bestDx) {
+          bestDx = d;
+          gxLine = { axis: 'x', pos: tx * C, a: Math.min(y0, iy0) * C - 8, b: Math.max(y1, iy1) * C + 8 };
+        }
+      }
+    }
+    for (const ay of [y0, cy, y1]) {
+      for (const ty of [iy0, icy, iy1]) {
+        const d = Math.abs(ay - ty);
+        if (d < tol && d < bestDy) {
+          bestDy = d;
+          gyLine = { axis: 'y', pos: ty * C, a: Math.min(x0, ix0) * C - 8, b: Math.max(x1, ix1) * C + 8 };
+        }
+      }
+    }
+  }
+  if (gxLine) guides.push(gxLine);
+  if (gyLine) guides.push(gyLine);
+  HP._dragGuides = guides.length ? guides : null;
+
+  // nearest walls along N/S/W/E from box edges (capped at 10 cells)
+  const walls = HP.cur().walls || {};
+  const mx = Math.floor(cx), my = Math.floor(cy);
+  const clr = [];
+  for (let gx = Math.floor(x0); gx >= Math.max(0, Math.floor(x0) - 10); gx--) {
+    if (walls['v,' + gx + ',' + my]) {
+      if (x0 - gx > 0.05) clr.push({ x0: gx * C, y0: cy * C, x1: x0 * C, y1: cy * C, m: (x0 - gx) * 0.5 });
+      break;
+    }
+  }
+  for (let gx = Math.ceil(x1); gx <= Math.min(HP.GRID_W, Math.ceil(x1) + 10); gx++) {
+    if (walls['v,' + gx + ',' + my]) {
+      if (gx - x1 > 0.05) clr.push({ x0: x1 * C, y0: cy * C, x1: gx * C, y1: cy * C, m: (gx - x1) * 0.5 });
+      break;
+    }
+  }
+  for (let gy = Math.floor(y0); gy >= Math.max(0, Math.floor(y0) - 10); gy--) {
+    if (walls['h,' + mx + ',' + gy]) {
+      if (y0 - gy > 0.05) clr.push({ x0: cx * C, y0: gy * C, x1: cx * C, y1: y0 * C, m: (y0 - gy) * 0.5 });
+      break;
+    }
+  }
+  for (let gy = Math.ceil(y1); gy <= Math.min(HP.GRID_H, Math.ceil(y1) + 10); gy++) {
+    if (walls['h,' + mx + ',' + gy]) {
+      if (gy - y1 > 0.05) clr.push({ x0: cx * C, y0: y1 * C, x1: cx * C, y1: gy * C, m: (gy - y1) * 0.5 });
+      break;
+    }
+  }
+  HP._dragClearances = clr.length ? clr : null;
 };
 
 /* the working selection: marquee set (each expanded to its connected
@@ -107,11 +198,13 @@ const selectTool = {
       HP.selectedFeature = null;
       HP.selectedWall = null;
       const isTouch = p.e && p.e.pointerType === 'touch';
-      const wantPan = isTouch || HP.spaceDown || (p.e && p.e.button === 1);
+      const touchBox = isTouch && HP.touchBoxMode && !HP.spaceDown;
+      const wantPan = (isTouch && !touchBox) || HP.spaceDown || (p.e && p.e.button === 1);
       if (!wantPan) {
-        /* Desktop mouse Left-drag on empty space = box select; Touch / Middle / Space+drag = pan */
+        /* Desktop mouse Left-drag (or Touch Box-Select mode) on empty space = box select; Touch / Middle / Space+drag = pan */
         HP.selected = null;
         drag = { kind: 'marquee', ax: p.wx, ay: p.wy, sx: p.sx, sy: p.sy,
+                 fromTouchBox: !!touchBox,
                  roomCell: HP.regionAt(p.cx, p.cy) ? { cx: p.cx, cy: p.cy } : null };
       } else {
         HP.selected = null; HP.selectedSet = [];
@@ -133,6 +226,15 @@ const selectTool = {
         drag.valid = drag.members.every(m =>
           HP.canPlace(m.type, m.x, m.y, m.rot, drag.members, m.w ? { w: m.w, h: m.h } : null));
         if (HP.syncDrag) HP.syncDrag(drag.members);
+        if (HP.computeDragGuides) {
+          let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+          for (const m of drag.members) {
+            const f = HP.footprint(m);
+            x0 = Math.min(x0, f.x); y0 = Math.min(y0, f.y);
+            x1 = Math.max(x1, f.x + f.w); y1 = Math.max(y1, f.y + f.h);
+          }
+          HP.computeDragGuides({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, valid: drag.valid }, drag.members);
+        }
         HP.markDirty();
       }
     } else if (drag.kind === 'marquee') {
@@ -147,6 +249,8 @@ const selectTool = {
   },
   up(p) {
     if (!drag) return;
+    HP._dragGuides = null;
+    HP._dragClearances = null;
     if (drag.kind === 'move') {
       if (!drag.valid || !drag.members.every(m =>
         HP.canPlace(m.type, m.x, m.y, m.rot, drag.members, m.w ? { w: m.w, h: m.h } : null))) {
@@ -177,13 +281,14 @@ const selectTool = {
         HP.selectedRoom = drag.roomCell;         // plain click → room
       }
       HP.marquee = null;
+      if (drag.fromTouchBox) HP.touchBoxMode = false;
     } else if (drag.kind === 'pan' &&
                Math.hypot(p.sx - drag.sx, p.sy - drag.sy) < 6) {
       HP.selectedRoom = drag.roomCell;           // plain click → tap a room → edit it
     }
     drag = null; HP.refreshContext(); HP.markDirty();
   },
-  cancel() { HP.marquee = null; drag = null; }
+  cancel() { HP.marquee = null; HP._dragGuides = null; HP._dragClearances = null; drag = null; }
 };
 
 /* ---------------- wall draw / paint ---------------- */
@@ -618,9 +723,178 @@ HP.cycleVariant = function () {
 
 HP.cancelPending = function () {
   if (HP.pending) {
-    HP.pending = null; HP.ghost = null;
+    HP.pending = null; HP.ghost = null; HP._dragGuides = null; HP._dragClearances = null; HP._touchCrosshair = null;
     HP.markDirty(); HP.refreshContext();
     HP.status('Placement cancelled');
   }
+};
+
+/* ---------------- keyboard & touch CAD helpers ---------------- */
+HP.nudgeSelected = function (dx, dy) {
+  if (!HP.selected) return false;
+  const members = HP.selSet();
+  const sz = m => (m.w ? { w: m.w, h: m.h } : null);
+  const stepFix = m => HP.itemDef(m.type).hangs;
+  // Wall-hung items only nudge cleanly by whole cells; skip sub-cell nudge if a hangs item cannot snap
+  const orig = members.map(m => ({ m, x: m.x, y: m.y, hang: m.hang }));
+  for (const m of members) {
+    if (stepFix(m)) {
+      m.x = Math.round(m.x + dx);
+      m.y = Math.round(m.y + dy);
+    } else {
+      m.x += dx;
+      m.y += dy;
+    }
+  }
+  const ok = members.every(m => HP.canPlace(m.type, m.x, m.y, m.rot, members, sz(m)));
+  if (!ok) {
+    for (const o of orig) { o.m.x = o.x; o.m.y = o.y; o.m.hang = o.hang; }
+    HP.status('Blocked — cannot move further that way');
+    return false;
+  }
+  HP.pushUndoSnap(HP.snap());
+  for (const m of members) if (stepFix(m)) m.hang = HP.hangSide(m.type, m.x, m.y, m.rot, sz(m));
+  if (members.some(m => /^garagedoor/i.test(m.type))) HP.invalidateRegions();
+  HP.saveState(); HP.markDirty(); HP.refreshContext();
+  return true;
+};
+
+HP._clipboard = null;
+HP.copySelected = function () {
+  if (!HP.selected) return false;
+  const members = HP.selSet();
+  let bx0 = 1e9, by0 = 1e9;
+  for (const m of members) {
+    const f = HP.footprint(m);
+    bx0 = Math.min(bx0, f.x); by0 = Math.min(by0, f.y);
+  }
+  HP._clipboard = members.map(m => ({
+    type: m.type, rot: m.rot || 0, v: m.v || 0, w: m.w, h: m.h,
+    rx: m.x - bx0, ry: m.y - by0, g: m.g || 0
+  }));
+  HP.status('Copied ' + members.length + (members.length === 1 ? ' item' : ' items') + ' — press Ctrl+V to paste');
+  return true;
+};
+
+HP.pasteSelected = function () {
+  if (!HP._clipboard || !HP._clipboard.length) {
+    HP.status('Nothing copied yet');
+    return false;
+  }
+  const items = HP._clipboard;
+  const anchorX = Math.max(1, Math.min(HP.GRID_W - 4, Math.round(HP.camera.x / HP.CELL)));
+  const anchorY = Math.max(1, Math.min(HP.GRID_H - 4, Math.round(HP.camera.y / HP.CELL)));
+  const candidates = [[0, 0]];
+  for (let r = 1; r <= 8; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) === r || Math.abs(dy) === r) candidates.push([dx, dy]);
+      }
+    }
+  }
+  const probe = items.map(it => ({
+    id: -1, type: it.type, rot: it.rot, v: it.v, w: it.w, h: it.h, x: 0, y: 0
+  }));
+  let placedOffset = null;
+  for (const [ox, oy] of candidates) {
+    for (let i = 0; i < items.length; i++) {
+      probe[i].x = anchorX + ox + items[i].rx;
+      probe[i].y = anchorY + oy + items[i].ry;
+    }
+    const ok = probe.every(p => HP.canPlace(p.type, p.x, p.y, p.rot, probe, p.w ? { w: p.w, h: p.h } : null));
+    if (ok) { placedOffset = [anchorX + ox, anchorY + oy]; break; }
+  }
+  if (!placedOffset) { HP.status('No clear space near view to paste'); return false; }
+  HP.pushUndo();
+  const baseG = HP.maxGroup ? HP.maxGroup() : 0;
+  const gMap = new Map();
+  const created = [];
+  for (const src of items) {
+    const copy = {
+      id: HP.nextId++, type: src.type,
+      x: placedOffset[0] + src.rx, y: placedOffset[1] + src.ry,
+      rot: src.rot, v: src.v, oid: HP.oid
+    };
+    if (src.w) { copy.w = src.w; copy.h = src.h; }
+    if (HP.itemDef(copy.type).hangs) copy.hang = HP.hangSide(copy.type, copy.x, copy.y, copy.rot);
+    if (src.g || items.length > 1) {
+      const key = src.g || 0;
+      if (!gMap.has(key)) gMap.set(key, baseG + gMap.size + 1);
+      copy.g = gMap.get(key);
+    }
+    HP.cur().furniture.push(copy);
+    created.push(copy);
+  }
+  HP.selectedSet = created.length > 1 ? created : [];
+  HP.selected = created[0] || null;
+  HP.selectedRoom = null; HP.selectedWall = null; HP.selectedFeature = null;
+  if (created.some(m => /^garagedoor/i.test(m.type))) HP.invalidateRegions();
+  HP.saveState(); HP.markDirty(); HP.refreshContext();
+  HP.status('Pasted ' + created.length + (created.length === 1 ? ' item' : ' items'));
+  return true;
+};
+
+HP.selectAllOnFloor = function () {
+  const list = (HP.cur() && HP.cur().furniture) || [];
+  if (!list.length) { HP.status('No furniture on this floor'); return false; }
+  HP.selectedFeature = null; HP.selectedWall = null; HP.selectedRoom = null;
+  HP.selectedSet = [...list];
+  HP.selected = list[0];
+  HP.refreshContext(); HP.markDirty();
+  HP.status('Selected all ' + list.length + ' items on this floor');
+  return true;
+};
+
+HP.alignSelected = function (mode) {
+  const members = HP.selSet();
+  if (members.length < 2) return false;
+  let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+  for (const m of members) {
+    const f = HP.footprint(m);
+    bx0 = Math.min(bx0, f.x); by0 = Math.min(by0, f.y);
+    bx1 = Math.max(bx1, f.x + f.w); by1 = Math.max(by1, f.y + f.h);
+  }
+  const orig = members.map(m => ({ m, x: m.x, y: m.y, hang: m.hang }));
+  const bCx = (bx0 + bx1) / 2, bCy = (by0 + by1) / 2;
+  const stepOf = m => (HP.itemDef(m.type).hangs ? 1 : (HP.snapStep || 0.5));
+  const snapV = (v, st) => Math.round(v / st) * st;
+  if (mode === 'distH' || mode === 'distV') {
+    if (members.length < 3) return false;
+    const isH = mode === 'distH';
+    const sorted = [...members].sort((a, b) => {
+      const fa = HP.footprint(a), fb = HP.footprint(b);
+      return isH ? (fa.x - fb.x) : (fa.y - fb.y);
+    });
+    const first = HP.footprint(sorted[0]), last = HP.footprint(sorted[sorted.length - 1]);
+    const span = isH ? ((last.x + last.w / 2) - (first.x + first.w / 2)) : ((last.y + last.h / 2) - (first.y + first.h / 2));
+    for (let i = 1; i < sorted.length - 1; i++) {
+      const m = sorted[i], f = HP.footprint(m), st = stepOf(m);
+      const t = (isH ? (first.x + first.w / 2) : (first.y + first.h / 2)) + span * (i / (sorted.length - 1));
+      if (isH) m.x = snapV(t - f.w / 2, st);
+      else m.y = snapV(t - f.h / 2, st);
+    }
+  } else {
+    for (const m of members) {
+      const f = HP.footprint(m), st = stepOf(m);
+      if (mode === 'left') m.x = snapV(bx0, st);
+      else if (mode === 'cx') m.x = snapV(bCx - f.w / 2, st);
+      else if (mode === 'right') m.x = snapV(bx1 - f.w, st);
+      else if (mode === 'top') m.y = snapV(by0, st);
+      else if (mode === 'cy') m.y = snapV(bCy - f.h / 2, st);
+      else if (mode === 'bottom') m.y = snapV(by1 - f.h, st);
+    }
+  }
+  const sz = m => (m.w ? { w: m.w, h: m.h } : null);
+  const ok = members.every(m => HP.canPlace(m.type, m.x, m.y, m.rot, members, sz(m)));
+  if (!ok) {
+    for (const o of orig) { o.m.x = o.x; o.m.y = o.y; o.m.hang = o.hang; }
+    HP.status('Could not align without overlap or walls');
+    return false;
+  }
+  HP.pushUndoSnap(HP.snap());
+  for (const m of members) if (HP.itemDef(m.type).hangs) m.hang = HP.hangSide(m.type, m.x, m.y, m.rot, sz(m));
+  HP.saveState(); HP.markDirty(); HP.refreshContext();
+  HP.status('Aligned ' + members.length + ' items');
+  return true;
 };
 })();
