@@ -454,11 +454,41 @@ function build(walls, env) {
     flush();
   }
 
-  /* 1b · junction ownership: v-runs run through, h-runs butt into   */
-  /*      them — no doubled material where walls meet                */
-  const vRuns = boxes.filter(b => b.d === 'v');
-  let hRuns = boxes.filter(b => b.d === 'h');
-  for (const v of vRuns) hRuns = hRuns.flatMap(h => subXZ(h, v));
+  /* 1b · junction ownership: continuous walls run through, terminating
+          branch walls butt into them — no doubled material and no
+          wrong-color strip/missing baseboard on the through wall's face */
+  const vOrig = boxes.filter(b => b.d === 'v');
+  const hOrig = boxes.filter(b => b.d === 'h');
+  const hOwns = (v, h) => {
+    const vx = v.line, vy = h.line;
+    if (!(h.x0 < vx * C - 0.5 && h.x1 > vx * C + 0.5)) return false;
+    const hL = walls['h,' + (vx - 1) + ',' + vy], hR = walls['h,' + vx + ',' + vy];
+    if ((hL && (hL.f === 'door' || hL.f === 'window')) ||
+        (hR && (hR.f === 'door' || hR.f === 'window'))) return false;
+    return !(v.z0 < h.z0 - 0.5 && v.z1 > h.z1 + 0.5);
+  };
+  let vRuns = [];
+  for (const v of vOrig) {
+    let pieces = [v];
+    for (const h of hOrig) {
+      if (Math.min(h.x1, v.x1) > Math.max(h.x0, v.x0) + 0.05 &&
+          Math.min(h.z1, v.z1) > Math.max(h.z0, v.z0) + 0.05 && hOwns(v, h)) {
+        pieces = pieces.flatMap(p => subXZ(p, h));
+      }
+    }
+    vRuns.push(...pieces);
+  }
+  let hRuns = [];
+  for (const h of hOrig) {
+    let pieces = [h];
+    for (const v of vOrig) {
+      if (Math.min(h.x1, v.x1) > Math.max(h.x0, v.x0) + 0.05 &&
+          Math.min(h.z1, v.z1) > Math.max(h.z0, v.z0) + 0.05 && !hOwns(v, h)) {
+        pieces = pieces.flatMap(p => subXZ(p, v));
+      }
+    }
+    hRuns.push(...pieces);
+  }
   boxes.length = 0;
   boxes.push(...hRuns, ...vRuns);
 

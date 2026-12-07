@@ -145,5 +145,21 @@ for (const c of checks) {
   if (!c.ok) allOk = false;
 }
 
+/* continuous horizontal T-junction: plain continuous h wall owns the vertex */
+rc = {}; fill(rc, 0, 0, 0, 10, 4); fill(rc, 1, 0, 6, 4, 10); fill(rc, 2, 5, 6, 10, 10);
+{
+  const gw = {
+    'h,1,5': {}, 'h,2,5': {}, 'h,3,5': {}, 'h,4,5': {}, 'h,5,5': {},
+    'v,4,5': {}, 'v,4,6': {},
+  };
+  const built = HP.geom3d.build(gw, env(rc));
+  const hAtJ = built.boxes.filter(b => b.d === 'h' && b.line === 5 && b.x0 <= 4 * C && b.x1 >= 4 * C);
+  const vBranch = built.boxes.filter(b => b.d === 'v' && b.line === 4);
+  const ok = hAtJ.length === 1 && hAtJ[0].x0 < 4 * C - 5 && hAtJ[0].x1 > 4 * C + 5 &&
+    vBranch.length === 1 && vBranch[0].z0 >= 5 * C + 0.14 * C - 0.05;
+  console.log((ok ? '✓' : '✗') + ` PASS/CHECK continuous h T-junction — h=${hAtJ.length} vZ0=${vBranch[0] && vBranch[0].z0.toFixed(1)}`);
+  if (!ok) allOk = false;
+}
+
 console.log(allOk ? '\nALL PASS' : '\nFAILURES');
 process.exit(allOk ? 0 : 1);

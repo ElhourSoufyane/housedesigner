@@ -783,5 +783,176 @@ t('Escape resume also preserves position', pos().x === beforePause.x && pos().z 
   HP.invalidateRegions();
 }
 
+// Regression suite: ceiling non-overlap, stairwell culling, outward/inward door handling
+{
+  const prevState = HP.state, prevCur = HP.cur;
+  const C = HP.CELL;
+  const mkBoxRoom = (lvl, x0, y0, x1, y1) => {
+    for (let x = x0; x < x1; x++) {
+      lvl.walls[`h,${x},${y0}`] = {};
+      lvl.walls[`h,${x},${y1}`] = {};
+    }
+    for (let y = y0; y < y1; y++) {
+      lvl.walls[`v,${x0},${y}`] = {};
+      lvl.walls[`v,${x1},${y}`] = {};
+    }
+  };
+  const emptyLvl = () => ({ walls: {}, floors: {}, roomNames: {}, roomCeilings: {}, roofOverrides: {}, furniture: [] });
+
+  // A. Adjacent rooms with differing ceilings must not produce coplanar XZ overlapping ceiling quads
+  {
+    const ceilLvl = emptyLvl();
+    mkBoxRoom(ceilLvl, 4, 4, 10, 10);
+    mkBoxRoom(ceilLvl, 10, 4, 16, 10);
+    HP.state = { level: 0, levels: [ceilLvl], w: 20, h: 16 };
+    HP.applyGridSize();
+    HP.cur = () => ceilLvl;
+    HP.invalidateRegions();
+    const regs = HP.computeRegions(ceilLvl);
+    for (let id = 0; id < regs.regions.length; id++) {
+      ceilLvl.roomCeilings[id] = { style: id % 2 === 0 ? 'plaster' : 'wood', color: id % 2 === 0 ? '#f0ead8' : '#886644' };
+    }
+    W3.buildLevel();
+    const slabs = [];
+    const box = new THREE.Box3(), mat = new THREE.Matrix4();
+    W3.scene.traverse(obj => {
+      if (!obj.isInstancedMesh || !obj.geometry) return;
+      obj.geometry.computeBoundingBox();
+      const gb = obj.geometry.boundingBox;
+      for (let i = 0; i < obj.count; i++) {
+        obj.getMatrixAt(i, mat);
+        box.copy(gb).applyMatrix4(mat);
+        if (box.min.y >= 72 && box.max.y <= 82 && (box.max.x - box.min.x) >= 20 && (box.max.z - box.min.z) >= 20) {
+          slabs.push({ x0: box.min.x, x1: box.max.x, y0: box.min.y, y1: box.max.y, z0: box.min.z, z1: box.max.z });
+        }
+      }
+    });
+    let overlaps = 0;
+    for (let i = 0; i < slabs.length; i++) {
+      for (let j = i + 1; j < slabs.length; j++) {
+        const a = slabs[i], b = slabs[j];
+        if (Math.abs(a.y0 - b.y0) < 0.05 && Math.abs(a.y1 - b.y1) < 0.05 &&
+            Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.01 &&
+            Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > 0.01) overlaps++;
+      }
+    }
+    t('adjacent differing ceilings have 0 coplanar XZ overlaps', slabs.length >= 72 && overlaps === 0, `slabs=${slabs.length} overlaps=${overlaps}`);
+  }
+
+  // B. 2-floor stairwell visibility: upper floor visible from hallway under solid ceiling, culled inside sealed room
+  {
+    const lvl0 = emptyLvl(), lvl1 = emptyLvl();
+    mkBoxRoom(lvl0, 4, 4, 18, 9);
+    mkBoxRoom(lvl0, 16, 17, 22, 22);
+    lvl0.furniture.push({ id: 1, type: 'stairs', x: 14, y: 5, rot: 0 });
+    mkBoxRoom(lvl1, 4, 4, 18, 9);
+    lvl1.walls['h,13,5'] = { f: 'railing' };
+    mkBoxRoom(lvl1, 16, 17, 22, 22);
+    HP.state = { level: 0, levels: [lvl0, lvl1], w: 24, h: 24 };
+    HP.applyGridSize();
+    HP.cur = () => lvl0;
+    HP.invalidateRegions();
+    W3.buildLevel();
+    const isVis = o => { let p = o; while (p) { if (!p.visible) return false; p = p.parent; } return true; };
+    const countUpperWallsAtStairs = () => {
+      let n = 0;
+      const box = new THREE.Box3(), mat = new THREE.Matrix4();
+      W3.scene.traverse(obj => {
+        if (!obj.isInstancedMesh || !isVis(obj) || !obj.geometry) return;
+        obj.geometry.computeBoundingBox();
+        const gb = obj.geometry.boundingBox;
+        for (let i = 0; i < obj.count; i++) {
+          obj.getMatrixAt(i, mat);
+          box.copy(gb).applyMatrix4(mat);
+          if (box.min.y >= 73 && box.max.y <= 155 && (box.max.y - box.min.y) > 4 &&
+              box.max.x >= 12 * C && box.min.z <= 8 * C && box.max.z >= 4 * C) n++;
+        }
+      });
+      return n;
+    };
+    HP.cull3d.update(6.5 * C, 5.5 * C, true, 0);
+    const hallUpper = countUpperWallsAtStairs();
+    t('upper floor visible when viewing stairwell under solid ceiling', hallUpper > 0, `count=${hallUpper}`);
+    HP.cull3d.update(19 * C, 19.5 * C, true, 0);
+    const sealedUpper = countUpperWallsAtStairs();
+    t('upper floor culls inside isolated sealed downstairs room', sealedUpper === 0, `count=${sealedUpper}`);
+  }
+
+  // C. Door close-from-inside-room, close-while-moving, fast-sprint-exit, and close-range prompt
+  {
+    const dlvl = emptyLvl();
+    mkBoxRoom(dlvl, 10, 12, 16, 17);
+    mkBoxRoom(dlvl, 8, 8, 18, 12);
+    dlvl.walls['h,12,12'] = { f: 'door', swing: 'out' };
+    HP.state = { level: 0, levels: [dlvl], w: 20, h: 20 };
+    HP.applyGridSize();
+    HP.cur = () => dlvl;
+    HP.invalidateRegions();
+    W3.buildLevel();
+    const door = W3.doorPivots.find(d => d.a && d.a.k === 'h,12,12');
+    t('outward door fixture exists', !!door);
+    if (door) {
+      // Close-range prompt from 6px outside looking level
+      place(12.5 * C, door.a.cz - 6, Math.PI); step();
+      t('close-range prompt appears at 6px from closed door', els.prompt.textContent.includes('open door'), els.prompt.textContent);
+
+      // Open outward door, then verify close prompt from multiple positions inside room
+      place(12.5 * C, 12 * C + 36, 0); step();
+      tap('KeyE'); run(0.8);
+      t('outward door opens fully via E', door.open > 0.85, door.open);
+      for (const [px, pz] of [[12.5 * C, 12 * C + 18], [12.5 * C, 12 * C + 32], [12.5 * C + 8, 12 * C + 40]]) {
+        HP.walk3d.teleport(px, pz, 0, 0, 0);
+        step(16); step(16);
+        t(`close door prompt inside room (${Math.round(px)},${Math.round(pz)})`, els.prompt.textContent.includes('close door'), els.prompt.textContent);
+      }
+
+      // Close door behind self while backing away
+      HP.walk3d.teleport(12.5 * C, 12 * C + 24, 0, 0, 0); step();
+      key('KeyS', true); tap('KeyE'); run(0.8); key('KeyS', false);
+      t('outward door closes behind player walking back inside', door.open < 0.08, door.open);
+
+      // Fast sprint + E through closed outward door without body blocking
+      HP.walk3d.teleport(12.5 * C, 12 * C + 24, 0, 0, 0); step();
+      key('ShiftLeft', true); key('KeyW', true); tap('KeyE'); run(0.45);
+      key('KeyW', false); key('ShiftLeft', false);
+      const outPos = HP.walk3d.playerPos();
+      t('fast sprint+E exits outward door cleanly', outPos.z < door.a.cz - 6 && door.open > 0.7, `z=${outPos.z.toFixed(1)} open=${door.open.toFixed(2)}`);
+
+      // Sprint in against outward-opening door and immediately turn + close behind while stepping inward
+      door.open = door.target = door.vel = door.holdT = door.prevOpen = 0;
+      door.latched = door.closingByUser = false;
+      place(12.5 * C, 12 * C - 24, Math.PI); step();
+      key('ShiftLeft', true); key('KeyW', true); tap('KeyE'); run(0.4);
+      key('KeyW', false);
+      const mid = HP.walk3d.playerPos();
+      t('fast sprint+E passes into room against outward swing', mid.z > door.a.cz + 8 && door.open > 0.7, `z=${mid.z.toFixed(1)} open=${door.open.toFixed(2)}`);
+      HP.walk3d.teleport(mid.x, mid.z, 0, 0, 0);
+      key('KeyS', true); step(16); tap('KeyE'); run(0.8);
+      key('KeyS', false); key('ShiftLeft', false);
+      t('door closes behind moving player after fast entry', door.open < 0.1, door.open);
+
+      // Cleanly reset before inward door test so buildLevel does not restore latched=true
+      door.open = door.target = door.vel = door.holdT = door.prevOpen = 0;
+      door.latched = door.closingByUser = false;
+    }
+
+    // Inward door fast sprint+E exit
+    dlvl.walls['h,12,12'] = { f: 'door', swing: 'in' };
+    HP.invalidateRegions();
+    W3.buildLevel();
+    const inDoor = W3.doorPivots.find(d => d.a && d.a.k === 'h,12,12');
+    place(12.5 * C, 12 * C + 28, 0); step();
+    key('ShiftLeft', true); key('KeyW', true); tap('KeyE'); run(0.45);
+    key('KeyW', false); key('ShiftLeft', false);
+    const inOut = HP.walk3d.playerPos();
+    t('fast sprint+E exits inward door without leaf trap', !!inDoor && inOut.z < inDoor.a.cz - 4 && inDoor.open > 0.6, `z=${inOut.z.toFixed(1)} open=${inDoor && inDoor.open.toFixed(2)}`);
+  }
+
+  HP.state = prevState;
+  HP.applyGridSize();
+  HP.cur = prevCur;
+  HP.invalidateRegions();
+}
+
 console.log(`\n${fail ? 'FAILURES: ' + fail : 'ALL PASS'} (${pass} checks)`);
 process.exit(fail ? 1 : 0);

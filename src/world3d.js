@@ -4862,6 +4862,7 @@ W3._buildCeilingMeshes = function (targetGroup, lvl, lvlIdx, baseY, stairHoles, 
 
   if (!ceilCells.length) return;
 
+  const ceilSet = new Set(ceilCells.map(c => c.k));
   const byStyle = new Map();
   for (const c of ceilCells) {
     const key = c.style + '@' + (c.color || '');
@@ -4896,16 +4897,27 @@ W3._buildCeilingMeshes = function (targetGroup, lvl, lvlIdx, baseY, stairHoles, 
   };
   const allRoofSet = new Set();
 
+  // Only pad slightly into solid exterior perimeter walls; never overlap adjacent
+  // rooms' ceilings (which causes z-fighting and bleed along wall-ceiling seams).
+  const edgePad = (c, nx, ny, wk) => {
+    if (!c.isInterior) return 0;
+    const nk = nx + ',' + ny;
+    if (ceilSet.has(nk) || (stairHoles && stairHoles.has(nk))) return 0;
+    const isExt = nx < 0 || ny < 0 || nx >= gw || ny >= gh || regionOf[ny * gw + nx] < 0;
+    if (!isExt) return 0;
+    const w = lvl.walls && lvl.walls[wk];
+    return (w && w.style !== 'glass') ? 0.6 : 0;
+  };
+
   const ceilPart = (c, y) => {
-    const pad = c.isInterior ? 1.2 : 0.45;
-    const touchesHole = stairHoles && (
-      stairHoles.has((c.x - 1) + ',' + c.y) || stairHoles.has((c.x + 1) + ',' + c.y) ||
-      stairHoles.has(c.x + ',' + (c.y - 1)) || stairHoles.has(c.x + ',' + (c.y + 1))
-    );
-    const s = touchesHole ? C : (C + pad * 2);
-    const m = new THREE.Matrix4().makeScale(s, 1, s);
-    m.setPosition(c.x * C + C / 2, y, c.y * C + C / 2);
-    return { m, x0: c.x * C, z0: c.y * C, x1: (c.x + 1) * C, z1: (c.y + 1) * C };
+    const pW = edgePad(c, c.x - 1, c.y, 'v,' + c.x + ',' + c.y);
+    const pE = edgePad(c, c.x + 1, c.y, 'v,' + (c.x + 1) + ',' + c.y);
+    const pN = edgePad(c, c.x, c.y - 1, 'h,' + c.x + ',' + c.y);
+    const pS = edgePad(c, c.x, c.y + 1, 'h,' + c.x + ',' + (c.y + 1));
+    const sx = C + pW + pE, sz = C + pN + pS;
+    const m = new THREE.Matrix4().makeScale(sx, 1, sz);
+    m.setPosition(c.x * C + C / 2 + (pE - pW) / 2, y, c.y * C + C / 2 + (pS - pN) / 2);
+    return { m, x0: c.x * C - pW, z0: c.y * C - pN, x1: (c.x + 1) * C + pE, z1: (c.y + 1) * C + pS };
   };
 
   for (const [key, { style, color, cells }] of byStyle) {

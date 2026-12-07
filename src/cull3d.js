@@ -383,7 +383,8 @@ V.update = function (px, pz, force, camFloor) {
     castRays(px, pz, rayFx, rayFz, rayCone);
     V.stats.casts++;
     const cm = ceilMasks && ceilMasks[camFloor];
-    let underSolidCeil = false;
+    const rc = roofCeils && roofCeils[camFloor];
+    let underSolidCeil = false, seesOpeningAbove = false, seesStairHoleAbove = false;
     if (cm) {
       const cx0 = Math.floor(px / C), cz0 = Math.floor(pz / C);
       if (cx0 >= 1 && cz0 >= 1 && cx0 + 1 < gw && cz0 + 1 < gh) {
@@ -392,8 +393,23 @@ V.update = function (px, pz, force, camFloor) {
           for (let dx = -1; dx <= 1; dx++)
             if (!cm[(cz0 + dz) * gw + (cx0 + dx)]) { underSolidCeil = false; break; }
       }
+      const cv = cellVis.a;
+      if (underSolidCeil && cv && cv.length === gw * gh) {
+        const shUp = stairHoles && stairHoles[camFloor + 1];
+        if (shUp && shUp.length) {
+          for (let i = 0; i < shUp.length; i++) {
+            if (cv[shUp[i]]) { seesStairHoleAbove = true; break; }
+          }
+        }
+        for (let i = 0; i < cv.length; i++) {
+          if (cv[i] && !cm[i]) {
+            if (rc && rc[i]) { seesStairHoleAbove = true; break; }
+            seesOpeningAbove = true;
+          }
+        }
+      }
     }
-    lastUnderSolidCeil = underSolidCeil;
+    lastUnderSolidCeil = underSolidCeil && !seesStairHoleAbove && !seesOpeningAbove;
     const cmBelow = camFloor > 0 && ceilMasks ? ceilMasks[camFloor - 1] : null;
     let overSolidFloor = false, seesOpeningBelow = false, seesStairHole = false;
     if (cmBelow) {
@@ -423,7 +439,14 @@ V.update = function (px, pz, force, camFloor) {
       if (e.isRoof || e.isCeil) { e.baseVis = true; continue; }
       if (e.isFloor && e.lvlIdx !== undefined && e.lvlIdx !== camFloor) { e.baseVis = false; continue; }
       if (e.lvlIdx !== undefined && e.lvlIdx !== camFloor) {
-        if (e.lvlIdx > camFloor && underSolidCeil) { e.baseVis = false; continue; }
+        if (e.lvlIdx > camFloor && underSolidCeil && !seesStairHoleAbove) {
+          if (!seesOpeningAbove) { e.baseVis = false; continue; }
+          if (e.tiles && e.tiles.length) {
+            let tv = false;
+            for (const t of e.tiles) if (tileVis[t]) { tv = true; break; }
+            if (!tv) { e.baseVis = false; continue; }
+          }
+        }
         if (e.lvlIdx < camFloor && overSolidFloor && !seesStairHole) {
           if (!seesOpeningBelow) { e.baseVis = false; continue; }
           if (e.tiles && e.tiles.length) {

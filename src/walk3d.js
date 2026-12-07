@@ -835,6 +835,11 @@ function collide(nx, nz, vx, vz) {
     for (const d of HP.world3d.doorPivots) {
       if ((d.window && !d.casement) || d.doorStyle === 'archway' || !d.leaf) continue;           // lift sashes stay above the sill, archways are open
       if (d.ly0 !== undefined && d.ly1 !== undefined && (feetY >= d.ly1 || (feetY + 42) <= d.ly0)) continue;
+      const lim = (d.window || d.slide || d.awning || d.hopper) ? 1 : (d.maxAng || Math.PI) / 2.9;
+      const swingBypass = !d.window && !d.slide && (
+        (d.latched && d.open < Math.min(1.25, lim - 0.05)) ||
+        (d.closingByUser && d.open > 0.05)
+      );
       const [rx, rz] = d.casement ? resolveCasement(d, nx, nz) : resolveLeafOBB(d, nx, nz);
       if (!d.window && (rx !== nx || rz !== nz) && (vx || vz)) {
         /* pressing into a leaf from its SWING side shoves it open —
@@ -842,10 +847,11 @@ function collide(nx, nz, vx, vz) {
         /* you push from the side OPPOSITE the fold — the leaf opens
            away from you like a real door                            */
         const pushSide = d.slide ? true : (d.a.d === 'h'
-          ? ((d.flip || 1) > 0 ? pz > d.a.z1 : pz < d.a.z0)
-          : ((d.flip || 1) > 0 ? px > d.a.x1 : px < d.a.x0));
-        if (pushSide && d.open < 0.85) {
-          d.vel = Math.min((d.vel || 0) + 0.55, 2.6);
+          ? ((d.flip || 1) > 0 ? pz > d.a.cz : pz < d.a.cz)
+          : ((d.flip || 1) > 0 ? px > d.a.cx : px < d.a.cx));
+        if (pushSide && d.open < 0.85 && !d.closingByUser) {
+          const kick = clamp(Math.hypot(velX, velZ) / 24, 2.2, 4.6);
+          d.vel = Math.max(d.vel || 0, kick);
           d.holdT = 3.5;
           const now = performance.now();
           if (!d._lastPushSent || now - d._lastPushSent > 100) {
@@ -853,9 +859,9 @@ function collide(nx, nz, vx, vz) {
             if (HP.sync3d && HP.sync3d.broadcastPush) HP.sync3d.broadcastPush(d);
           }
         }
-        else if (d.open > 0.3) d.holdT = 3.5;     // already open — don't shut on you
+        else if (!d.closingByUser && d.open > 0.3) d.holdT = 3.5;     // already open — don't shut on you
       }
-      nx = rx; nz = rz;
+      if (!swingBypass) { nx = rx; nz = rz; }
     }
   }
   /* stay on the lot */
@@ -1040,7 +1046,24 @@ function nearestThing() {
         leafZ = d.pivot.position.z - d.leaf.position.x * sn + d.leaf.position.z * cs;
       }
     }
-    considerCandidate(leafX, leafY, leafZ, 65, () => d, d);
+    const isOpen = !d.window && (d.open > 0.15 || d.latched || d.holdT > 0.2);
+    const doorAimY = (cx, cz) => {
+      if (d.window) return leafY;
+      const loY = d.ly0 !== undefined ? d.ly0 + 4 : 4;
+      const hiY = d.ly1 !== undefined ? d.ly1 - 4 : Math.max(loY + 4, (d.pivot.position.y || 0) + (d.halfY || 28) * 1.85);
+      const dh = Math.hypot(cx - eyeX, cz - eyeZ);
+      return Math.max(loY, Math.min(hiY, eyeY + fy * dh));
+    };
+    considerCandidate(leafX, doorAimY(leafX, leafZ), leafZ, isOpen ? 78 : 68, () => d, d);
+    if (isOpen && d.a) {
+      // Allow closing an outward-swung door when looking back through the doorway from inside the room.
+      considerCandidate(d.a.cx, doorAimY(d.a.cx, d.a.cz), d.a.cz, 78, () => d, d);
+      if (!d.slide) {
+        const hx = d.pivot.position.x + (leafX - d.pivot.position.x) * 0.45;
+        const hz = d.pivot.position.z + (leafZ - d.pivot.position.z) * 0.45;
+        considerCandidate(hx, doorAimY(hx, hz), hz, 74, () => d, d);
+      }
+    }
   }
 
   // 4. Climbs (ladders, stairs, treehouse)
@@ -1080,6 +1103,9 @@ function nearestThing() {
   }
 
   return best;
+}
+function doorIsOpen(d) {
+  return !!(d.latched || d.holdT > 0.2 || (d.open > 0.5 && (d.vel || 0) >= -0.05));
 }
 function interact() {
   if (paused || !started) return;
@@ -1124,14 +1150,20 @@ function interact() {
   }
   if (d.doorStyle === 'archway' || !d.leaf) return;
   const isSlider = d.doorStyle === 'slideglass' || d.slide;
-  const open = !(d.latched || d.holdT > 0.2 || d.open > 0.5);
+  const open = !doorIsOpen(d);
   if (isSlider) {
     // Sliding door: latch/unlatch only the targeted leaf so left and right operate independently
     d.latched = open;
+    d.closingByUser = !open;
     if (!open) d.holdT = 0;
   } else {
     // Swinging door: latch both leaves of a double door
-    for (const o of HP.world3d.doorPivots) if (o.a === d.a) { o.latched = open; if (!open) o.holdT = 0; }
+    for (const o of HP.world3d.doorPivots) if (o.a === d.a) {
+      o.latched = open;
+      o.closingByUser = !open;
+      if (open) o.vel = Math.max(o.vel || 0, 2.4);
+      else { o.holdT = 0; if ((o.vel || 0) > -0.6) o.vel = -1.0; }
+    }
   }
   if (HP.sync3d && HP.world3d && HP.world3d.doorPivots) {
     const indices = [];
@@ -1315,7 +1347,7 @@ function tick(t) {
       } else {
         const thing = d.gate ? 'gate' : d.window ? 'window' : 'door';
         el.prompt.textContent = action + ' — ' +
-          ((d.latched || d.holdT > 0.2 || d.open > 0.5) ? 'close ' : 'open ') + thing;
+          (doorIsOpen(d) ? 'close ' : 'open ') + thing;
       }
     }
   }
@@ -1344,8 +1376,11 @@ function tick(t) {
     const tgt = (d.latched || d.holdT > 0) ? 1 : 0;
     const err = tgt - d.open;
     const previous = d.open;
-    d.vel = (d.vel || 0) + (err * 26 - d.vel * (d.window ? 10.2 : 5.5)) * dt;
+    const kStiff = d.window ? 26 : 40;
+    const kDamp = d.window ? 10.2 : 7.0;
+    d.vel = (d.vel || 0) + (err * kStiff - d.vel * kDamp) * dt;
     d.open += d.vel * dt;
+    if (d.open <= 0.03 && !tgt) d.closingByUser = false;
     if (d.open < 0) { d.open = 0; if (d.vel < 0) d.vel = 0; }
     if (d.slide) {
       d.open = slideWindow(d, previous, Math.min(1, d.open));
@@ -1510,10 +1545,13 @@ function tick(t) {
   renAcc += Math.max(0, cpu1 - ren0);
   if (showPerf && typeof document !== 'undefined') {
     if (!perfEl) {
-      perfEl = document.createElement('div');
-      perfEl.id = 'perf-hud';
-      perfEl.style.cssText = 'position:absolute;top:max(5.1rem,calc(env(safe-area-inset-top) + 4.4rem));right:max(12px,env(safe-area-inset-right));z-index:25;pointer-events:none;text-align:right;font:600 11px/1.3 monospace;color:#e2e8f0;background:rgba(15,23,42,0.72);padding:4px 7px;border-radius:6px;white-space:pre;';
-      ((el.fps && el.fps.parentElement) || document.body).appendChild(perfEl);
+      const host = (el.fps && el.fps.parentElement) || document.body;
+      if (host && host.appendChild) {
+        perfEl = document.createElement('div');
+        perfEl.id = 'perf-hud';
+        perfEl.style.cssText = 'position:absolute;top:max(5.1rem,calc(env(safe-area-inset-top) + 4.4rem));right:max(12px,env(safe-area-inset-right));z-index:25;pointer-events:none;text-align:right;font:600 11px/1.3 monospace;color:#e2e8f0;background:rgba(15,23,42,0.72);padding:4px 7px;border-radius:6px;white-space:pre;';
+        host.appendChild(perfEl);
+      }
     }
     const r = HP.world3d && HP.world3d.renderer;
     const info = r && r.info && r.info.render;
@@ -1526,7 +1564,7 @@ function tick(t) {
     const calls = info ? info.calls : '?';
     const cpuMs = (cpuAcc / showPerf).toFixed(1);
     const renMs = (renAcc / showPerf).toFixed(1);
-    perfEl.textContent = `${tier} dpr:${dpr} ${res}\ncalls:${calls} tris:${tris}\ncpu:${cpuMs}ms ren:${renMs}ms\ncull:${cull}`;
+    if (perfEl) perfEl.textContent = `${tier} dpr:${dpr} ${res}\ncalls:${calls} tris:${tris}\ncpu:${cpuMs}ms ren:${renMs}ms\ncull:${cull}`;
     if (HP.graphics3d) HP.graphics3d.fps = Math.round(showPerf / 0.5);
     HP._perfStats = { tier, dpr, res, calls, tris: info ? info.triangles : 0, cpuMs: +cpuMs, renMs: +renMs, cull };
     cpuAcc = renAcc = 0;
