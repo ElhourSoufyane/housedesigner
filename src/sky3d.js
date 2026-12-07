@@ -74,7 +74,7 @@ S.build = function (scene) {
       float hash(vec2 q){ return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.-2.*f);
         return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
-      float fbm(vec2 q){ float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a*noise(q); q *= 2.03; a *= .5; } return v; }
+      float fbm(vec2 q){ float v = 0., a = .5; for (int i = 0; i < 3; i++) { v += a*noise(q); q *= 2.03; a *= .5; } return v; }
       void main(){
         vec3 d = normalize(p);
         float h = smoothstep(-.05, .6, d.y);
@@ -87,7 +87,7 @@ S.build = function (scene) {
           vec2 uv = d.xz / (d.y + .12) * 1.4 + vec2(time * .006, time * .002);
           float n = fbm(uv);
           float cov = smoothstep(.52, .78, n) * smoothstep(0., .25, d.y);
-          vec3 cc = cloudCol * (.82 + .3 * fbm(uv * 2.3 + 4.));
+          vec3 cc = cloudCol * (.80 + .32 * n);
           c = mix(c, cc, cov * .85);
         }
         gl_FragColor = vec4(c, 1.);

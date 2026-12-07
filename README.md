@@ -31,7 +31,7 @@ No build step required for web — plain HTML/CSS/JS (plus optional Electron & C
 
 ```
 npm test              # runs all 6 core suites (geom3d, physics, graphics, smoke, floors, render)
-node test-smoke.js    # editor logic
-node test-render.js   # every catalog sprite variant
-node test-floors.js   # floor material painters
+node tests/test-smoke.js    # editor logic
+node tests/test-render.js   # every catalog sprite variant
+node tests/test-floors.js   # floor material painters
 ```

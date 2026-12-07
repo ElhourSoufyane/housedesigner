@@ -26,7 +26,7 @@ let rafCb = null;
 globalThis.requestAnimationFrame = cb => { rafCb = cb; };
 
 /* ---------- real THREE ---------- */
-const threeSrc = fs.readFileSync(path.join(__dirname, 'lib/three.min.js'), 'utf8');
+const threeSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'three.min.js'), 'utf8');
 const fakeModule = { exports: {} };
 globalThis.THREE = new Function('module', 'exports', 'window', 'self',
   threeSrc + ';return module.exports && module.exports.REVISION ? module.exports : (typeof THREE!=="undefined"?THREE:null);'
@@ -39,10 +39,10 @@ THREE.WebGLRenderer = function () {
 
 /* ---------- game code ---------- */
 for (const f of ['grid.js', 'catalog.js', 'rooms.js', 'geom3d.js', 'graphics3d.js', 'cull3d.js', 'sky3d.js', 'furniture3d.js', 'life3d.js', 'sound3d.js', 'world3d.js', 'walk3d.js'])
-  eval(fs.readFileSync(path.join(__dirname, 'src', f), 'utf8'));
+  eval(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'));
 
 /* ---------- real house ---------- */
-const localHousePath = path.join(__dirname, 'my-house.house.json');
+const localHousePath = path.join(__dirname, '..', 'my-house.house.json');
 const fallbackHousePath = 'C:/Users/bo1y/Desktop/myhouse/my-house.house.json';
 const housePath = fs.existsSync(localHousePath) ? localHousePath
   : (fs.existsSync(fallbackHousePath) ? fallbackHousePath : null);

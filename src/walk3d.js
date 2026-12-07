@@ -1156,10 +1156,12 @@ function interact() {
 let last = 0;
 let rafId = 0;
 let moveTouchId = -1;
+let cpuAcc = 0, renAcc = 0, perfEl = null;
 function scheduleTick() {
   if (!rafId) rafId = requestAnimationFrame(tick);
 }
 function tick(t) {
+  const cpu0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : t;
   rafId = 0;
   if (paused && HP.in3D === false) return;
   scheduleTick();
@@ -1458,6 +1460,7 @@ function tick(t) {
     moved = true;
   }
   if (moved) {
+    if (HP.world3d) HP.world3d._shadowDirty = true;
     const fit = HP.world3d.fitMesh;
     if (HP.world3d.furnitureVisuals) {
       HP.world3d.furnitureVisuals.move(movers);
@@ -1473,9 +1476,11 @@ function tick(t) {
   }
 
   /* fps meter + adaptive resolution: sustained low fps drops DPR    */
+  let showPerf = null;
   if (!fpsT) {
     fpsT = t;
     frames = 0;
+    cpuAcc = renAcc = 0;
   } else {
     frames++;
     if (t - fpsT >= 500) {
@@ -1486,6 +1491,7 @@ function tick(t) {
           el.fps.textContent = fps + ' fps';
           el.fps.style.color = fps >= 50 ? '#7fe08a' : fps >= 28 ? '#e8c86a' : '#ff7a6a';
         }
+        showPerf = frames;
         if (HP.graphics3d) HP.graphics3d.sample(fps, dtSec);
         else if (fps < 42 && !K._lo) {                       /* legacy fallback */
           K._lo = true;
@@ -1497,6 +1503,33 @@ function tick(t) {
     }
   }
 
+  const ren0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
   HP.world3d.render();
+  const cpu1 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
+  cpuAcc += Math.max(0, cpu1 - cpu0);
+  renAcc += Math.max(0, cpu1 - ren0);
+  if (showPerf && typeof document !== 'undefined') {
+    if (!perfEl) {
+      perfEl = document.createElement('div');
+      perfEl.id = 'perf-hud';
+      perfEl.style.cssText = 'position:absolute;top:max(5.1rem,calc(env(safe-area-inset-top) + 4.4rem));right:max(12px,env(safe-area-inset-right));z-index:25;pointer-events:none;text-align:right;font:600 11px/1.3 monospace;color:#e2e8f0;background:rgba(15,23,42,0.72);padding:4px 7px;border-radius:6px;white-space:pre;';
+      ((el.fps && el.fps.parentElement) || document.body).appendChild(perfEl);
+    }
+    const r = HP.world3d && HP.world3d.renderer;
+    const info = r && r.info && r.info.render;
+    const dpr = r && r.getPixelRatio ? r.getPixelRatio().toFixed(2) : '?';
+    const res = r && r.domElement ? `${r.domElement.width}x${r.domElement.height}` : '';
+    const tier = (HP.graphics3d && HP.graphics3d.tier) || '?';
+    const st = HP.cull3d && HP.cull3d.stats;
+    const cull = st ? `${st.drawn}/${st.total}` : '?';
+    const tris = info ? (info.triangles >= 1000 ? Math.round(info.triangles / 1000) + 'k' : info.triangles) : '?';
+    const calls = info ? info.calls : '?';
+    const cpuMs = (cpuAcc / showPerf).toFixed(1);
+    const renMs = (renAcc / showPerf).toFixed(1);
+    perfEl.textContent = `${tier} dpr:${dpr} ${res}\ncalls:${calls} tris:${tris}\ncpu:${cpuMs}ms ren:${renMs}ms\ncull:${cull}`;
+    if (HP.graphics3d) HP.graphics3d.fps = Math.round(showPerf / 0.5);
+    HP._perfStats = { tier, dpr, res, calls, tris: info ? info.triangles : 0, cpuMs: +cpuMs, renMs: +renMs, cull };
+    cpuAcc = renAcc = 0;
+  }
 }
 })();

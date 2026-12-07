@@ -25,11 +25,36 @@ L.dogState = () => dog && { x: dog.x, z: dog.z, state: dog.state };
 Object.defineProperty(L, 'dog', { get: () => dog, enumerable: true });
 
 /* ---------- helpers ---------- */
+const _matCache = new Map();
 function std(color, opts) {
-  return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.8, metalness: 0 }, opts || {}));
+  opts = opts || {};
+  const k = 's|' + color + '|' + (opts.roughness ?? 0.8) + '|' + (opts.metalness ?? 0) + '|' +
+    (opts.transparent ? 1 : 0) + '|' + (opts.opacity ?? 1) + '|' + (opts.side ?? THREE.FrontSide);
+  let m = _matCache.get(k);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.8, metalness: 0 }, opts));
+    m.userData.shared3d = true;
+    if (HP.graphics3d && HP.graphics3d.track) HP.graphics3d.track(m);
+    _matCache.set(k, m);
+  }
+  return m;
 }
-function glowMat(color) {
-  return new THREE.MeshBasicMaterial({ color });   // unlit = self-glowing
+function glowMat(color, opts) {
+  opts = opts || {};
+  const k = 'g|' + color + '|' + (opts.transparent ? 1 : 0) + '|' + (opts.opacity ?? 1) + '|' + (opts.side ?? THREE.FrontSide);
+  let m = _matCache.get(k);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial(Object.assign({ color }, opts));
+    m.userData.shared3d = true;
+    if (HP.graphics3d && HP.graphics3d.track) HP.graphics3d.track(m);
+    _matCache.set(k, m);
+  }
+  return m;
+}
+function cullAdd(obj, x, z, r, baseY, far) {
+  if (!HP.cull3d || !HP.cull3d.add) return;
+  const wh = (HP.geom3d && HP.geom3d.WALL_H) || 74;
+  HP.cull3d.add(obj, x - r, z - r, x + r, z + r, { lvlIdx: Math.max(0, Math.round((baseY || 0) / wh)), far: far || 0 });
 }
 const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
 
@@ -73,6 +98,7 @@ function addFan(cx, cz, baseY) {
 
   g.position.set(cx, (baseY || 0) + HP.geom3d.WALL_H - 2, cz);
   group.add(g);
+  cullAdd(g, cx, cz, 24, baseY, 1.3);
   spinners.push({ obj: blades, speed: 7 });
 }
 function addClock(cx, cz, rot, w, off, isHung, customR, baseY, dialY) {
@@ -85,6 +111,7 @@ function addClock(cx, cz, rot, w, off, isHung, customR, baseY, dialY) {
   const handMat = std('#1a1a1a', { roughness: 0.2 });
   const secMat = std('#dc2626', { roughness: 0.3 });
 
+  const darkParts = [], goldParts = [], handParts = [];
   // 1. Backing case / bezel mounting box for wall clock
   if (isHung) {
     const bezel = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.9, r + 0.9, 1.4, 28), woodCase);
@@ -92,9 +119,9 @@ function addClock(cx, cz, rot, w, off, isHung, customR, baseY, dialY) {
     bezel.position.z = 0.7;
     g.add(bezel);
     // Inner brass accent ring
-    const brassRim = new THREE.Mesh(new THREE.TorusGeometry(r + 0.2, 0.35, 8, 28), goldMetal);
-    brassRim.position.z = 1.35;
-    g.add(brassRim);
+    const bGeo = new THREE.TorusGeometry(r + 0.2, 0.35, 8, 28);
+    bGeo.translate(0, 0, 1.35);
+    goldParts.push(bGeo);
   }
 
   // 2. Clock dial face
@@ -102,24 +129,48 @@ function addClock(cx, cz, rot, w, off, isHung, customR, baseY, dialY) {
   face.position.z = isHung ? 1.4 : 0;
 
   // Outer rim
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.08, 8, 28), darkCase);
-  rim.position.z = isHung ? 1.4 : 0;
+  const rimGeo = new THREE.TorusGeometry(r, r * 0.08, 8, 28);
+  rimGeo.translate(0, 0, isHung ? 1.4 : 0);
+  darkParts.push(rimGeo);
 
-  // 3. 12 Hour Marker studs around the perimeter
+  // 3. 12 Hour Marker studs around the perimeter (batched by material)
   for (let h = 0; h < 12; h++) {
     const ang = h * (Math.PI / 6);
     const isMajor = h % 3 === 0;
     const dotR = isMajor ? 0.45 : 0.25;
-    const marker = new THREE.Mesh(new THREE.CircleGeometry(dotR, 8), isMajor ? goldMetal : handMat);
-    marker.position.set(Math.sin(ang) * (r * 0.82), Math.cos(ang) * (r * 0.82), (isHung ? 1.41 : 0.01));
-    g.add(marker);
+    const mg = new THREE.CircleGeometry(dotR, 8);
+    mg.translate(Math.sin(ang) * (r * 0.82), Math.cos(ang) * (r * 0.82), isHung ? 1.41 : 0.01);
+    (isMajor ? goldParts : handParts).push(mg);
   }
 
   // 4. Center brass spindle cap
-  const centerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.6, 12), goldMetal);
-  centerCap.rotation.x = Math.PI / 2;
-  centerCap.position.z = isHung ? 1.8 : 0.4;
-  g.add(centerCap);
+  const capGeo = new THREE.CylinderGeometry(0.8, 0.8, 0.6, 12);
+  capGeo.rotateX(Math.PI / 2);
+  capGeo.translate(0, 0, isHung ? 1.8 : 0.4);
+  goldParts.push(capGeo);
+
+  const mergeClockParts = (geos) => {
+    if (geos.length === 1) return geos[0];
+    let nv = 0, ni = 0;
+    for (const cg of geos) { nv += cg.attributes.position.count; ni += cg.index.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new Uint16Array(ni);
+    let vo = 0, io = 0;
+    for (const cg of geos) {
+      const P = cg.attributes.position.array, N = cg.attributes.normal.array, I = cg.index.array;
+      pos.set(P, vo * 3); nor.set(N, vo * 3);
+      for (let i = 0; i < I.length; i++) idx[io + i] = I[i] + vo;
+      vo += cg.attributes.position.count; io += I.length;
+      cg.dispose();
+    }
+    const mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    mg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    mg.setIndex(new THREE.BufferAttribute(idx, 1));
+    return mg;
+  };
+  if (darkParts.length) g.add(new THREE.Mesh(mergeClockParts(darkParts), darkCase));
+  if (goldParts.length) g.add(new THREE.Mesh(mergeClockParts(goldParts), goldMetal));
+  if (handParts.length) g.add(new THREE.Mesh(mergeClockParts(handParts), handMat));
 
   // 5. Hour, minute & second hands
   const hour = box(r * 0.55, r * 0.09, 0.3, handMat);
@@ -129,13 +180,14 @@ function addClock(cx, cz, rot, w, off, isHung, customR, baseY, dialY) {
   minute.geometry.translate(r * 0.41, 0, 0); minute.position.z = isHung ? 1.7 : 0.3;
   second.geometry.translate(r * 0.38, 0, 0); second.position.z = isHung ? 1.8 : 0.4;
 
-  g.add(face, rim, hour, minute, second);
+  g.add(face, hour, minute, second);
   g.position.set(cx, (baseY || 0) + (dialY !== undefined ? dialY : (isHung ? 46 : 44)), cz);
   g.rotation.y = -rot * Math.PI / 2;
 
   const fwd = new THREE.Vector3(0, 0, off === undefined ? 2.6 : off).applyEuler(g.rotation);
   g.position.add(fwd);
   group.add(g);
+  cullAdd(g, g.position.x, g.position.z, 12, baseY, 1.0);
   clockHands.push({ hour, minute, second });
 }
 function addFish(cx, cz, w, dep, tankY) {
@@ -206,6 +258,7 @@ function addFish(cx, cz, w, dep, tankY) {
     holder.add(tailPivot);
 
     group.add(holder);
+    cullAdd(holder, cx, cz, Math.max(w, dep) * 0.5, tankY - 20, 1.1);
     fish.push({
       mesh: holder,
       tail: tailPivot,
@@ -227,12 +280,15 @@ function addFire(cx, cz, rot, dep, h, baseY, it) {
   const fy = (baseY || 0) + Math.min(9.5, Math.max(4, h * 0.17));
   const cones = [];
   const cols = ['#ff5a1f', '#ffa03d', '#ffe08a'];
+  const fg = new THREE.Group();
   for (let i = 0; i < 3; i++) {
     const c = new THREE.Mesh(new THREE.ConeGeometry(2.4 - i * 0.5, 7.5 - i * 1.5, 6), glowMat(cols[i]));
     c.position.set(cx + ox + (i - 1) * 1.6 * Math.cos(a), fy,
                    cz + oz - (i - 1) * 1.6 * Math.sin(a));
-    group.add(c); cones.push(c);
+    fg.add(c); cones.push(c);
   }
+  group.add(fg);
+  cullAdd(fg, cx, cz, 14, baseY, 1.3);
   // Use the fixed PointLight pool instead of adding extra dynamic PointLights (avoids shader recompilation)
   const lightSrc = {
     id: (it && it.id !== undefined) ? 'fire_' + it.id : undefined,
@@ -334,6 +390,7 @@ function addScreen(cx, cz, rot, screenW, screenH, offZ, iy, baseY) {
   s.position.add(fwd);
   s.renderOrder = 1;
   group.add(s);
+  cullAdd(s, s.position.x, s.position.z, screenW * 0.5, baseY, 1.4);
   const sc = { mat: m, on: false, mesh: s, x: cx, z: cz };
   screens.push(sc);
   L.interactables.push({ x: cx, y: baseY || 0, z: cz, kind: 'tv', ref: sc });
@@ -418,17 +475,20 @@ function addLampBulb(cx, cy, cz, it, cfg) {
     mesh.position.set(cx, cy, cz);
   }
   mesh.visible = false;
-  group.add(mesh);
+  const holder = new THREE.Group();
+  holder.add(mesh);
   let shadeMesh = null;
   if (it && /^floorlamp$/i.test(it.type)) {
     shadeMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(5.1, 6.0, 15.8, 12, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xffdf9e, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+      glowMat(0xffdf9e, { transparent: true, opacity: 0.42, side: THREE.DoubleSide })
     );
     shadeMesh.position.set(cx, cy + 2.1, cz);
     shadeMesh.visible = false;
-    group.add(shadeMesh);
+    holder.add(shadeMesh);
   }
+  group.add(holder);
+  cullAdd(holder, cx, cz, 14, cy - 10, 1.3);
   const isOn = it ? (it.on !== false) : true;
   const lp = { mesh, shadeMesh, src, on: isOn, x: cx, z: cz, it };
   if (src) src.lampRef = lp;
@@ -441,6 +501,7 @@ function addWallSwitch(mx, mz, rot, it, baseY) {
   g.position.set(mx, baseY || 0, mz);
   g.rotation.y = -rot * Math.PI / 2;
   group.add(g);
+  cullAdd(g, mx, mz, 8, baseY, 0.8);
   const isOn = it ? (it.on !== false) : true;
   const def = HP.itemDef ? HP.itemDef(it.type) : {};
   const plateCol = (def && def.colors && def.colors[(it.v || 0) % def.colors.length]) || '#f8fafc';
@@ -475,7 +536,7 @@ function addShoeCabinet(cx, cz, rot, w, dep, h, color, it, baseY) {
   const colW = (w * 0.90 - 1.6) / 2;
   const tierH = (h * 0.72 - 1.8) / 2;
 
-  const pivots = [];
+  const pivots = [], inners = [];
   const shoeStyles = [
     { shoe: '#f8fafc', sole: '#cbd5e1' }, // white sneaker
     { shoe: '#1e2124', sole: '#475569' }, // black dress shoe
@@ -483,6 +544,7 @@ function addShoeCabinet(cx, cz, rot, w, dep, h, color, it, baseY) {
     { shoe: '#1e3a8a', sole: '#f8fafc' }, // navy casual
   ];
 
+  const isOpen0 = !!(it && it.open);
   let shoeIdx = 0;
   for (const dx of [-colW / 2 - 0.8, colW / 2 + 0.8]) {
     for (const dy0 of [h * 0.165 + 0.6, h * 0.165 + tierH + 1.4]) {
@@ -518,11 +580,16 @@ function addShoeCabinet(cx, cz, rot, w, dep, h, color, it, baseY) {
       bar.position.set(0, tierH - 1.8, 2.4);
       p.add(bar);
 
-      // 4. Internal shoe rack shelf & shoes inside compartment
+      // 4. Internal shoe rack shelf & shoes inside compartment (hidden when closed)
+      const inner = new THREE.Group();
+      inner.visible = isOpen0;
+      p.add(inner);
+      inners.push(inner);
+
       const shelf = box(colW - 1.6, 0.6, 5.2, darkMat);
       shelf.position.set(0, 0.6, -2.4);
       shelf.rotation.x = -0.22;
-      p.add(shelf);
+      inner.add(shelf);
 
       // Pair of shoes on the shelf
       const style = shoeStyles[shoeIdx++ % shoeStyles.length];
@@ -532,27 +599,29 @@ function addShoeCabinet(cx, cz, rot, w, dep, h, color, it, baseY) {
         const sole = box(2.6, 0.5, 4.2, bMat);
         sole.position.set(sx, 1.0, -2.4);
         sole.rotation.x = -0.22;
-        p.add(sole);
+        inner.add(sole);
         const upper = box(2.4, 1.2, 3.8, sMat);
         upper.position.set(sx, 1.7, -2.4);
         upper.rotation.x = -0.22;
-        p.add(upper);
+        inner.add(upper);
         const toe = box(2.2, 0.8, 1.8, sMat);
         toe.position.set(sx, 1.5, -0.9);
         toe.rotation.x = -0.22;
-        p.add(toe);
+        inner.add(toe);
       }
     }
   }
 
-  const isOpen = !!(it && it.open);
+  const isOpen = isOpen0;
   if (isOpen) {
     for (const p of pivots) p.rotation.x = 1.16;
   }
 
+  cullAdd(g, cx, cz, Math.max(w, dep) * 0.5, baseY, 1.2);
   const sc = {
     g,
     pivots,
+    inners,
     open: isOpen,
     curOpen: isOpen ? 1 : 0,
     x: cx,
@@ -1048,9 +1117,14 @@ L.tick = function (dt, t, s, cam) {
     const target = sc.open ? 1 : 0;
     if (Math.abs(target - sc.curOpen) > 0.001) {
       sc.curOpen += (target - sc.curOpen) * Math.min(1, dt * 8);
+      if (Math.abs(target - sc.curOpen) <= 0.001) sc.curOpen = target;
       const tilt = sc.curOpen * 1.16;
       for (const p of sc.pivots) {
         p.rotation.x = tilt;
+      }
+      if (sc.inners) {
+        const vis = sc.curOpen > 0.01;
+        for (const inn of sc.inners) inn.visible = vis;
       }
     }
   }

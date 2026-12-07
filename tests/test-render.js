@@ -23,7 +23,7 @@ globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: 
 globalThis.requestAnimationFrame = () => {};
 
 for (const f of ['grid.js', 'catalog.js', 'sprites.js'])
-  eval(fs.readFileSync(path.join(__dirname, 'src', f), 'utf8'));
+  eval(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'));
 
 let fail = 0, count = 0;
 for (const def of HP.CATALOG) {

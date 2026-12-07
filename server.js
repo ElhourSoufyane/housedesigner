@@ -59,6 +59,7 @@ const DEBUG_SNIPPET = `
           roomImgs: imgs.length,
           roomImgsLoaded: loadedImgs
         },
+        perfHud: (document.getElementById('perf-hud') || {}).textContent || '',
         logs: logs.splice(0)
       };
       navigator.sendBeacon('/__debug', JSON.stringify(payload));

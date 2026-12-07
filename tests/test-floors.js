@@ -20,7 +20,7 @@ const ctx = {
 ctx.window = ctx;                       // in-browser, window IS the global
 vm.createContext(ctx);
 for (const f of ['grid.js', 'main.js'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, 'src', f), 'utf8'), ctx, { filename: f });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'), ctx, { filename: f });
 const HP = ctx.HP;
 HP.CELL = 28; HP.shade = (c) => c;      // helpers living in other files
 const errs = [];

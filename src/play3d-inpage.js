@@ -268,7 +268,7 @@
     if (overlay) {
       overlay.style.display = 'flex';
       const p = overlay.querySelector('p');
-      if (p) p.textContent = isTouchUI ? 'tap to enter your home' : 'click to explore your home in 3D';
+      if (p) p.textContent = 'Building 3D world…';
     }
 
     if (HP.preloadFloorTextures) HP.preloadFloorTextures();

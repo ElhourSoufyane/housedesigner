@@ -6,11 +6,11 @@ const G = HP.graphics3d = {};
    far = draw distance (px) for small furniture; big items always draw. */
 const presets = G.presets = {
   low: { label: 'Low', dpr: 0.85, mobileDpr: 1.0, texture: 128, anisotropy: 1, detail: false,
-         lite: true, shadow: 0, shadowRadius: 0, env: false, far: 520, lamps: 4 },
+         lite: true, shadow: 0, shadowRadius: 0, env: false, far: 520, lamps: 3 },
   medium: { label: 'Balanced', dpr: 1, mobileDpr: 1.5, texture: 256, anisotropy: 2, detail: true,
-            lite: false, shadow: 1024, shadowRadius: 380, env: true, far: 950, lamps: 8 },
-  high: { label: 'High', dpr: 1.5, mobileDpr: 2.0, texture: 512, anisotropy: 4, detail: true,
-          lite: false, shadow: 2048, shadowRadius: 560, env: true, far: 1700, lamps: 12 },
+            lite: false, shadow: 1024, shadowRadius: 380, env: true, far: 950, lamps: 5 },
+  high: { label: 'High', dpr: 1.5, mobileDpr: 1.5, texture: 512, anisotropy: 4, detail: true,
+          lite: false, shadow: 2048, shadowRadius: 560, env: true, far: 1700, lamps: 5 },
 };
 const ORDER = ['low', 'medium', 'high'];
 const textures = new Map(), materials = new Map();
@@ -23,7 +23,7 @@ function chainCacheKey(prevKey, tag) {
     return prev ? prev + '|' + tag : tag;
   };
 }
-const MAX_OCC_LIGHTS = 12;
+const MAX_OCC_LIGHTS = 5;
 const fallbackOccTex = (typeof THREE !== 'undefined' && THREE.DataTexture)
   ? new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat)
   : null;
@@ -43,14 +43,6 @@ varying vec3 vLightWorldN;
 uniform sampler2D uWallOccTex;
 uniform vec4 uWallInfo;
 uniform vec4 uLightWorld[${MAX_OCC_LIGHTS}];
-float hpWallEdge(float cx, float cz, float floorIdx, float chan) {
-  if (cx < 0.0 || cz < 0.0 || cx >= uWallInfo.y - 0.5 || cz >= uWallInfo.w - 0.5) return 0.0;
-  float row = floorIdx * uWallInfo.w + cz;
-  if (row < 0.0 || row >= uWallInfo.z - 0.5) return 0.0;
-  vec2 uv = vec2((cx + 0.5) / uWallInfo.y, (row + 0.5) / uWallInfo.z);
-  vec4 t = texture2D(uWallOccTex, uv);
-  return chan < 0.5 ? t.r : t.g;
-}
 float hpPointLightVis(vec4 lightInfo, vec3 worldP, vec3 worldN) {
   if (lightInfo.w < -0.5 || uWallInfo.z <= 2.0) return 1.0;
   float floorIdx = floor(lightInfo.w + 0.1);
@@ -67,43 +59,50 @@ float hpPointLightVis(vec4 lightInfo, vec3 worldP, vec3 worldN) {
   vec2 p0 = worldP.xz + (nLen > 0.05 ? (nXZ / nLen) * 0.85 : vec2(0.0));
   float C = uWallInfo.x;
   vec2 s = p0 / C;
-  vec2 e = lightInfo.xz / C;
-  vec2 d = e - s;
+  vec2 d = (lightInfo.xz / C) - s;
   if (dot(d, d) < 1e-6) return vertVis;
   float cx = floor(s.x);
   float cz = floor(s.y);
-  float stepX = d.x > 0.0 ? 1.0 : (d.x < 0.0 ? -1.0 : 0.0);
-  float stepZ = d.y > 0.0 ? 1.0 : (d.y < 0.0 ? -1.0 : 0.0);
-  float tdx = abs(d.x) > 1e-6 ? abs(1.0 / d.x) : 1e6;
-  float tdz = abs(d.y) > 1e-6 ? abs(1.0 / d.y) : 1e6;
-  float tx = d.x > 0.0 ? (cx + 1.0 - s.x) * tdx : (d.x < 0.0 ? (s.x - cx) * tdx : 1e6);
-  float tz = d.y > 0.0 ? (cz + 1.0 - s.y) * tdz : (d.y < 0.0 ? (s.y - cz) * tdz : 1e6);
-  for (int k = 0; k < 28; k++) {
+  float stepX = d.x > 0.0 ? 1.0 : -1.0;
+  float stepZ = d.y > 0.0 ? 1.0 : -1.0;
+  float tdx = abs(d.x) > 1e-4 ? abs(1.0 / d.x) : 1e6;
+  float tdz = abs(d.y) > 1e-4 ? abs(1.0 / d.y) : 1e6;
+  float tx = d.x > 1e-4 ? (cx + 1.0 - s.x) * tdx : (d.x < -1e-4 ? (s.x - cx) * tdx : 1e6);
+  float tz = d.y > 1e-4 ? (cz + 1.0 - s.y) * tdz : (d.y < -1e-4 ? (s.y - cz) * tdz : 1e6);
+  float rowBase = floorIdx * uWallInfo.w;
+  float vis = vertVis;
+  for (int k = 0; k < 10; k++) {
+    if (float(k) > uWallInfo.y + 999.0) break;
     if (min(tx, tz) >= 1.0 - 1e-4) break;
-    if (abs(tx - tz) < 1e-4) {
-      float edgeX = stepX > 0.0 ? cx + 1.0 : cx;
-      float edgeZ = stepZ > 0.0 ? cz + 1.0 : cz;
-      if (hpWallEdge(edgeX, cz, floorIdx, 0.0) > 0.5) return 0.0;
-      if (hpWallEdge(cx, edgeZ, floorIdx, 1.0) > 0.5) return 0.0;
-      float ncx = cx + stepX;
-      float ncz = cz + stepZ;
-      if (hpWallEdge(edgeX, ncz, floorIdx, 0.0) > 0.5 &&
-          hpWallEdge(ncx, edgeZ, floorIdx, 1.0) > 0.5) return 0.0;
-      cx = ncx; tx += tdx;
-      cz = ncz; tz += tdz;
-    } else if (tx < tz) {
-      float edgeX = stepX > 0.0 ? cx + 1.0 : cx;
-      if (hpWallEdge(edgeX, cz, floorIdx, 0.0) > 0.5) return 0.0;
-      cx += stepX;
-      tx += tdx;
-    } else {
-      float edgeZ = stepZ > 0.0 ? cz + 1.0 : cz;
-      if (hpWallEdge(cx, edgeZ, floorIdx, 1.0) > 0.5) return 0.0;
-      cz += stepZ;
-      tz += tdz;
+    bool xStep = tx <= tz;
+    float qx = xStep ? (d.x > 0.0 ? cx + 1.0 : cx) : cx;
+    float qz = xStep ? cz : (d.y > 0.0 ? cz + 1.0 : cz);
+    float row = rowBase + qz;
+    if (qx >= 0.0 && qz >= 0.0 && qx < uWallInfo.y - 0.5 && qz < uWallInfo.w - 0.5 && row >= 0.0 && row < uWallInfo.z - 0.5) {
+      vec4 t = texture2DLodEXT(uWallOccTex, vec2((qx + 0.5) / uWallInfo.y, (row + 0.5) / uWallInfo.z), 0.0);
+      if ((xStep ? t.r : t.g) > 0.5) { vis = 0.0; break; }
     }
+    if (xStep) { cx += stepX; tx += tdx; }
+    else { cz += stepZ; tz += tdz; }
   }
-  return vertVis;
+  return vis;
+}
+float hpIndoors(vec3 worldP, vec3 worldN) {
+  if (uWallInfo.z <= 2.0) return 0.0;
+  float checkY = worldP.y + worldN.y * 0.6;
+  if (checkY < 0.0) return 0.0;
+  float floorIdx = floor(checkY / 74.0);
+  float lvlCount = floor(uWallInfo.z / uWallInfo.w + 0.5);
+  if (floorIdx >= lvlCount) return 0.0;
+  vec2 nXZ = worldN.xz;
+  float nLen = length(nXZ);
+  vec2 p0 = worldP.xz + (nLen > 0.05 ? (nXZ / nLen) * 0.85 : vec2(0.0));
+  float C = uWallInfo.x;
+  float qx = floor(p0.x / C);
+  float qz = floor(p0.y / C);
+  float row = floorIdx * uWallInfo.w + qz;
+  if (qx < 0.0 || qz < 0.0 || qx >= uWallInfo.y - 0.5 || qz >= uWallInfo.w - 0.5 || row < 0.0 || row >= uWallInfo.z - 0.5) return 0.0;
+  return texture2DLodEXT(uWallOccTex, vec2((qx + 0.5) / uWallInfo.y, (row + 0.5) / uWallInfo.z), 0.0).b;
 }`;
 G._patchWallOcclusion = function (shader) {
   shader.uniforms.uWallOccTex = occUniforms.uWallOccTex;
@@ -123,25 +122,75 @@ G._patchWallOcclusion = function (shader) {
       float _hpOccLen = length(_hpOccWN);
       vLightWorldN = _hpOccLen > 1e-6 ? _hpOccWN / _hpOccLen : vec3(0.0, 1.0, 0.0);
     `);
-  const lightsChunk = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin
-    ? THREE.ShaderChunk.lights_fragment_begin.replace(
-        'getPointLightInfo( pointLight, geometry, directLight );',
-        `getPointLightInfo( pointLight, geometry, directLight );
-        if ( directLight.visible && dot( geometry.normal, directLight.direction ) > 0.0 ) {
-          vec3 _hpN = vLightWorldN;
-          #ifdef DOUBLE_SIDED
-            if ( ! gl_FrontFacing ) _hpN = -_hpN;
-          #endif
-          directLight.color *= hpPointLightVis( uLightWorld[ i ], vLightWorldP, _hpN );
-          directLight.visible = any( greaterThan( directLight.color, vec3( 0.0 ) ) );
-        }`
-      )
+  let lightsChunk = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin
+    ? THREE.ShaderChunk.lights_fragment_begin
     : '#include <lights_fragment_begin>';
-  shader.fragmentShader = OCC_FRAG_PARS + '\n' +
+  const indInit = `vec3 _hpSurfN = vLightWorldN;
+  #ifdef DOUBLE_SIDED
+    if ( ! gl_FrontFacing ) _hpSurfN = -_hpSurfN;
+  #endif
+  float _hpInd = hpIndoors( vLightWorldP, _hpSurfN );\n`;
+  if (lightsChunk.includes('IncidentLight directLight;')) {
+    lightsChunk = lightsChunk.replace('IncidentLight directLight;', 'IncidentLight directLight;\n' + indInit);
+  } else {
+    lightsChunk = indInit + lightsChunk;
+  }
+  if (lightsChunk.includes('getPointLightInfo')) {
+    const injectOcc = `getPointLightInfo( pointLight, geometry, directLight );
+        if ( directLight.visible && dot( geometry.normal, directLight.direction ) > 0.0 ) {
+          if ( uLightWorld[ i ].w >= -0.5 && (directLight.color.r + directLight.color.g + directLight.color.b) > 0.015 ) {
+            directLight.color *= hpPointLightVis( uLightWorld[ i ], vLightWorldP, _hpSurfN );
+            directLight.visible = any( greaterThan( directLight.color, vec3( 0.0 ) ) );
+          }
+        }`;
+    // Use a real GLSL loop for point lights (zero point-light shadow maps in HP) so HLSL FXC
+    // compiles hpPointLightVis once instead of unrolling 6x copies per shader variant.
+    const ptRe = /#pragma unroll_loop_start\s*for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*NUM_POINT_LIGHTS\s*;\s*i\s*\+\+\s*\)\s*\{([\s\S]*?)#pragma unroll_loop_end/;
+    if (ptRe.test(lightsChunk)) {
+      lightsChunk = lightsChunk.replace(ptRe, (_, body) => {
+        const cleanBody = body
+          .replace(/#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_POINT_LIGHT_SHADOWS \)[\s\S]*?#endif/g, '')
+          .replace('getPointLightInfo( pointLight, geometry, directLight );', 'if (float(i) > uWallInfo.x + 999.0) break;\n        ' + injectOcc);
+        return 'for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {' + cleanBody;
+      });
+    } else {
+      lightsChunk = lightsChunk.replace('getPointLightInfo( pointLight, geometry, directLight );', injectOcc);
+    }
+  }
+  const dirRe = /(getDirectionalLightInfo[\s\S]*?)(RE_Direct\(\s*directLight,\s*geometry,\s*material,\s*reflectedLight\s*\);)/;
+  if (dirRe.test(lightsChunk)) {
+    lightsChunk = lightsChunk.replace(dirRe, (_, pre, reCall) => `${pre}if ( _hpInd > 0.5 ) {
+      #if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )
+        vec3 _sc = vDirectionalShadowCoord[ UNROLLED_LOOP_INDEX ].xyz / max( vDirectionalShadowCoord[ UNROLLED_LOOP_INDEX ].w, 1e-5 );
+        if ( ! ( _sc.x >= 0.01 && _sc.x <= 0.99 && _sc.y >= 0.01 && _sc.y <= 0.99 && _sc.z <= 1.0 ) ) {
+          directLight.color = vec3( 0.0 );
+          directLight.visible = false;
+        }
+      #else
+        directLight.color *= 0.14;
+      #endif
+    }
+    ${reCall}`);
+  }
+  const lodCompat = '#ifndef texture2DLodEXT\n  #ifdef TEXTURE_LOD_EXT\n    #define texture2DLodEXT texture2DLodEXT\n  #else\n    #define texture2DLodEXT(s, u, l) texture2D(s, u)\n  #endif\n#endif\n';
+  let frag = lodCompat + OCC_FRAG_PARS + '\n' +
     shader.fragmentShader.replace('#include <lights_fragment_begin>', lightsChunk);
+  if (frag.includes('_hpInd') && frag.includes('#include <lights_fragment_maps>')) {
+    frag = frag.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+      if ( _hpInd > 0.5 ) {
+        #if defined( RE_IndirectDiffuse )
+          iblIrradiance *= 0.14;
+        #endif
+        #if defined( RE_IndirectSpecular )
+          radiance *= 0.14;
+        #endif
+      }`);
+  }
+  shader.fragmentShader = frag;
 };
 G.withWallOcclusion = function (m) {
   if (!m || wallOccApplied.has(m)) return m;
+  if (m.userData && m.userData.fastFoliage) return m;
   if (!m.isMeshStandardMaterial && !m.isMeshLambertMaterial && !m.isMeshPhongMaterial) return m;
   const prevCompile = m.onBeforeCompile;
   const prevKey = m.customProgramCacheKey;
@@ -154,6 +203,7 @@ G.withWallOcclusion = function (m) {
   return m;
 };
 let renderer, mode = 'auto', tier, slow = 0, fast = 0, settle = 5, resize, photoCount = 0;
+let drs = 1, drsSlow = 0, drsFast = 0;
 G.isMobile = function (nav, coarse) {
   nav = nav || (typeof navigator === 'undefined' ? {} : navigator);
   return !!(coarse || (nav.userAgentData && nav.userAgentData.mobile) ||
@@ -199,7 +249,7 @@ function apply(next) {
   renderer.setPixelRatio(Math.min(maxDpr, targetDpr));
   if (renderer.shadowMap) {
     renderer.shadowMap.enabled = G.current.shadow > 0;
-    renderer.shadowMap.type = tier === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    renderer.shadowMap.type = G.touch ? THREE.BasicShadowMap : THREE.PCFShadowMap;
   }
   /* shadow on/off changes shader variants → recompile on next frame  */
   G.shadowChanged = !prev || (prev.shadow > 0) !== (G.current.shadow > 0) || prev.lite !== G.current.lite;
@@ -216,12 +266,13 @@ function apply(next) {
         }
       }
     }
-    t.anisotropy = Math.min(G.current.anisotropy,
-      renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
+    const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
+    t.anisotropy = Math.min(G.touch ? 2 : G.current.anisotropy, G.current.anisotropy, maxAniso);
     t.needsUpdate = true;
   }
   if (resize) resize();
-  slow = fast = 0; settle = 5;
+  slow = fast = 0; settle = 2;
+  drs = 1; drsSlow = drsFast = 0;
   if (G.onChange) G.onChange();
 }
 G.setQuality = function (value) {
@@ -231,15 +282,44 @@ G.setQuality = function (value) {
 };
 // Called with a half-second FPS sample, never with individual noisy frames.
 G.sample = function (fps, seconds) {
-  if (mode !== 'auto' || (typeof document !== 'undefined' && document.hidden)) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
   if (settle > 0) { settle -= seconds; return; }
-  const lowFpsCutoff = G.touch ? 44 : 40;
-  const promoteSecs = G.touch ? 8 : 6;
+  // Dynamic Resolution Scaling on phones (all tiers, including Low)
+  if (G.touch && G.current && renderer && renderer.setPixelRatio) {
+    const maxDpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+    const baseDpr = Math.min(maxDpr, G.current.mobileDpr || G.current.dpr);
+    let nextDrs = drs;
+    const cutFps = tier === 'high' ? 42 : 48;
+    if (fps < cutFps) {
+      drsFast = 0;
+      if ((drsSlow += seconds) >= 1.0) {
+        drsSlow = 0;
+        nextDrs = Math.max(0.55, +(drs * 0.85).toFixed(2));
+      }
+    } else if (fps > 55 && drs < 1.0) {
+      drsSlow = 0;
+      if ((drsFast += seconds) >= 4.0) {
+        drsFast = 0;
+        nextDrs = Math.min(1.0, +(drs * 1.15).toFixed(2));
+      }
+    } else {
+      drsSlow = drsFast = 0;
+    }
+    if (nextDrs !== drs) {
+      drs = nextDrs;
+      const minDpr = G.current.lite ? 0.55 : (tier === 'high' ? 1.25 : 1.0);
+      renderer.setPixelRatio(Math.max(minDpr, baseDpr * drs));
+      if (resize) resize();
+    }
+  }
+  if (mode !== 'auto') return;
+  const lowFpsCutoff = G.touch ? 42 : 40;
+  const promoteSecs = 6;
   slow = fps < lowFpsCutoff ? slow + seconds : 0;
-  fast = fps > 57 ? fast + seconds : 0;
+  fast = fps > (G.touch ? 55 : 57) ? fast + seconds : 0;
   const index = ORDER.indexOf(tier);
   const ceiling = G.ceilingTier || 'high';
-  if (slow >= 2 && index > 0) apply(ORDER[index - 1]);
+  if (slow >= 2 && index > 0 && (!G.touch || G.current.lite || drs <= 0.6)) apply(ORDER[index - 1]);
   // Earns higher tier on sustained 60 fps (phones start Low and promote to Balanced; software stays Low).
   else if (fast >= promoteSecs && index < ORDER.indexOf(ceiling)) apply(ORDER[index + 1]);
 };
@@ -247,14 +327,45 @@ G.sample = function (fps, seconds) {
    swapped in on Low so phones skip the PBR fragment shader entirely   */
 G.lite = function (full) {
   if (liteOf.has(full)) return liteOf.get(full);
-  if (!wallOccApplied.has(full)) G.withWallOcclusion(full);
+  const skipOcc = !!(full.userData && full.userData.fastFoliage);
+  if (!skipOcc && !wallOccApplied.has(full)) G.withWallOcclusion(full);
   const l = new THREE.MeshLambertMaterial({
     color: full.color, map: full.map, transparent: full.transparent, opacity: full.opacity,
-    depthWrite: full.depthWrite, side: full.side, vertexColors: full.vertexColors });
-  if (full.onBeforeCompile) l.onBeforeCompile = full.onBeforeCompile;
-  if (full.customProgramCacheKey) l.customProgramCacheKey = full.customProgramCacheKey;
+    alphaTest: full.alphaTest, depthWrite: full.depthWrite, side: full.side, vertexColors: full.vertexColors });
+  if (skipOcc) {
+    l.onBeforeCompile = function (shader) {
+      patchMirroredInstancing(shader);
+      // Spherical normals + subtle subsurface backlight lift + lightweight 1-sine wind sway
+      shader.uniforms.uWind = G.wind;
+      shader.vertexShader = 'uniform float uWind;\n' + shader.vertexShader.replace('#include <beginnormal_vertex>', `
+        #include <beginnormal_vertex>
+        objectNormal = normalize(mix(objectNormal, normalize(position + vec3(0.0, 0.25, 0.0)), 0.50));`)
+        .replace('#include <project_vertex>', `
+          vec4 mvPosition = vec4( transformed, 1.0 );
+          #ifdef USE_INSTANCING
+            mvPosition = instanceMatrix * mvPosition;
+          #endif
+          float hw = clamp(mvPosition.y / 28., 0., 1.);
+          mvPosition.x += sin(uWind * 1.8 + mvPosition.x * .05 + mvPosition.z * .04) * 1.15 * hw * hw;
+          mvPosition = modelViewMatrix * mvPosition;
+          gl_Position = projectionMatrix * mvPosition;`);
+      if (THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',
+          THREE.ShaderChunk.lights_fragment_begin.replace('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'));
+      }
+      shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `
+        #include <aomap_fragment>
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.11, 0.14, 0.05);`);
+    };
+    l.customProgramCacheKey = () => 'fast-foliage-lite-sss';
+  } else {
+    if (full.onBeforeCompile) l.onBeforeCompile = full.onBeforeCompile;
+    if (full.customProgramCacheKey) l.customProgramCacheKey = full.customProgramCacheKey;
+  }
   l.userData.shared3d = full.userData.shared3d;
-  if (wallOccApplied.has(full)) wallOccApplied.add(l);
+  if (full.userData.worldScale !== undefined) l.userData.worldScale = full.userData.worldScale;
+  if (full.userData.fastFoliage) l.userData.fastFoliage = true;
+  if (!skipOcc && wallOccApplied.has(full)) wallOccApplied.add(l);
   liteOf.set(full, l); fullOf.set(l, full);
   return l;
 };
@@ -267,9 +378,10 @@ G.applyMaterials = function (root) {
   const lite = G.current.lite, recompile = G.shadowChanged;
   const fixMat = m => {
     if (!m) return m;
-    if (!wallOccApplied.has(m) && !fullOf.has(m)) G.withWallOcclusion(m);
-    if (lite && m.isMeshStandardMaterial) m = G.lite(m);
-    else if (!lite && fullOf.has(m)) m = fullOf.get(m);
+    if (!(m.userData && m.userData.fastFoliage) && !wallOccApplied.has(m) && !fullOf.has(m)) G.withWallOcclusion(m);
+    const useLite = lite || (G.touch && !(m.userData && m.userData.keepPBR));
+    if (useLite && m.isMeshStandardMaterial) m = G.lite(m);
+    else if (!useLite && fullOf.has(m)) m = fullOf.get(m);
     if (recompile) m.needsUpdate = true;
     return m;
   };
@@ -317,7 +429,7 @@ function canvas(size) {
 }
 function texture(kind) {
   if (textures.has(kind)) return textures.get(kind);
-  const size = Math.max(512, G.current ? G.current.texture : 512), c = canvas(size);
+  const size = Math.max(256, G.current ? G.current.texture : 256), c = canvas(size);
   if (!c) return null; // Headless physics tests do not need a canvas.
   const ctx = c.getContext('2d');
   let seed = 129;
@@ -801,8 +913,11 @@ function texture(kind) {
       ctx.beginPath(); ctx.arc(rand() * size, rand() * size, 1.2 + rand() * 1.8, 0, Math.PI * 2); ctx.fill();
     }
   } else if (kind === 'leaf_cards') {
-    // Smooth oval Buxus leaf cuticle masks paired with 3D concave-cupped leaf meshes (no polygon shards, no bump scales, solid twig band)
-    ctx.clearRect(0, 0, size, size);
+    // Solid curved boxwood leaf cuticle zones (no alphaTest discard -> preserves Early-Z/HSR on mobile TBDR GPUs)
+    ctx.fillStyle = '#b4c986';
+    ctx.fillRect(size * 0.10, 0, size * 0.45, size);
+    ctx.fillStyle = '#97b268';
+    ctx.fillRect(size * 0.55, 0, size * 0.45, size);
     // u [0.00..0.10]: solid matte olive-tan twig bark (vertical grain only, never striped)
     ctx.fillStyle = '#8b8f62';
     ctx.fillRect(0, 0, size * 0.10, size);
@@ -840,6 +955,80 @@ function texture(kind) {
     drawSingleCuticle(0.33, 0.36, '#dae8b4', '#b4c986', 'rgba(242, 252, 206, 0.45)');
     // Zone 2 (u 0.58..0.96): deeper mature boxwood oval
     drawSingleCuticle(0.77, 0.36, '#bfd494', '#97b268', 'rgba(226, 240, 180, 0.38)');
+  } else if (kind === 'sprig_card') {
+    // Two painted botanical boxwood sprig clusters (left u:0..0.5, right u:0.5..1) with crisp alpha cutout
+    ctx.clearRect(0, 0, size, size);
+    const drawSprigCluster = (cxN, flipBias) => {
+      const cx = cxN * size, w = size * 0.44, h = size * 0.90;
+      const yBot = size * 0.94, yTop = size * 0.08;
+      // Slender woody main stem + 2 side forks
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#7c8256';
+      ctx.lineWidth = Math.max(1.4, size * 0.016);
+      ctx.beginPath();
+      ctx.moveTo(cx - w * 0.04 * flipBias, yBot);
+      ctx.quadraticCurveTo(cx + w * 0.06 * flipBias, size * 0.52, cx, yTop + h * 0.08);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1.0, size * 0.011);
+      ctx.beginPath();
+      ctx.moveTo(cx + w * 0.02 * flipBias, size * 0.62);
+      ctx.quadraticCurveTo(cx + w * 0.18 * flipBias, size * 0.48, cx + w * 0.25 * flipBias, size * 0.36);
+      ctx.moveTo(cx - w * 0.01 * flipBias, size * 0.45);
+      ctx.quadraticCurveTo(cx - w * 0.16 * flipBias, size * 0.34, cx - w * 0.24 * flipBias, size * 0.22);
+      ctx.stroke();
+
+      const drawLeaf = (lx, ly, ang, len, wid, tone) => {
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(ang);
+        // Subtle occlusion shadow beneath leaf
+        ctx.beginPath();
+        ctx.moveTo(0, len * 0.05);
+        ctx.bezierCurveTo(-wid * 0.95, -len * 0.28, -wid * 0.85, -len * 0.78, 0, -len);
+        ctx.bezierCurveTo(wid * 0.85, -len * 0.78, wid * 0.95, -len * 0.28, 0, len * 0.05);
+        ctx.closePath();
+        ctx.fillStyle = tone === 0 ? '#9ab66e' : (tone === 1 ? '#bdd492' : '#dceab8');
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(58, 78, 34, 0.42)';
+        ctx.lineWidth = Math.max(0.7, size * 0.005);
+        ctx.stroke();
+        // Bright central rib highlight
+        ctx.beginPath();
+        ctx.moveTo(0, -len * 0.08);
+        ctx.lineTo(0, -len * 0.84);
+        ctx.strokeStyle = 'rgba(248, 255, 224, 0.45)';
+        ctx.lineWidth = Math.max(0.7, size * 0.0045);
+        ctx.stroke();
+        ctx.restore();
+      };
+      const leaves = [
+        [cx - w * 0.06, size * 0.80, -0.75, h * 0.22, w * 0.15, 0],
+        [cx + w * 0.07, size * 0.78,  0.72, h * 0.22, w * 0.15, 0],
+        [cx - w * 0.10, size * 0.64, -0.92, h * 0.23, w * 0.16, 0],
+        [cx + w * 0.11, size * 0.61,  0.88, h * 0.23, w * 0.16, 1],
+        [cx + w * 0.22 * flipBias, size * 0.46, 0.95 * flipBias, h * 0.21, w * 0.14, 1],
+        [cx + w * 0.24 * flipBias, size * 0.36, 0.48 * flipBias, h * 0.19, w * 0.13, 2],
+        [cx - w * 0.18 * flipBias, size * 0.38, -0.85 * flipBias, h * 0.21, w * 0.14, 1],
+        [cx - w * 0.22 * flipBias, size * 0.25, -0.45 * flipBias, h * 0.19, w * 0.13, 2],
+        [cx - w * 0.04, size * 0.48, -0.35, h * 0.22, w * 0.15, 1],
+        [cx + w * 0.05, size * 0.42,  0.42, h * 0.22, w * 0.15, 1],
+        [cx - w * 0.07, size * 0.30, -0.58, h * 0.21, w * 0.14, 2],
+        [cx + w * 0.08, size * 0.27,  0.55, h * 0.21, w * 0.14, 2],
+        [cx - w * 0.02, size * 0.19, -0.24, h * 0.18, w * 0.12, 2],
+        [cx + w * 0.03, size * 0.17,  0.22, h * 0.17, w * 0.11, 2],
+      ];
+      for (const [lx, ly, ang, len, wid, tone] of leaves) drawLeaf(lx, ly, ang, len, wid, tone);
+    };
+    drawSprigCluster(0.25, 1);
+    drawSprigCluster(0.75, -1);
+    // RGB color bleed: fill transparent texels with foliage green (alpha=0) so mipmaps never get dark fringes
+    try {
+      const id = ctx.getImageData(0, 0, size, size), px = id.data;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] === 0) { px[i] = 110; px[i + 1] = 148; px[i + 2] = 62; }
+      }
+      ctx.putImageData(id, 0, 0);
+    } catch (_) {}
   } else if (kind === 'petal') {
     // Velvety botanical flower petal mask with delicate radial veins and soft rounded rim
     ctx.clearRect(0, 0, size, size);
@@ -904,7 +1093,8 @@ function texture(kind) {
 
   const t = new THREE.CanvasTexture(c);
   t._origImage = c;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding;
+  t.wrapS = t.wrapT = kind === 'sprig_card' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  t.encoding = THREE.sRGBEncoding;
   t.anisotropy = G.current ? G.current.anisotropy : 1;
   textures.set(kind, t); return t;
 }
@@ -912,7 +1102,7 @@ function texture(kind) {
 function bumpTexture(kind) {
   const key = 'bump_' + kind;
   if (textures.has(key)) return textures.get(key);
-  const size = Math.max(512, G.current ? G.current.texture : 512), c = canvas(size);
+  const size = Math.min(256, Math.max(128, G.current ? G.current.texture : 256)), c = canvas(size);
   if (!c) return null;
   const ctx = c.getContext('2d');
   let seed = 129;
@@ -1176,10 +1366,14 @@ function bumpTexture(kind) {
 
   const t = new THREE.CanvasTexture(c);
   t._origImage = c;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding;
+  t.wrapS = t.wrapT = kind === 'sprig_card' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  t.encoding = THREE.sRGBEncoding;
   t.anisotropy = G.current ? G.current.anisotropy : 1;
   textures.set(key, t); return t;
 }
+
+const shouldKeepPBR = kind =>
+  /metal|glass|water|ceramic|marble/.test(kind) || kind === 'glow' || kind === 'led_red' || kind === 'led_white';
 
 G.material = function (kind, color) {
   const key = kind + ':' + (color || '');
@@ -1195,17 +1389,19 @@ G.material = function (kind, color) {
       kind === 'concrete' ? 'concrete' : kind === 'marble' ? 'marble' :
       kind === 'shiplap' ? 'shiplap' : kind === 'brick_white' ? 'brick_white' :
       kind === 'brick' ? 'brick' : kind === 'stone' ? 'stone' :
-      kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : kind === 'foliage' ? 'foliage' : kind === 'leaf_cards' ? 'leaf_cards' : kind === 'petal' ? 'petal' : 'plaster'),
+      kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : kind === 'foliage' ? 'foliage' : kind === 'leaf_cards' ? 'leaf_cards' : kind === 'sprig_card' ? 'sprig_card' : kind === 'petal' ? 'petal' : 'plaster'),
   });
   /* sky IBL is a fill, not a second sun — keeps shadows readable      */
   m.envMapIntensity = kind === 'glass' ? 1.4 : (smooth ? 0.95 : (kind === 'stone' || kind === 'gravel' ? 0.60 : (kind === 'dirt' ? 0.35 : (kind === 'concrete' ? 0.55 : (kind === 'brick' || kind === 'brick_white' ? 0.45 : 0.5)))));
   m.userData.envBase = m.envMapIntensity;
-  if (kind === 'leaf_cards') {
-    m.alphaTest = 0.45;
+  if (kind === 'leaf_cards' || kind === 'sprig_card') {
     m.side = THREE.DoubleSide;
-    m.roughness = 0.54;
-    m.envMapIntensity = 0.32;
+    m.roughness = 0.72;
+    m.envMapIntensity = G.touch ? 0 : 0.28;
     m.userData.envBase = m.envMapIntensity;
+    m.userData.fastFoliage = true;
+    if (kind === 'sprig_card') m.alphaTest = 0.45;
+    G.windify(m);
   }
   if (kind === 'petal') {
     m.alphaTest = 0.42;
@@ -1214,7 +1410,7 @@ G.material = function (kind, color) {
     m.envMapIntensity = 0.36;
     m.userData.envBase = m.envMapIntensity;
   }
-  if (kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'wood' || kind === 'tile' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage') {
+  if (!G.touch && (kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'wood' || kind === 'tile' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage')) {
     m.bumpMap = bumpTexture(kind === 'brick_white' ? 'brick' : kind);
     m.bumpScale = kind === 'foliage' ? 0.28 : (kind === 'grass' ? 0.12 : (kind === 'gravel' ? 0.26 : (kind === 'dirt' ? 0.24 : (kind === 'stone' ? 0.22 : (kind === 'marble' ? 0.18 : (kind === 'fabric' ? 0.028 : (kind === 'concrete' ? 0.14 : (kind === 'shiplap' ? 0.22 : (kind === 'brick' || kind === 'brick_white' ? 0.10 : (kind === 'wood' ? 0.20 : 0.25))))))))));
   }
@@ -1240,6 +1436,7 @@ G.material = function (kind, color) {
     G.waterMap = m.map;
     m.bumpMap = m.map; m.bumpScale = 0.8; m.roughness = 0.08;   // moving sun glints
   }
+  if (shouldKeepPBR(kind)) m.userData.keepPBR = true;
   m.userData.shared3d = true;
   G.withWallOcclusion(m);
   materials.set(key, m); return m;
@@ -1318,6 +1515,7 @@ G.poolWater = function () {
   if (surf.normalScale) surf.normalScale.set(0.45, 0.45);
   surf.depthWrite = false; surf.side = THREE.DoubleSide;
   surf.userData.shared3d = false;
+  surf.userData.keepPBR = true;
   G.withWallOcclusion(surf);
   const caustic = new THREE.MeshBasicMaterial({
     map: causticTexture(), transparent: true, opacity: 0.45,
@@ -1336,31 +1534,56 @@ G.vertexColorMaterial = function (kind, color) {
   if (materials.has(key)) return materials.get(key);
   const m = G.material(kind, color).clone();
   m.vertexColors = true;
+  if (shouldKeepPBR(kind)) m.userData.keepPBR = true;
   m.userData.shared3d = true;
+  if (kind === 'leaf_cards' || kind === 'sprig_card') m.userData.fastFoliage = true;
   G.withWallOcclusion(m);
-  if (kind === 'foliage' || kind === 'leaf_cards' || kind === 'petal') G.windify(m);
+  if (kind === 'foliage' || kind === 'leaf_cards' || kind === 'sprig_card' || kind === 'petal') G.windify(m);
   materials.set(key, m); return m;
 };
 /* ---------- living-world hooks ---------- */
 G.wind = { value: 0 };
 /* leaves sway: displacement grows with height above the ground, phase
    varies across the yard so plants don't move in lockstep            */
+function patchMirroredInstancing(shader) {
+  shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `
+    #include <beginnormal_vertex>
+    #ifdef USE_INSTANCING
+      if (dot(cross(instanceMatrix[0].xyz, instanceMatrix[1].xyz), instanceMatrix[2].xyz) < 0.0) objectNormal = -objectNormal;
+    #endif`);
+}
 G.windify = function (m) {
   G.withWallOcclusion(m);
   const prevCompile = m.onBeforeCompile;
   const prevKey = m.customProgramCacheKey;
   m.onBeforeCompile = function (shader, r) {
     if (prevCompile) prevCompile.call(this, shader, r);
+    patchMirroredInstancing(shader);
+    if (G.touch && this && this.userData && this.userData.fastFoliage && THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',
+        THREE.ShaderChunk.lights_fragment_begin.replace('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'));
+    }
+    // Cheap 1-sine sway on mobile/Lambert, full multi-harmonic sway on desktop PBR
+    const cheapWind = G.touch || (this && this.isMeshLambertMaterial);
     shader.uniforms.uWind = G.wind;
-    shader.vertexShader = 'uniform float uWind;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
-      #include <begin_vertex>
-      vec3 wp = transformed;
+    shader.vertexShader = 'uniform float uWind;\n' + shader.vertexShader.replace('#include <project_vertex>', cheapWind ? `
+      vec4 mvPosition = vec4( transformed, 1.0 );
       #ifdef USE_INSTANCING
-        wp = (instanceMatrix * vec4(transformed, 1.)).xyz;
+        mvPosition = instanceMatrix * mvPosition;
       #endif
-      float hw = clamp(wp.y / 28., 0., 1.); hw *= hw;
-      transformed.x += (sin(uWind * 1.6 + wp.x * .045 + wp.z * .03) + .5 * sin(uWind * 2.9 + wp.z * .08)) * 1.3 * hw;
-      transformed.z += cos(uWind * 1.3 + wp.x * .05) * .9 * hw;`);
+      float hw = clamp(mvPosition.y / 28., 0., 1.);
+      mvPosition.x += sin(uWind * 1.8 + mvPosition.x * .05 + mvPosition.z * .04) * 1.15 * hw * hw;
+      mvPosition = modelViewMatrix * mvPosition;
+      gl_Position = projectionMatrix * mvPosition;` : `
+      vec4 mvPosition = vec4( transformed, 1.0 );
+      #ifdef USE_INSTANCING
+        mvPosition = instanceMatrix * mvPosition;
+      #endif
+      float hw = clamp(mvPosition.y / 28., 0., 1.); hw *= hw;
+      mvPosition.x += (sin(uWind * 1.6 + mvPosition.x * .045 + mvPosition.z * .03) + .5 * sin(uWind * 2.9 + mvPosition.z * .08)) * 1.3 * hw;
+      mvPosition.z += cos(uWind * 1.3 + mvPosition.x * .05) * .9 * hw;
+      mvPosition = modelViewMatrix * mvPosition;
+      gl_Position = projectionMatrix * mvPosition;`);
   };
   m.customProgramCacheKey = chainCacheKey(prevKey, 'wind');
   return m;
@@ -1383,10 +1606,14 @@ G.setNight = n => eachPBR(m => {
 // World-space UVs keep grain and plaster the same scale on long wall instances.
 G.worldUV = function (mat, scale) {
   G.withWallOcclusion(mat);
+  const sVal = Number(scale) || 1;
+  mat.userData.worldScale = sVal;
   const prevCompile = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey;
   mat.onBeforeCompile = function (shader, r) {
     if (prevCompile) prevCompile.call(this, shader, r);
+    const ws = (this && this.userData && this.userData.worldScale) || sVal;
+    shader.uniforms.uWorldScale = { value: ws };
     shader.vertexShader = 'varying vec3 vSurfaceP; varying vec3 vSurfaceN;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', `
       #include <worldpos_vertex>
@@ -1399,14 +1626,14 @@ G.worldUV = function (mat, scale) {
       vSurfaceP = (modelMatrix * surfaceP).xyz;
       vSurfaceN = normalize(mat3(modelMatrix) * surfaceN);
     `);
-    shader.fragmentShader = 'varying vec3 vSurfaceP; varying vec3 vSurfaceN;\n' + shader.fragmentShader;
+    shader.fragmentShader = 'varying vec3 vSurfaceP; varying vec3 vSurfaceN;\nuniform float uWorldScale;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <bumpmap_pars_fragment>', `
       #ifdef USE_BUMPMAP
         uniform sampler2D bumpMap;
         uniform float bumpScale;
         vec2 dHdxy_fwd() {
           vec3 n = abs(vSurfaceN);
-          vec2 uv = (n.y > n.x && n.y > n.z ? vSurfaceP.xz : (n.x > n.z ? vSurfaceP.zy : vSurfaceP.xy)) / ${Number(scale).toFixed(3)};
+          vec2 uv = (n.y > n.x && n.y > n.z ? vSurfaceP.xz : (n.x > n.z ? vSurfaceP.zy : vSurfaceP.xy)) / max(uWorldScale, 0.001);
           vec2 dSTdx = dFdx(uv);
           vec2 dSTdy = dFdy(uv);
           float Hll = bumpScale * texture2D(bumpMap, uv).x;
@@ -1431,11 +1658,11 @@ G.worldUV = function (mat, scale) {
         vec3 n = abs(vSurfaceN);
         vec2 uv = n.y > n.x && n.y > n.z ? vSurfaceP.xz :
           (n.x > n.z ? vSurfaceP.zy : vSurfaceP.xy);
-        diffuseColor *= texture2D(map, uv / ${Number(scale).toFixed(3)});
+        diffuseColor *= texture2D(map, uv / max(uWorldScale, 0.001));
       #endif
     `);
   };
-  mat.customProgramCacheKey = chainCacheKey(prevKey, 'world-uv-' + scale);
+  mat.customProgramCacheKey = chainCacheKey(prevKey, 'world-uv');
   return mat;
 };
 let floorStyle = '3d'; // '3d' (Architectural 3D Relief) | 'photo' (Photographic Slabs)
@@ -1548,13 +1775,14 @@ G.floorMaterial = function (id, opts) {
   if (materials.has(key)) return materials.get(key);
   const m = G.material(kind, (def && def.col) || '#c9a877').clone();
   m.side = THREE.FrontSide;
+  if (shouldKeepPBR(kind)) m.userData.keepPBR = true;
   m.userData.shared3d = true;
   if (floorStyle === 'photo') {
     m.bumpMap = null;
   }
 
   const floorScales = HP.FLOOR_SCALES || {
-    marble: 168, flagstone: 160, grassE: 150, gravel: 140, dirt: 140, sand: 140,
+    marble: 168, flagstone: 160, grass: 150, grassE: 150, gravel: 140, dirt: 140, sand: 140,
     wood: 112, walnut: 112, concrete: 112, granite: 112, deck: 112, tatami: 112,
     laminate: 112, whitewash: 112, herring: 112, onyx: 112, carpet: 112, brick: 112,
     slate: 112, checker: 96, checker2: 48, checker3: 448, checker4: 168,
@@ -1574,10 +1802,8 @@ G.floorMaterial = function (id, opts) {
     /carpet|tatami|gym|foam/.test(family) ? 0.96 : 0.75;
   m.roughness = pbrRoughness;
 
-  // Use local photos, downsample before GPU upload; procedural map remains on error.
-  const isPhotoGrass = id === 'grassE';
-  const isProceduralGrass = /^grass([A-DF])?$/.test(id) && !isPhotoGrass;
-  if (typeof Image !== 'undefined' && photoCount < 512 && !isProceduralGrass) {
+  // Use local photos, downsample before GPU upload; base color remains until loaded.
+  if (typeof Image !== 'undefined' && photoCount < 512) {
     const applyLoaded = (img, imgKey) => {
       let t = textures.get(key);
       if (!t || t._origImage !== img) {
@@ -1685,6 +1911,7 @@ G.ceilingMaterial = function (style, color) {
   m.shadowSide = THREE.DoubleSide;
   m.roughness = 0.95;
   m.metalness = 0.0;
+  if (shouldKeepPBR(kind)) m.userData.keepPBR = true;
   m.userData.shared3d = true;
   G.worldUV(m, HP.CELL * 2);
   materials.set(key, m);

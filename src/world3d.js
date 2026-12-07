@@ -89,13 +89,13 @@ W3.init = function (canvas) {
     G.onChange = () => {
       if (!sun) return;
       const q = G.current;
-      const targetShadow = G.touch ? Math.min(q.shadow, 768) : q.shadow;
+      const targetShadow = G.touch ? Math.min(q.shadow, G.tier === 'high' ? 1024 : 768) : q.shadow;
       sun.castShadow = targetShadow > 0;
       if (targetShadow && sun.shadow.mapSize.x !== targetShadow) {
         sun.shadow.mapSize.set(targetShadow, targetShadow);
         if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
       }
-      const R = G.touch ? Math.min(240, q.shadowRadius || 400) : (q.shadowRadius || 400), cam = sun.shadow.camera;
+      const R = G.touch ? Math.min(G.tier === 'high' ? 300 : 240, q.shadowRadius || 400) : (q.shadowRadius || 400), cam = sun.shadow.camera;
       cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.updateProjectionMatrix();
       sun.shadow.radius = targetShadow >= 2048 ? 3 : 1.5;
       buildLampPool(G.touch ? Math.min(q.lite ? 2 : 3, q.lamps || 0) : (q.lamps || 0));
@@ -303,7 +303,7 @@ function tickTime(dt, now) {
   renderer.toneMappingExposure = 0.92 + 0.12 * s.night;   // eyes adapt a little
   ambient.color.copy(s.amb);
   /* IBL replaces most of the hemisphere fill by day on PBR tiers      */
-  ambient.intensity = s.ambI * (q && q.env ? (G && G.touch ? 1 - 0.15 * s.day : 1 - 0.6 * s.day) : 1);
+  ambient.intensity = s.ambI * (q && q.env ? (G && G.touch && G.tier !== 'high' ? 1 - 0.15 * s.day : 1 - 0.6 * s.day) : 1);
   scene.fog.color.copy(s.fog);
   HP.sky3d.apply(s, now / 1000);
   for (const L of lampPool) L.light.intensity += (L.target - L.light.intensity) * Math.min(1, dt * 3);
@@ -319,7 +319,7 @@ function tickTime(dt, now) {
     } else {
       scene.environment = null;
     }
-    G.setEnvScale((0.25 + 0.75 * s.day) * (G && G.touch ? 0.65 : 1));
+    G.setEnvScale((0.25 + 0.75 * s.day) * (G && G.touch && G.tier !== 'high' ? 0.65 : 1));
     G.setNight(s.night);
   }
   assignLamps(s.night, snapNextAssign);
@@ -1758,9 +1758,19 @@ function buildDoorFrame(a, s0, s1, parentGroup) {
     group.add(htMesh);
   }
 
+  markOpaqueShadow(group);
   mergeChildrenByMaterial(group);
   parentGroup.add(group);
   return group;
+}
+function markOpaqueShadow(obj, castRootMat) {
+  if (!obj || !obj.traverse) return;
+  obj.traverse(c => {
+    if (c.isMesh && !(c.material && c.material.transparent)) {
+      c.receiveShadow = true;
+      if (castRootMat && c.material === castRootMat) c.castShadow = true;
+    }
+  });
 }
 W3.buildDoorFrame = buildDoorFrame;
 W3.populateDoorLeaf = populateDoorLeaf;
@@ -2382,6 +2392,8 @@ function populateDoorLeaf(dp, a, leaves, li, span, s0, s1, post0, post1, leafMat
   }
 
   /* Batch static door trims & hardware by material so each leaf is ~2-3 draw calls instead of ~20 */
+  markOpaqueShadow(leaf, !isGlass ? leaf.material : null);
+  if (isSlide) markOpaqueShadow(pivot, !isGlass ? leaf.material : null);
   mergeChildrenByMaterial(leaf);
   if (isSlide) {
     mergeChildrenByMaterial(pivot, new Set([leaf]));
@@ -2442,7 +2454,8 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
   };
 
   function addFenceMeshPart(geoName, matKind, col, px, py, pz, sx, sy, sz, rx, ry, rz, opts) {
-    const bKey = geoName + '|' + matKind + (opts && opts.detail ? '|d' : '');
+    const noCast = !!(opts && opts.noCast);
+    const bKey = geoName + '|' + matKind + (opts && opts.detail ? '|d' : '') + (noCast ? '|nc' : '');
     let batch = fenceBatches.get(bKey);
     if (!batch) {
       let geo = unitBox(), lod = null;
@@ -2456,7 +2469,7 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
       else if (geoName === 'cylX') geo = unitCylX();
       else if (geoName === 'cylZ') geo = unitCylZ();
       const mat = getFenceMat(matKind);
-      batch = { geo, lod, mat, parts: [], cast: matKind !== 'glass' && matKind !== 'leaf_cards', detail: !!(opts && opts.detail) };
+      batch = { geo, lod, mat, parts: [], cast: !noCast && matKind !== 'glass' && matKind !== 'leaf_cards', detail: !!(opts && opts.detail) };
       fenceBatches.set(bKey, batch);
     }
     const m = new THREE.Matrix4();
@@ -2595,22 +2608,22 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
       addLocalPart('box', 'plaster', '#efe9da', isH, cx, cz, 0, 11.5, 0, 27.6, 23.0, 3.8);
       addLocalPart('box', 'plaster', '#ddd5c2', isH, cx, cz, 0, 24.0, 0, 27.8, 2.0, 4.4);
     } else if (t === 'hedge') {
-      addLocalPart('box', 'dirt', '#231b13', isH, cx, cz, 0, 0.4, 0, 27.6, 0.8, 6.2);
+      addLocalPart('box', 'dirt', '#231b13', isH, cx, cz, 0, 0.4, 0, 27.6, 0.8, 6.2, { noCast: true });
       for (let bi = 0; bi < 4; bi++) {
         const bx = -10.5 + bi * 7.0;
         const bCol = bi % 2 === 0 ? '#a6876d' : '#8e7058';
-        addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, 3.8, 6.4, 1.6, 0.9);
-        addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, -3.8, 6.4, 1.6, 0.9);
+        addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, 3.8, 6.4, 1.6, 0.9, { noCast: true });
+        addLocalPart('box', 'stone', bCol, isH, cx, cz, bx, 0.9, -3.8, 6.4, 1.6, 0.9, { noCast: true });
       }
       // Non-repeating world-seeded pale gray-olive boxwood stems + interwoven twigs & shoot foliage
       const fh = s0 => { const v = Math.sin((cx * 0.37 + cz * 0.71) + s0 * 12.9898) * 43758.5453; return v - Math.floor(v); };
       for (let si = 0; si < 3; si++) {
         const su = -8.5 + si * 8.5 + (fh(si * 5 + 1) - 0.5) * 3.0;
-        addLocalPart('cyl', 'plaster', '#787162', isH, cx, cz, su, 2.5, (fh(si + 2) - 0.5) * 1.4, 0.62, 4.4, 0.62, { rz: (fh(si + 3) - 0.5) * 0.35, rx: (fh(si + 4) - 0.5) * 0.35 });
-        addLocalPart('cyl', 'plaster', '#6d6e55', isH, cx, cz, su - 1.2, 7.2, 0.9, 0.38, 7.8, 0.38, { rx: (fh(si + 5) - 0.5) * 0.9, rz: (fh(si + 6) - 0.5) * 0.9 });
-        addLocalPart('cyl', 'plaster', '#6d6e55', isH, cx, cz, su + 1.2, 7.2, -0.9, 0.38, 7.8, 0.38, { rx: (fh(si + 7) - 0.5) * 0.9, rz: (fh(si + 8) - 0.5) * 0.9 });
-        addLocalPart('cyl', 'plaster', '#59663d', isH, cx, cz, su - 1.8, 13.0, -0.6, 0.24, 7.2, 0.24, { rx: (fh(si + 9) - 0.5) * 1.1, rz: (fh(si + 10) - 0.5) * 1.1, detail: true });
-        addLocalPart('cyl', 'plaster', '#4b692a', isH, cx, cz, su + 1.8, 15.0, 0.7, 0.16, 6.5, 0.16, { rx: (fh(si + 11) - 0.5) * 1.1, rz: (fh(si + 12) - 0.5) * 1.1, detail: true });
+        addLocalPart('cyl', 'plaster', '#787162', isH, cx, cz, su, 2.5, (fh(si + 2) - 0.5) * 1.4, 0.62, 4.4, 0.62, { rz: (fh(si + 3) - 0.5) * 0.35, rx: (fh(si + 4) - 0.5) * 0.35, noCast: true });
+        addLocalPart('cyl', 'plaster', '#6d6e55', isH, cx, cz, su - 1.2, 7.2, 0.9, 0.38, 7.8, 0.38, { rx: (fh(si + 5) - 0.5) * 0.9, rz: (fh(si + 6) - 0.5) * 0.9, noCast: true });
+        addLocalPart('cyl', 'plaster', '#6d6e55', isH, cx, cz, su + 1.2, 7.2, -0.9, 0.38, 7.8, 0.38, { rx: (fh(si + 7) - 0.5) * 0.9, rz: (fh(si + 8) - 0.5) * 0.9, noCast: true });
+        addLocalPart('cyl', 'plaster', '#59663d', isH, cx, cz, su - 1.8, 13.0, -0.6, 0.24, 7.2, 0.24, { rx: (fh(si + 9) - 0.5) * 1.1, rz: (fh(si + 10) - 0.5) * 1.1, detail: true, noCast: true });
+        addLocalPart('cyl', 'plaster', '#4b692a', isH, cx, cz, su + 1.8, 15.0, 0.7, 0.16, 6.5, 0.16, { rx: (fh(si + 11) - 0.5) * 1.1, rz: (fh(si + 12) - 0.5) * 1.1, detail: true, noCast: true });
         const spA = (fh(si * 7 + 30) > 0.66) ? 'leafSprig2' : (fh(si * 7 + 30) > 0.33 ? 'leafSprig1' : 'leafSprig');
         const spB = (fh(si * 7 + 31) > 0.66) ? 'leafSprig1' : (fh(si * 7 + 31) > 0.33 ? 'leafSprig2' : 'leafSprig');
         addLocalPart(spA, 'leaf_cards', '#254215', isH, cx, cz, su, 7.5 + fh(si + 13) * 2.0, 0, 6.6, 6.6, 6.6, { rx: (fh(si + 14) - 0.5) * 0.9, ry: fh(si + 15) * 6.28, rz: (fh(si + 16) - 0.5) * 0.9 });
@@ -2715,7 +2728,7 @@ function buildFences3D(fences, walls, sg, C, V, baseY = 0, lvlIdx = 0) {
   // 4. Batch commit to scene via V.instanced (culling + chunking)
   for (const batch of fenceBatches.values()) {
     if (!batch.parts.length) continue;
-    V.instanced(sg, batch.geo, batch.mat, batch.parts, { cast: batch.cast, receive: true, detail: batch.detail, lvlIdx, macro: batch.lod ? 1 : 3, lod: batch.lod });
+    V.instanced(sg, batch.geo, batch.mat, batch.parts, { cast: batch.cast, receive: true, detail: batch.detail, lvlIdx, macro: batch.lod ? 2 : 3, lod: batch.lod });
   }
 }
 
@@ -2754,6 +2767,7 @@ W3.buildLevel = function () {
   W3.elevatedDecks = [];
   const C = HP.CELL, V = HP.cull3d;
   W3._solidCeils = [];
+  W3._roofCeils = [];
   W3._shadowDirty = true;
   V.reset();
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
@@ -3162,7 +3176,7 @@ W3.buildLevel = function () {
       const parts = wallPartsByMat[st];
       if (!parts || !parts.length) continue;
       const mat = getWallMat(st);
-      V.instanced(sg, unitBox(), mat, parts, { cast: st !== 'glass', receive: true, lvlIdx: lIdx });
+      V.instanced(sg, unitBox(), mat, parts, { cast: st !== 'glass', receive: true, lvlIdx: lIdx, isWall: true });
       if (st === 'glass' && HP.graphics3d) {
         const frameMat = HP.graphics3d.material('metal', '#1e2023');
         const channelParts = [];
@@ -3175,7 +3189,7 @@ W3.buildLevel = function () {
           }
         }
         if (channelParts.length) {
-          V.instanced(sg, unitBox(), frameMat, channelParts, { cast: true, receive: true, lvlIdx: lIdx });
+          V.instanced(sg, unitBox(), frameMat, channelParts, { cast: true, receive: true, lvlIdx: lIdx, isWall: true });
         }
       }
     }
@@ -3442,7 +3456,12 @@ W3.buildLevel = function () {
     }
   }
   V.setWalls(allLevels, doorPivots);
-  if (V.setCeilings) V.setCeilings(W3._solidCeils);
+  if (V.setCeilings) {
+    const holeIdxs = stairFloorOpenings.map(set => Array.from(set, k => {
+      const p = k.split(','); return (+p[1]) * HP.GRID_W + (+p[0]);
+    }));
+    V.setCeilings(W3._solidCeils, holeIdxs, W3._roofCeils);
+  }
   mark('cullSetWalls');
 
   W3.staticColliders = allStaticColliders;
@@ -4900,9 +4919,12 @@ W3._buildCeilingMeshes = function (targetGroup, lvl, lvlIdx, baseY, stairHoles, 
       if (style !== 'glass') {
         const gw = HP.GRID_W || 64, gh = HP.GRID_H || 64;
         W3._solidCeils = W3._solidCeils || [];
+        W3._roofCeils = W3._roofCeils || [];
         const sc = W3._solidCeils[lvlIdx] || (W3._solidCeils[lvlIdx] = new Uint8Array(gw * gh));
+        const rc = W3._roofCeils[lvlIdx] || (W3._roofCeils[lvlIdx] = new Uint8Array(gw * gh));
         for (const c of cells) {
           if (!c.isInterior) continue;
+          if (c.x >= 0 && c.y >= 0 && c.x < gw && c.y < gh) rc[c.y * gw + c.x] = 1;
           const nearHole = stairHoles && (
             stairHoles.has(c.x + ',' + c.y) ||
             stairHoles.has((c.x - 1) + ',' + c.y) || stairHoles.has((c.x + 1) + ',' + c.y) ||
@@ -5435,7 +5457,7 @@ W3.render = function () {
     _c.applyMatrix4(_lm);
     const mobileTouch = HP.graphics3d && HP.graphics3d.touch;
     let shDirty = !!W3._shadowDirty ||
-      Math.hypot(_c.x - shLastX, _c.z - shLastZ) > (mobileTouch ? 40 : 20) ||
+      Math.hypot(_c.x - shLastX, _c.z - shLastZ) > (mobileTouch ? 56 : 20) ||
       Math.abs(sunDir.x - shLastHx) + Math.abs(sunDir.z - shLastHz) > 0.008;
     if (!shDirty && doorPivots) {
       for (let i = 0; i < doorPivots.length; i++) {
@@ -5447,7 +5469,7 @@ W3.render = function () {
         if (Math.abs(W3.garageDoors[i].vel || 0) > 0.01) { shDirty = true; break; }
       }
     }
-    if (shDirty && (!mobileTouch || W3._shadowDirty || (shFrameSkip++ % 4 === 0))) {
+    if (shDirty && (!mobileTouch || W3._shadowDirty || (shFrameSkip++ % 6 === 0))) {
       sun.target.position.copy(_c);
       sun.position.copy(_c).addScaledVector(sunDir, 1400);
       sun.target.updateMatrixWorld();

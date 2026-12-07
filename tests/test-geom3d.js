@@ -1,10 +1,10 @@
 /* test-geom3d.js — exercises the REAL src/geom3d.js the renderer uses.
    Run: node test-geom3d.js */
-const fs = require('fs');
+const fs = require('fs'), path = require('path');
 global.window = global;
 global.HP = {};
 HP.parseWallKey = k => { const p = k.split(','); return { d: p[0], x: +p[1], y: +p[2] }; };
-eval(fs.readFileSync('src/geom3d.js', 'utf8'));
+eval(fs.readFileSync(path.join(__dirname, '..', 'src', 'geom3d.js'), 'utf8'));
 
 const C = 28;
 let allOk = true;

@@ -76,7 +76,8 @@ function merge(parts) {
 F.merge = merge;
 F.builder = function (group) {
   const G = HP.graphics3d, batches = new Map(), refs = new Map();
-  const segments = G.current.detail ? 10 : 6;
+  const hiDet = (!G.touch || G.tier === 'high') && G.current.detail;
+  const segments = hiDet ? 10 : (G.current.detail ? 7 : 6);
   function createGableGeometry() {
     const geom = new THREE.BufferGeometry();
     const vertices = new Float32Array([
@@ -466,17 +467,147 @@ F.builder = function (group) {
     geom.computeVertexNormals();
     return geom;
   }
+  function createLeafSprigLODGeometry(variant = 0, lod = 1) {
+    const pos = [], uvs = [], idx = [];
+    const pushV = (x, y, z, u, v) => { pos.push(x, y, z); uvs.push(u, v); return (pos.length / 3) - 1; };
+    const addStemSeg = (p0, p1, r0, r1) => {
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+      const l = Math.hypot(dx, dy, dz) || 1;
+      let ax = -dz / l, az = dx / l;
+      const al = Math.hypot(ax, az);
+      if (al < 1e-4) { ax = 1; az = 0; } else { ax /= al; az /= al; }
+      const bx = (dy * az) / l, by = (dz * ax - dx * az) / l, bz = (-dy * ax) / l;
+      const ring0 = [], ring1 = [];
+      for (let k = 0; k < 3; k++) {
+        const a = k * 2.0944, ca = Math.cos(a), sa = Math.sin(a);
+        const nx = ax * ca + bx * sa, ny = by * sa, nz = az * ca + bz * sa;
+        ring0.push(pushV(p0[0] + nx * r0, p0[1] + ny * r0, p0[2] + nz * r0, 0.03 + k * 0.02, 0.25));
+        ring1.push(pushV(p1[0] + nx * r1, p1[1] + ny * r1, p1[2] + nz * r1, 0.03 + k * 0.02, 0.75));
+      }
+      for (let k = 0; k < 3; k++) {
+        const k2 = (k + 1) % 3;
+        idx.push(ring0[k], ring0[k2], ring1[k], ring0[k2], ring1[k2], ring1[k]);
+      }
+    };
+    const addCurvedLeaf = (ox, oy, oz, yaw, tilt, roll, len, wid, cupL, cupR, arch, droop, young) => {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
+      const cr = Math.cos(roll), sr = Math.sin(roll);
+      const xf = (lx, ly, lz) => {
+        const rx = lx * cr - ly * sr, ry = lx * sr + ly * cr;
+        const py = ry * ct - lz * st, pz = ry * st + lz * ct;
+        return [ox + rx * cy + pz * sy, oy + py, oz - rx * sy + pz * cy];
+      };
+      const u0 = young ? 0.14 : 0.58, u1 = young ? 0.52 : 0.96, um = (u0 + u1) * 0.5;
+      const pts = [
+        [0, 0, 0, um, 0.07],
+        [-wid, arch * 0.52 + cupL, len * 0.48, u0, 0.50],
+        [wid, arch * 0.52 + cupR, len * 0.48, u1, 0.50],
+        [0, -droop, len, um, 0.96]
+      ];
+      const vi = pts.map(([lx, ly, lz, u, v]) => { const p = xf(lx, ly, lz); return pushV(p[0], p[1], p[2], u, v); });
+      idx.push(vi[0], vi[1], vi[3], vi[0], vi[3], vi[2]);
+    };
+    const spine = variant === 1
+      ? [[0, -0.42, 0], [-0.06, -0.10, 0.04], [-0.14, 0.22, -0.04], [-0.10, 0.42, 0.02]]
+      : (variant === 2
+        ? [[-0.08, -0.40, 0], [0.06, -0.12, -0.05], [0.18, 0.16, 0.04], [0.24, 0.38, 0.06]]
+        : [[0, -0.42, 0], [0.05, -0.14, 0.04], [-0.03, 0.14, -0.02], [0.02, 0.40, 0.02]]);
+    const sideTwig = variant === 1 ? [0.16, 0.20, 0.12] : (variant === 2 ? [-0.16, 0.12, 0.14] : [0.16, 0.14, 0.14]);
+    if (lod === 1) { addStemSeg(spine[0], spine[2], 0.026, 0.015); addStemSeg(spine[2], spine[3], 0.015, 0.010); }
+    else if (lod === 2) addStemSeg(spine[0], spine[3], 0.024, 0.012);
+    const modes = [
+      [ 0.064,  0.064,  0.032,  0.044], [-0.048, -0.048,  0.046,  0.056],
+      [ 0.056, -0.040,  0.024,  0.032], [-0.038,  0.054,  0.022,  0.034],
+      [ 0.032, -0.024,  0.018,  0.028], [ 0.072,  0.072,  0.016,  0.014],
+      [-0.026, -0.026, -0.024,  0.072]
+    ];
+    const layout = [
+      [spine[0], 0.4 + variant * 1.1, 0.85,  0.22, 0.25, 0.13, 1, false],
+      [spine[0], 3.5 + variant * 1.1, 1.18,  1.45, 0.24, 0.12, 4, false],
+      [spine[0], 1.9 + variant * 1.1, 1.25, -0.25, 0.23, 0.12, 6, false],
+      [spine[1], 1.2 + variant * 0.9, 0.72,  0.34, 0.26, 0.14, 2, false],
+      [spine[1], 4.3 + variant * 0.9, 0.76, -1.42, 0.25, 0.13, 4, false],
+      [spine[1], 5.6 + variant * 0.9, 0.62,  0.18, 0.24, 0.12, 0, true ],
+      [spine[2], 0.8 + variant * 1.3, 0.58, -0.30, 0.25, 0.13, 3, true ],
+      [spine[2], 3.9 + variant * 1.3, 0.78,  0.24, 0.24, 0.12, 1, true ],
+      [spine[2], 2.4 + variant * 1.3, 0.52,  1.52, 0.22, 0.11, 4, false],
+      [spine[3], 1.8 + variant * 0.7, 0.32,  0.16, 0.20, 0.09, 5, true ],
+      [spine[3], 4.9 + variant * 0.7, 0.36, -0.20, 0.19, 0.09, 5, true ],
+      [spine[3], 0.2 + variant * 0.7, 0.26,  1.25, 0.18, 0.09, 4, true ],
+      [sideTwig, 0.4 + variant * 1.5, 0.64,  0.28, 0.23, 0.12, 0, true ],
+      [sideTwig, 2.5 + variant * 1.5, 0.82, -0.26, 0.22, 0.12, 1, true ],
+      [sideTwig, 4.6 + variant * 1.5, 0.54,  1.38, 0.21, 0.11, 2, false]
+    ];
+    const picks = lod === 1 ? null : (lod === 2 ? [0, 2, 3, 4, 6, 7, 9, 10, 12] : (lod === 3 ? [0, 3, 6, 7, 10, 12] : [0, 4, 7, 12]));
+    const sc = lod === 1 ? 1.0 : (lod === 2 ? 1.14 : (lod === 3 ? 1.24 : 1.35));
+    for (let i = 0; i < layout.length; i++) {
+      if (picks && picks.indexOf(i) < 0) continue;
+      const [p, yaw, tilt, roll, len, wid, mBase, young] = layout[i];
+      const [cL, cR, ar, dr] = modes[(mBase + variant * 2 + (i % 2)) % modes.length];
+      addCurvedLeaf(p[0], p[1], p[2], yaw, tilt, roll, len * sc, wid * sc, cL, cR, ar, dr, young);
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geom.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    geom.computeVertexNormals();
+    return geom;
+  }
+  function createSprigCardGeometry(variant = 0, lod = 0) {
+    const pos = [], uvs = [], idx = [];
+    const pushV = (x, y, z, u, v) => { pos.push(x, y, z); uvs.push(u, v); return (pos.length / 3) - 1; };
+    const addCard = (yaw, tilt, uOff, scaleW, scaleH, fold) => {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
+      const hw = 0.52 * scaleW, hh = 0.48 * scaleH;
+      const xf = (lx, ly, lz) => {
+        const py = ly * ct - lz * st, pz = ly * st + lz * ct;
+        return [lx * cy + pz * sy, py, -lx * sy + pz * cy];
+      };
+      const u0 = uOff + 0.02, um = uOff + 0.25, u1 = uOff + 0.48;
+      if (fold > 0) {
+        const bL = xf(-hw, -hh, fold), bM = xf(0, -hh, -fold), bR = xf(hw, -hh, fold);
+        const tL = xf(-hw,  hh, fold), tM = xf(0,  hh, -fold), tR = xf(hw,  hh, fold);
+        const v0 = pushV(bL[0], bL[1], bL[2], u0, 0.04), v1 = pushV(bM[0], bM[1], bM[2], um, 0.04), v2 = pushV(bR[0], bR[1], bR[2], u1, 0.04);
+        const v3 = pushV(tL[0], tL[1], tL[2], u0, 0.96), v4 = pushV(tM[0], tM[1], tM[2], um, 0.96), v5 = pushV(tR[0], tR[1], tR[2], u1, 0.96);
+        idx.push(v0, v1, v4, v0, v4, v3, v1, v2, v5, v1, v5, v4);
+      } else {
+        const bL = xf(-hw, -hh, 0), bR = xf(hw, -hh, 0), tL = xf(-hw, hh, 0), tR = xf(hw, hh, 0);
+        const v0 = pushV(bL[0], bL[1], bL[2], u0, 0.04), v1 = pushV(bR[0], bR[1], bR[2], u1, 0.04);
+        const v2 = pushV(tL[0], tL[1], tL[2], u0, 0.96), v3 = pushV(tR[0], tR[1], tR[2], u1, 0.96);
+        idx.push(v0, v1, v3, v0, v3, v2);
+      }
+    };
+    const baseYaw = variant * 0.68;
+    const planes = lod === 0
+      ? [[0, 0.18, 0, 1.0, 1.0, 0.11], [1.047, -0.16, 0.5, 0.96, 1.02, 0.10], [2.094, 0.14, 0, 0.94, 0.96, 0.10]]
+      : (lod === 1
+        ? [[0, 0.16, 0, 1.06, 1.04, 0.09], [1.571, -0.14, 0.5, 1.04, 1.02, 0.09]]
+        : [[0, 0.12, 0, 1.14, 1.08, 0], [1.571, -0.12, 0.5, 1.14, 1.08, 0]]);
+    for (let i = 0; i < planes.length; i++) {
+      const [dy, tilt, uOff, sw, sh, fold] = planes[i];
+      addCard(baseYaw + dy, tilt, (variant % 2 ? 0.5 - uOff : uOff), sw, sh, fold);
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geom.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    geom.computeVertexNormals();
+    return geom;
+  }
   function createBroadLeafGeometry() {
     // Doubly-curved wavy garden broadleaf (lettuce, cabbage, geranium, trailing ivy) mapped cleanly to leaf_cards cuticle zone
     const pos = [], uvs = [], idx = [];
     const pts = [
       [0, 0, 0, 0.77, 0.06],
-      [-0.46, 0.16, 0.32, 0.58, 0.36], [0, 0.08, 0.32, 0.77, 0.36], [0.46, 0.20, 0.32, 0.96, 0.36],
-      [-0.48, 0.24, 0.70, 0.58, 0.72], [0, 0.04, 0.70, 0.77, 0.72], [0.48, 0.14, 0.70, 0.96, 0.72],
+      [-0.36, 0.12, 0.24, 0.65, 0.28], [0, 0.07, 0.24, 0.77, 0.28], [0.36, 0.15, 0.24, 0.89, 0.28],
+      [-0.48, 0.20, 0.54, 0.58, 0.54], [0, 0.06, 0.54, 0.77, 0.54], [0.48, 0.16, 0.54, 0.96, 0.54],
+      [-0.34, 0.10, 0.82, 0.66, 0.80], [0, 0.00, 0.82, 0.77, 0.80], [0.34, 0.06, 0.82, 0.88, 0.80],
       [0, -0.14, 1.0, 0.77, 0.96]
     ];
     for (const [x, y, z, u, v] of pts) { pos.push(x, y, z); uvs.push(u, v); }
-    idx.push(0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 5, 2, 5, 3, 3, 5, 6, 4, 7, 5, 5, 7, 6);
+    idx.push(0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 5, 2, 5, 3, 3, 5, 6, 4, 7, 5, 5, 7, 8, 5, 8, 6, 6, 8, 9, 7, 10, 8, 8, 10, 9);
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
     geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
@@ -817,23 +948,26 @@ F.builder = function (group) {
     openCylinder: new THREE.CylinderGeometry(0.43, 0.50, 1, segments, 1, true),
     cylinderX: new THREE.CylinderGeometry(0.5, 0.5, 1, segments).rotateZ(Math.PI / 2),
     cylinderZ: new THREE.CylinderGeometry(0.5, 0.5, 1, segments).rotateX(Math.PI / 2),
-    cushionDisk: createCushionDiskGeometry(G.current.detail ? 28 : 16),
-    tubShell: createTubShellGeometry(G.current.detail ? 28 : 16),
-    planedPot: createPlanedPotGeometry(G.current.detail ? 28 : 16),
-    terracottaPot: createTerracottaPotGeometry(G.current.detail ? 28 : 16),
+    cushionDisk: createCushionDiskGeometry(hiDet ? 28 : 16),
+    tubShell: createTubShellGeometry(hiDet ? 28 : 16),
+    planedPot: createPlanedPotGeometry(hiDet ? 28 : 16),
+    terracottaPot: createTerracottaPotGeometry(hiDet ? 28 : 16),
     snakeBlade: createSnakeLeafGeometry(false),
     snakeEdge: createSnakeLeafGeometry(true),
     monsteraLeaf: createMonsteraLeafGeometry(false),
     monsteraLeafY: createMonsteraLeafGeometry(true),
-    sphere: new THREE.SphereGeometry(0.5, segments, G.current.detail ? 7 : 4),
+    sphere: new THREE.SphereGeometry(0.5, segments, hiDet ? 7 : 4),
     cone: new THREE.CylinderGeometry(0.15, 0.5, 1, 9),
     roof: new THREE.ConeGeometry(0.71, 1, 4).rotateY(Math.PI / 4),
     gable: createGableGeometry(),
     hipRoof: createHipRoofGeometry(),
     oakLeaf: createOakLeafGeometry(),
-    leafSprig: createLeafSprigGeometry(0),
-    leafSprig1: createLeafSprigGeometry(1),
-    leafSprig2: createLeafSprigGeometry(2),
+    leafSprig: (G.touch || !G.current.detail) ? createLeafSprigLODGeometry(0, 1) : createLeafSprigGeometry(0),
+    leafSprig1: (G.touch || !G.current.detail) ? createLeafSprigLODGeometry(1, 1) : createLeafSprigGeometry(1),
+    leafSprig2: (G.touch || !G.current.detail) ? createLeafSprigLODGeometry(2, 1) : createLeafSprigGeometry(2),
+    sprigCard: createSprigCardGeometry(0, 0),
+    sprigCard1: createSprigCardGeometry(1, 0),
+    sprigCard2: createSprigCardGeometry(2, 0),
     broadLeaf: createBroadLeafGeometry(),
     flowerPetal: createPetalGeometry(),
     shadow: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
@@ -841,6 +975,21 @@ F.builder = function (group) {
     archCasing: createArchCasingGeometry(G.current.detail ? 36 : 24, 0.08, 1.0),
     keystone: createKeystoneGeometry(),
   };
+  const lodGeos = {
+    leafSprig: (G.touch || !G.current.detail)
+      ? [geometries.leafSprig, createLeafSprigLODGeometry(0, 2), createLeafSprigLODGeometry(0, 3)]
+      : [geometries.leafSprig, createLeafSprigLODGeometry(0, 1), createLeafSprigLODGeometry(0, 2)],
+    leafSprig1: (G.touch || !G.current.detail)
+      ? [geometries.leafSprig1, createLeafSprigLODGeometry(1, 2), createLeafSprigLODGeometry(1, 3)]
+      : [geometries.leafSprig1, createLeafSprigLODGeometry(1, 1), createLeafSprigLODGeometry(1, 2)],
+    leafSprig2: (G.touch || !G.current.detail)
+      ? [geometries.leafSprig2, createLeafSprigLODGeometry(2, 2), createLeafSprigLODGeometry(2, 3)]
+      : [geometries.leafSprig2, createLeafSprigLODGeometry(2, 1), createLeafSprigLODGeometry(2, 2)],
+    sprigCard: [geometries.sprigCard, createSprigCardGeometry(0, 1), createSprigCardGeometry(0, 2)],
+    sprigCard1: [geometries.sprigCard1, createSprigCardGeometry(1, 1), createSprigCardGeometry(1, 2)],
+    sprigCard2: [geometries.sprigCard2, createSprigCardGeometry(2, 1), createSprigCardGeometry(2, 2)],
+  };
+  let nextNoCast = false;
   const root = new THREE.Matrix4(), local = new THREE.Matrix4(), result = new THREE.Matrix4();
   const q = new THREE.Quaternion(), axis = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3();
   const ONE = new THREE.Vector3(1, 1, 1);
@@ -865,14 +1014,15 @@ F.builder = function (group) {
     }
     return { C, rAt, rsz };
   }
-  let index, width, depth, height, fp, small;
+  let index, width, depth, height, fp, small, curLvlIdx = 0;
   const base = { wood: '#c3a383', fabric: '#e4ded1', metal: '#8b918c',
-    ceramic: '#f1eee5', foliage: '#ffffff', leaf_cards: '#ffffff', petal: '#ffffff', dark: '#343c3d', glass: '#92bbc0',
+    ceramic: '#f1eee5', foliage: '#ffffff', leaf_cards: '#ffffff', sprig_card: '#ffffff', petal: '#ffffff', dark: '#343c3d', glass: '#92bbc0',
     water: '#b6e0db', stone: '#bdb5a5', soil: '#5c4839', art: '#ffffff', glow: '#fff1d6',
     led_red: '#dc2626', led_white: '#f8fafc',
     plaster: '#f4efe4', brick: '#ffffff', brick_white: '#ffffff', tile: '#ffffff', concrete: '#ffffff', shiplap: '#ffffff' };
-  /* see-through or decal parts never cast a shadow                    */
-  const NO_CAST = { glass: 1, water: 1, art: 1, leaf_cards: 1, petal: 1 };
+  /* see-through or decal parts never cast a shadow; leaf_cards cast shadows on desktop High */
+  const NO_CAST = { glass: 1, water: 1, art: 1, sprig_card: 1, petal: 1,
+    leaf_cards: (!G.touch && G.current && G.current.shadow >= 2048) ? 0 : 1 };
   /* render the item's own 2D sprite onto the canvas face of wall art —
      each painting hangs its real picture, not a generic panel        */
   function artFace(it, def) {
@@ -896,13 +1046,14 @@ F.builder = function (group) {
     const material = mat || (shape === 'shadow' ? G.contactMaterial() : G.material(kind, base[kind]));
     /* small items share a distance limit; big ones (car, pool, shed)
        always draw so they never pop in across the yard              */
+    const nc = nextNoCast ? 1 : 0;
     const key = mat ? (shape + ':m' + (matIds.get(mat) || matIds.set(mat, ++matId) && matId))
-      : shape + ':' + kind + ':' + !!detail + ':' + small;
-    if (!batches.has(key)) batches.set(key, { shape, kind, material, parts: [], detail, small });
+      : shape + ':' + kind + ':' + !!detail + ':' + small + (nc ? ':nc' : '');
+    if (!batches.has(key)) batches.set(key, { shape, kind, material, parts: [], detail, small, noCast: !!nc });
     local.makeScale(w * width, h * height, d * depth);
     local.setPosition(x * width, y * height, z * depth);
     result.multiplyMatrices(root, local);
-    batches.get(key).parts.push({ matrix: result.clone(), index, color: color || '#ffffff', fp });
+    batches.get(key).parts.push({ matrix: result.clone(), index, color: color || '#ffffff', fp, lvlIdx: curLvlIdx });
   }
   const _partQ = new THREE.Quaternion(), _partPos = new THREE.Vector3(), _partScale = new THREE.Vector3();
   function partRot(shape, kind, x, y, z, w, h, d, ry, color, detail, mat) {
@@ -915,7 +1066,7 @@ F.builder = function (group) {
     _partScale.set(w * width, h * height, d * depth);
     local.compose(_partPos, _partQ, _partScale);
     result.multiplyMatrices(root, local);
-    batches.get(key).parts.push({ matrix: result.clone(), index, color: color || '#ffffff', fp });
+    batches.get(key).parts.push({ matrix: result.clone(), index, color: color || '#ffffff', fp, lvlIdx: curLvlIdx });
   }
   const _partEuler = new THREE.Euler();
   function partRotEuler(shape, kind, x, y, z, w, h, d, rx, ry, rz, color, detail, mat) {
@@ -929,14 +1080,15 @@ F.builder = function (group) {
     _partScale.set(w * width, h * height, d * depth);
     local.compose(_partPos, _partQ, _partScale);
     result.multiplyMatrices(root, local);
-    batches.get(key).parts.push({ matrix: result.clone(), index, color: color || '#ffffff', fp });
+    batches.get(key).parts.push({ matrix: result.clone(), index, color: color || '#ffffff', fp, lvlIdx: curLvlIdx });
   }
   const _dir = new THREE.Vector3(), _mid = new THREE.Vector3(), _up = new THREE.Vector3(1, 0, 0);
   function partSlope(shape, kind, x0, y0, z0, x1, y1, z1, thickY, thickZ, color, detail, mat) {
     const material = mat || (shape === 'shadow' ? G.contactMaterial() : G.material(kind, base[kind]));
+    const nc = nextNoCast ? 1 : 0;
     const key = mat ? (shape + ':m' + (matIds.get(mat) || matIds.set(mat, ++matId) && matId))
-      : shape + ':' + kind + ':' + !!detail + ':' + small;
-    if (!batches.has(key)) batches.set(key, { shape, kind, material, parts: [], detail, small });
+      : shape + ':' + kind + ':' + !!detail + ':' + small + (nc ? ':nc' : '');
+    if (!batches.has(key)) batches.set(key, { shape, kind, material, parts: [], detail, small, noCast: !!nc });
     const p0x = x0 * width, p0y = y0 * height, p0z = z0 * depth;
     const p1x = x1 * width, p1y = y1 * height, p1z = z1 * depth;
     _dir.set(p1x - p0x, p1y - p0y, p1z - p0z);
@@ -948,7 +1100,7 @@ F.builder = function (group) {
     _partScale.set(len, thickY * height, thickZ * depth);
     local.compose(_mid, _partQ, _partScale);
     result.multiplyMatrices(root, local);
-    batches.get(key).parts.push({ matrix: result.clone(), index, color: color || '#ffffff', fp });
+    batches.get(key).parts.push({ matrix: result.clone(), index, color: color || '#ffffff', fp, lvlIdx: curLvlIdx });
   }
   const _xAxis = new THREE.Vector3(1, 0, 0);
   function partSlopeYZ(shape, kind, x, y0, z0, y1, z1, widthX, thickY, color, detail, mat) {
@@ -967,7 +1119,7 @@ F.builder = function (group) {
     _partScale.set(widthX * width, thickY * height, len);
     local.compose(_mid, _partQ, _partScale);
     result.multiplyMatrices(root, local);
-    batches.get(key).parts.push({ matrix: result.clone(), index, color: color || '#ffffff', fp });
+    batches.get(key).parts.push({ matrix: result.clone(), index, color: color || '#ffffff', fp, lvlIdx: curLvlIdx });
   }
   const boxSlopeYZ = (k, x, y0, z0, y1, z1, wx, ty, c, detail, mat) => partSlopeYZ('box', k, x, y0, z0, y1, z1, wx, ty, c, detail, mat);
   const boxSlope = (k, x0, y0, z0, x1, y1, z1, ty, tz, c, detail, mat) => partSlope('box', k, x0, y0, z0, x1, y1, z1, ty, tz, c, detail, mat);
@@ -1152,7 +1304,9 @@ F.builder = function (group) {
       }
     }
     const soilY = potH * 0.83;
+    nextNoCast = true;
     part('cushionDisk', 'soil', 0, soilY - 0.02, 0, potW * 0.83, 0.06, potW * 0.83, '#2d1c12');
+    nextNoCast = false;
     return soilY + 0.005;
   }
   function legs(top, thick) {
@@ -1168,9 +1322,208 @@ F.builder = function (group) {
     }
     box('dark', 0, 0.035, 0, 0.78, 0.07, 0.72);
   }
+  const instShapes = new Set(['leafSprig', 'leafSprig1', 'leafSprig2', 'sprigCard', 'sprigCard1', 'sprigCard2', 'snakeBlade', 'snakeEdge', 'broadLeaf']);
+  function collectBatches() {
+    const byKind = new Map(), instByKind = new Map(), instLods = {};
+    const splitDet = !(G.current && G.current.detail);
+    const splitInstDet = !!(G.touch || !(G.current && G.current.detail));
+    for (const batch of batches.values()) {
+      const nc = !!batch.noCast;
+      const geo = geometries[batch.shape], pLod = lodGeos[batch.shape] || null;
+      if (instShapes.has(batch.shape)) {
+        const det = splitInstDet && batch.detail;
+        const k = batch.shape === 'shadow' ? 'shadow' : batch.kind + (det ? ':d' : '') + (nc ? ':nc' : '');
+        const ik = k + ':' + batch.shape;
+        if (!instLods[batch.shape]) {
+          instLods[batch.shape] = pLod ? [geo.clone(), pLod[1].clone(), pLod[2].clone()] : [geo.clone()];
+        }
+        if (!instByKind.has(ik)) instByKind.set(ik, { kind: batch.kind, shape: batch.shape,
+          shadow: batch.shape === 'shadow', detail: det, noCast: nc, parts: [] });
+        const targetList = instByKind.get(ik).parts;
+        for (let i = 0; i < batch.parts.length; i++) {
+          const p = batch.parts[i];
+          p.geo = geo; p.lod = pLod;
+          targetList.push(p);
+        }
+        continue;
+      }
+      const det = splitDet && batch.detail;
+      const k = batch.shape === 'shadow' ? 'shadow' : batch.kind + (det ? ':d' : '') + (nc ? ':nc' : '');
+      if (!byKind.has(k)) byKind.set(k, { kind: batch.kind, shadow: batch.shape === 'shadow',
+        detail: det, noCast: nc, parts: [] });
+      const targetList = byKind.get(k).parts;
+      for (let i = 0; i < batch.parts.length; i++) {
+        const p = batch.parts[i];
+        p.geo = geo; p.lod = null;
+        p.ncSub = nc && batch.shape === 'sphere';
+        targetList.push(p);
+      }
+    }
+    return { byKind, instByKind, instLods };
+  }
+  function tileSplit(parts, kind, tilePx) {
+    const chunkPx = tilePx;
+    const tiles = new Map();
+    for (const p of parts) {
+      const tx = Math.floor((p.fp.x0 + p.fp.x1) * 0.5 / chunkPx);
+      const tz = Math.floor((p.fp.z0 + p.fp.z1) * 0.5 / chunkPx);
+      const t = (p.lvlIdx || 0) + ':' + tx + ',' + tz;
+      if (!tiles.has(t)) tiles.set(t, []);
+      tiles.get(t).push(p);
+    }
+    return tiles;
+  }
+  function tileBounds(list) {
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, allSmall = true;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      x0 = Math.min(x0, p.fp.x0); z0 = Math.min(z0, p.fp.z0);
+      x1 = Math.max(x1, p.fp.x1); z1 = Math.max(z1, p.fp.z1);
+      if (!p.small) allSmall = false;
+    }
+    return { x0, z0, x1, z1, allSmall };
+  }
+  function emitBakedTile(k, b, list, V) {
+    const mat = b.shadow ? G.contactMaterial() : G.vertexColorMaterial(b.kind, base[b.kind]);
+    const { geometry, ranges } = merge(list);
+    let lod = null;
+    if (b.kind === 'leaf_cards' && list.length > 4 && list.some(p => p.lod)) {
+      const g1 = merge(list.map(p => ({ geo: p.lod ? p.lod[1] : p.geo, matrix: p.matrix, color: p.color }))).geometry;
+      const g2 = merge(list.map(p => ({ geo: p.lod ? p.lod[2] : p.geo, matrix: p.matrix, color: p.color }))).geometry;
+      lod = [geometry, g1, g2];
+    } else if (b.noCast && list.length > 24) {
+      const branches = list.filter(p => !p.ncSub);
+      if (branches.length > 4) {
+        const g1 = merge(branches).geometry;
+        const sparse = branches.filter((_, idx) => (idx & 1) === 0);
+        const g2 = merge(sparse.length ? sparse : branches).geometry;
+        lod = [geometry, g1, g2];
+      }
+    }
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.castShadow = !b.shadow && !b.detail && !b.noCast && !NO_CAST[b.kind];
+    mesh.receiveShadow = !b.shadow;
+    group.add(mesh);
+    const { x0, z0, x1, z1, allSmall } = tileBounds(list);
+    const entry = V.add(mesh, x0, z0, x1, z1, { detail: b.detail, far: allSmall ? 1 : 0, lod, lvlIdx: list[0].lvlIdx || 0 });
+    list.forEach((p, i) => {
+      if (!refs.has(p.index)) refs.set(p.index, []);
+      refs.get(p.index).push({ mesh, range: ranges[i], part: p, key: k, mat, entry });
+    });
+  }
+  function emitInstancedTile(ik, ib, list, lods, V) {
+    const mat = G.material(ib.kind, base[ib.kind]);
+    const detachMat = G.vertexColorMaterial(ib.kind, base[ib.kind]);
+    const isFoliage = ib.kind === 'leaf_cards' || ib.kind === 'sprig_card';
+    if (isFoliage && list.length > 2) {
+      // Deterministic Fisher-Yates so distance-banded mesh.count thinning stays spatially uniform
+      let seed = (list.length * 2654435761) >>> 0;
+      for (let i = list.length - 1; i > 0; i--) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const j = seed % (i + 1);
+        const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+      }
+    }
+    const baseGeo = lods[0];
+    if (!baseGeo.boundingBox) baseGeo.computeBoundingBox();
+    const b3 = new THREE.Box3(), tb = new THREE.Box3();
+    const tileGeo = baseGeo.clone();
+    for (let i = 0; i < list.length; i++) {
+      tb.copy(baseGeo.boundingBox).applyMatrix4(list[i].matrix);
+      b3.union(tb);
+    }
+    if (isFoliage) b3.expandByScalar(2.0);
+    tileGeo.boundingBox = b3;
+    tileGeo.boundingSphere = b3.getBoundingSphere(new THREE.Sphere());
+    let tileLods = null;
+    if (lods.length > 1) {
+      tileLods = [tileGeo];
+      for (let li = 1; li < lods.length; li++) {
+        const lg = lods[li].clone();
+        lg.boundingBox = tileGeo.boundingBox;
+        lg.boundingSphere = tileGeo.boundingSphere;
+        tileLods.push(lg);
+      }
+    }
+    const mesh = new THREE.InstancedMesh(tileLods ? tileLods[0] : tileGeo, mat, list.length);
+    mesh.frustumCulled = true;
+    mesh.castShadow = !ib.shadow && !ib.detail && !ib.noCast && !NO_CAST[ib.kind];
+    mesh.receiveShadow = !ib.shadow;
+    const tmpCol = new THREE.Color();
+    for (let i = 0; i < list.length; i++) {
+      mesh.setMatrixAt(i, list[i].matrix);
+      mesh.setColorAt(i, tmpCol.set(list[i].color));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+    const { x0, z0, x1, z1, allSmall } = tileBounds(list);
+    const entry = V.add(mesh, x0, z0, x1, z1, {
+      detail: ib.detail, far: allSmall ? 1 : 0, lod: tileLods,
+      lodCount: isFoliage ? list.length : 0, lvlIdx: list[0].lvlIdx || 0,
+    });
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!refs.has(p.index)) refs.set(p.index, []);
+      refs.get(p.index).push({ mesh, instIdx: i, part: p, key: ik, mat: detachMat, entry });
+    }
+  }
+  function makeResult(batchCount) {
+    for (const k in geometries) geometries[k].dispose();
+    for (const k in lodGeos) { lodGeos[k][1].dispose(); lodGeos[k][2].dispose(); }
+    const detached = new Map();
+    /* pull an item out of its baked/instanced meshes into a movable group */
+    function detach(inst) {
+      const parts = refs.get(inst) || [], kinds = new Map();
+      for (const r of parts) {
+        if (r.instIdx !== undefined) {
+          r.mesh.instanceMatrix.array.fill(0, r.instIdx * 16, r.instIdx * 16 + 16);
+          r.mesh.instanceMatrix.needsUpdate = true;
+        } else {
+          if (r.entry && r.entry.lod) {
+            r.mesh.geometry = r.entry.lod[0];
+            r.entry.lod = null;
+          }
+          const pos = r.mesh.geometry.attributes.position;
+          pos.array.fill(0, r.range[0] * 3, (r.range[0] + r.range[1]) * 3);   // collapse
+          pos.needsUpdate = true;
+        }
+        if (!kinds.has(r.key)) kinds.set(r.key, { mat: r.mat, src: r.mesh, parts: [] });
+        kinds.get(r.key).parts.push(r.part);
+      }
+      const g2 = new THREE.Group();
+      for (const kd of kinds.values()) {
+        const m = new THREE.Mesh(merge(kd.parts).geometry, kd.mat);
+        m.castShadow = kd.src.castShadow; m.receiveShadow = kd.src.receiveShadow;
+        g2.add(m);
+      }
+      group.add(g2);
+      detached.set(inst, g2);
+      return g2;
+    }
+    return {
+      /* only movers whose position changed since last call           */
+      move(movers) {
+        for (const m of movers) {
+          if (m.visualX === undefined) { m.visualX = m.box.x0; m.visualZ = m.box.z0; }
+          if (m.shownX === m.x && m.shownZ === m.z) continue;
+          const first = m.shownX === undefined;
+          m.shownX = m.x; m.shownZ = m.z;
+          const dx = m.x - m.visualX, dz = m.z - m.visualZ;
+          if (first && !dx && !dz) continue;            // initial sync: still baked
+          const g2 = detached.get(m.inst) || detach(m.inst);
+          g2.position.set(dx, 0, dz);
+        }
+      },
+      detach,
+      detached,
+      batchCount,
+    };
+  }
   return {
     add(it, def, f, h, inst, baseY) {
       index = inst;
+      curLvlIdx = it._levelIdx || 0;
       const rot = it.rot || 0;
       const itemLvl = () => (HP.state && HP.state.levels && it._levelIdx !== undefined ? HP.state.levels[it._levelIdx] : null)
         || (HP.cur && HP.cur()) || (HP.state && HP.state.levels && HP.state.levels[HP.state.level || 0]) || null;
@@ -4827,7 +5180,9 @@ F.builder = function (group) {
       } else if (/^tomato$/i.test(t)) {
         // Botanical Staked Garden Tomato Vine in Rolled-Rim Terracotta Pot with Open Bamboo Tripod, Leaf Sprays & Vine Clusters (1x1)
         part('terracottaPot', 'ceramic', 0, 0.19, 0, 0.72, 0.38, 0.72, '#c26d38');
+        nextNoCast = true;
         part('cushionDisk', 'soil', 0, 0.32, 0, 0.59, 0.04, 0.59, '#2d1c10'); // loam cleanly recessed inside rim
+        nextNoCast = false;
         // 3 Converging tapered bamboo stakes + slender open perimeter twine rings (no solid disc plates!)
         const stakePts = [0, 1, 2].map(s => {
           const ang = s * (Math.PI * 2 / 3) + 0.35;
@@ -4962,7 +5317,9 @@ F.builder = function (group) {
         // 1. Dark Mulch Bed Tucked Inside Foliage Base (NO solid inner core box — true woody branches & twigs inside)
         const soilX0 = (m & 4) ? x0 : x0 + 0.02;
         const soilX1 = (m & 1) ? x1 : x1 - 0.02;
+        nextNoCast = true;
         box('soil', (soilX0 + soilX1) * 0.5, 0.015, czMid, soilX1 - soilX0, 0.03, spanZ * 0.94, darkSoil);
+        nextNoCast = false;
 
         const cellU = 1 / bw;
         const bridgeSpanW = cellU * (20.0 / 28.0);
@@ -4971,7 +5328,8 @@ F.builder = function (group) {
           const v = Math.sin(s * 12.9898 + worldSeed * 0.137) * 43758.5453;
           return v - Math.floor(v);
         };
-        const sprigW = 8.4 / width, sprigH = 8.0 / height, sprigD = 8.4 / depth;
+        const sprigScale = G.touch ? 1.12 : 1.0;
+        const sprigW = (8.4 * sprigScale) / width, sprigH = (8.0 * sprigScale) / height, sprigD = (8.4 * sprigScale) / depth;
         const addSprig = (px, py, pz, sc, seed, col, det) => {
           const rx = (hRand(seed + 1.1) - 0.5) * 1.15;
           const ry = hRand(seed + 2.3) * 6.283;
@@ -4982,14 +5340,30 @@ F.builder = function (group) {
           const sy = Math.max(0.20, py);
           partRotEuler(vShape, 'leaf_cards', px, sy, pz, sprigW * sc * flipX, sprigH * sc, sprigD * sc, rx, ry, rz, col, det);
         };
+        const cardW = 11.2 / width, cardH = 10.6 / height, cardD = 11.2 / depth;
+        const addInnerSprig = (px, py, pz, sc, seed, col, det) => {
+          const rx = (hRand(seed + 1.1) - 0.5) * 0.95;
+          const ry = hRand(seed + 2.3) * 6.283;
+          const rz = (hRand(seed + 3.7) - 0.5) * 0.95;
+          const flipX = hRand(seed + 4.9) > 0.5 ? 1 : -1;
+          const vIdx = Math.floor(hRand(seed + 7.1) * 3);
+          const vShape = vIdx === 1 ? 'sprigCard1' : (vIdx === 2 ? 'sprigCard2' : 'sprigCard');
+          const sy = Math.max(0.20, py);
+          partRotEuler(vShape, 'sprig_card', px, sy, pz, cardW * sc * flipX, cardH * sc, cardD * sc, rx, ry, rz, col, det);
+        };
         // Natural weathered dusty gray-olive Buxus bark gradient (slender, non-repeating across placed pieces)
         const barkBase = '#787162', barkFork = '#6d6e55', barkTwig = '#59663d', shootGreen = '#4b692a';
         const innerShade = HP.shade(midGreen, 0.50);
-        const addNode = (jx, jy, jz, diaPx, col, det) => {
-          part('sphere', 'plaster', jx, jy, jz, (diaPx * 1.05) / width, (diaPx * 1.05) / height, (diaPx * 1.05) / depth, col, det);
+        const addNode = (jx, jy, jz, diaPx, col) => {
+          if (G.touch) return;
+          nextNoCast = true;
+          part('sphere', 'plaster', jx, jy, jz, (diaPx * 1.05) / width, (diaPx * 1.05) / height, (diaPx * 1.05) / depth, col, true);
+          nextNoCast = false;
         };
         const addBranch = (bx0, by0, bz0, bx1, by1, bz1, diaPx, col, det) => {
+          nextNoCast = true;
           partSlope('cylinderX', 'plaster', bx0, by0, bz0, bx1, by1, bz1, diaPx / height, diaPx / depth, col, det);
+          nextNoCast = false;
         };
         const populateLeafSegment = (sx0, sx1, sz0, sz1, nX, endL, endR) => {
           const sW = sx1 - sx0, sD = sz1 - sz0;
@@ -5029,27 +5403,27 @@ F.builder = function (group) {
               const m1x = clampX((forkX + p1x) * 0.5 + (hRand(s1 + 3) - 0.5) * stepX * 0.14);
               const m1y = (forkY + p1y) * 0.5 - 0.02 + hRand(s1 + 4) * 0.03;
               const m1z = clampZ((forkZ + p1z) * 0.5 + (hRand(s1 + 5) - 0.5) * sD * 0.12);
-              addBranch(forkX, forkY, forkZ, m1x, m1y, m1z, 0.38, barkFork, false);
+              addBranch(forkX, forkY, forkZ, m1x, m1y, m1z, 0.38, barkFork, true);
               addNode(m1x, m1y, m1z, 0.36, barkFork, false);
-              addBranch(m1x, m1y, m1z, p1x, p1y, p1z, 0.32, barkTwig, false);
+              addBranch(m1x, m1y, m1z, p1x, p1y, p1z, 0.32, barkTwig, true);
               addNode(p1x, p1y, p1z, 0.30, barkTwig, false);
 
-              addSprig(p1x, p1y + 0.03, p1z, 0.96 + hRand(s1 + 6) * 0.12, s1 * 3.1, f1 % 2 === 0 ? shadeGreen : innerShade, false);
+              addInnerSprig(p1x, p1y + 0.03, p1z, 0.98 + hRand(s1 + 6) * 0.12, s1 * 3.1, f1 % 2 === 0 ? shadeGreen : innerShade, false);
 
-              const subCount = hRand(s1 + 7) > 0.4 ? 2 : 1;
+              const subCount = G.touch ? 0 : (hRand(s1 + 7) > 0.4 ? 2 : 1);
               for (let f2 = 0; f2 < subCount; f2++) {
                 const s2 = s1 * 2.3 + f2 * 7.1;
                 const p2x = clampX(p1x + (hRand(s2) - 0.5) * stepX * 0.58);
                 const p2y = Math.min(0.76, p1y + 0.08 + hRand(s2 + 1) * 0.18);
                 const p2z = clampZ(p1z + (hRand(s2 + 2) - 0.5) * sD * 0.45);
-                addBranch(p1x, p1y, p1z, p2x, p2y, p2z, 0.22, barkTwig, false);
+                addBranch(p1x, p1y, p1z, p2x, p2y, p2z, 0.22, barkTwig, true);
                 addNode(p2x, p2y, p2z, 0.20, shootGreen, false);
 
                 const p3x = clampX(p2x + (hRand(s2 + 3) - 0.5) * stepX * 0.42);
                 const p3y = Math.min(0.82, p2y + 0.05 + hRand(s2 + 4) * 0.11);
                 const p3z = clampZ(p2z + (hRand(s2 + 5) - 0.5) * sD * 0.36);
                 addBranch(p2x, p2y, p2z, p3x, p3y, p3z, 0.15, shootGreen, true);
-                addSprig(p3x, p3y, p3z, 0.94, s2 * 4.7, f2 === 0 ? shadeGreen : innerShade, false);
+                addInnerSprig(p3x, p3y, p3z, 0.96, s2 * 4.7, f2 === 0 ? shadeGreen : innerShade, true);
               }
             }
 
@@ -5060,17 +5434,19 @@ F.builder = function (group) {
               const wx = clampX((prev[0] + forkX) * 0.5 + (hRand(sWov) - 0.5) * stepX * 0.2);
               const wy = 0.26 + hRand(sWov + 1) * 0.28;
               const wz = clampZ(zMid + (hRand(sWov + 2) - 0.5) * sD * 0.36);
-              addBranch(prev[0], prev[1], prev[2], wx, wy, wz, 0.26, barkFork, false);
+              addBranch(prev[0], prev[1], prev[2], wx, wy, wz, 0.26, barkFork, true);
               addNode(wx, wy, wz, 0.24, barkTwig, false);
-              addBranch(wx, wy, wz, forkX, Math.min(0.68, wy + 0.12 + hRand(sWov + 3) * 0.12), clampZ(wz + (hRand(sWov + 4) - 0.5) * sD * 0.25), 0.20, barkTwig, false);
-              addSprig(wx, wy + 0.02, wz, 0.98, sWov * 2.7, deepShadow, false);
+              addBranch(wx, wy, wz, forkX, Math.min(0.68, wy + 0.12 + hRand(sWov + 3) * 0.12), clampZ(wz + (hRand(sWov + 4) - 0.5) * sD * 0.25), 0.20, barkTwig, true);
+              addInnerSprig(wx, wy + 0.02, wz, 1.00, sWov * 2.7, deepShadow, false);
             }
 
             // Irregular interior shade foliage pockets (no flat grid alignment)
-            addSprig(clampX(forkX + (hRand(sBase + 40) - 0.5) * stepX * 0.3), 0.13 + hRand(sBase + 41) * 0.05, clampZ(zMid - sD * 0.18), 1.06, sBase + 42, deepShadow, false);
-            addSprig(clampX(forkX + (hRand(sBase + 43) - 0.5) * stepX * 0.3), 0.16 + hRand(sBase + 44) * 0.05, clampZ(zMid + sD * 0.18), 1.06, sBase + 45, deepShadow, false);
-            addSprig(clampX(forkX + (hRand(sBase + 46) - 0.5) * stepX * 0.35), 0.34 + hRand(sBase + 47) * 0.12, clampZ(zMid + (hRand(sBase + 48) - 0.5) * sD * 0.25), 1.02, sBase + 49, innerShade, false);
-            addSprig(clampX(forkX + (hRand(sBase + 50) - 0.5) * stepX * 0.35), 0.58 + hRand(sBase + 51) * 0.12, clampZ(zMid + (hRand(sBase + 52) - 0.5) * sD * 0.28), 1.00, sBase + 53, shadeGreen, false);
+            addInnerSprig(clampX(forkX + (hRand(sBase + 40) - 0.5) * stepX * 0.3), 0.19 + hRand(sBase + 41) * 0.06, clampZ(zMid - sD * 0.14), 1.14, sBase + 42, deepShadow, false);
+            addInnerSprig(clampX(forkX + (hRand(sBase + 46) - 0.5) * stepX * 0.35), 0.52 + hRand(sBase + 47) * 0.14, clampZ(zMid + (hRand(sBase + 48) - 0.5) * sD * 0.22), 1.12, sBase + 49, innerShade, false);
+            if (!G.touch) {
+              addInnerSprig(clampX(forkX + (hRand(sBase + 43) - 0.5) * stepX * 0.3), 0.22 + hRand(sBase + 44) * 0.06, clampZ(zMid + sD * 0.16), 1.12, sBase + 45, deepShadow, false);
+              addInnerSprig(clampX(forkX + (hRand(sBase + 50) - 0.5) * stepX * 0.35), 0.64 + hRand(sBase + 51) * 0.12, clampZ(zMid + (hRand(sBase + 52) - 0.5) * sD * 0.24), 1.06, sBase + 53, shadeGreen, false);
+            }
           }
 
           for (let i = 0; i < nX; i++) {
@@ -5084,14 +5460,16 @@ F.builder = function (group) {
               addSprig(fx + j, 0.44, bz + side * 0.03, 1.10, i * 5 + 11 + side, i % 2 === 0 ? midGreen : shadeGreen, false);
               addSprig(fx - j, 0.72, bz + side * 0.025, 1.08, i * 7 + 23 + side, i % 2 === 0 ? lightGreen : midGreen, false);
               addSprig(fx + j * 0.5, 0.84, bz + side * 0.01, 1.00, i * 9 + 31 + side, lightGreen, false);
-              addSprig(fx + j * 0.6, 0.30, bz + side * 0.04, 0.94, i * 11 + 3 + side, midGreen, true);
-              addSprig(fx - j * 0.6, 0.58, bz + side * 0.04, 0.96, i * 13 + 17 + side, lightGreen, true);
+              if (!G.touch) {
+                addSprig(fx + j * 0.6, 0.30, bz + side * 0.04, 0.94, i * 11 + 3 + side, midGreen, true);
+                addSprig(fx - j * 0.6, 0.58, bz + side * 0.04, 0.96, i * 13 + 17 + side, lightGreen, true);
+              }
             }
             // Sunlit top sheared crown extending cleanly out to shoulders + center seam coverage
             addSprig(fx, 0.87 + j * 0.4, zMid - sD * 0.34, 1.04, i * 17 + 5, i % 2 === 0 ? sunGreen : lightGreen, false);
             addSprig(fx + j, 0.87 - j * 0.4, zMid + sD * 0.34, 1.04, i * 19 + 9, i % 2 === 0 ? lightGreen : sunGreen, false);
             addSprig(fx - j * 0.5, 0.91, zMid - sD * 0.14, 1.04, i * 23 + 13, sunGreen, false);
-            addSprig(fx + j * 0.5, 0.91, zMid + sD * 0.14, 1.02, i * 29 + 19, i % 2 === 0 ? sunGreen : lightGreen, true);
+            if (!G.touch) addSprig(fx + j * 0.5, 0.91, zMid + sD * 0.14, 1.02, i * 29 + 19, i % 2 === 0 ? sunGreen : lightGreen, true);
             addSprig(fx + j * 0.3, 0.92, zMid, 1.06, i * 31 + 7, i % 2 === 0 ? sunGreen : lightGreen, false);
           }
           // Exposed ends (full 6-tier density matching front/back walls + anchored corner sprigs)
@@ -5101,8 +5479,9 @@ F.builder = function (group) {
             addSprig(ex + dir * 0.01, 0.13, sz1, 1.08, ex * 9 + 3, shadeGreen, false);
             addSprig(ex - dir * 0.02, 0.18, sz0 * 0.5 + zMid * 0.5, 1.04, ex * 7 + 5, deepShadow, false);
             addSprig(ex - dir * 0.02, 0.18, sz1 * 0.5 + zMid * 0.5, 1.04, ex * 7 + 7, deepShadow, false);
-            for (let zi = 0; zi < 5; zi++) {
-              const ez = sz0 + ((zi + 0.5) / 5) * sD;
+            const endN = G.touch ? 4 : 5;
+            for (let zi = 0; zi < endN; zi++) {
+              const ez = sz0 + ((zi + 0.5) / endN) * sD;
               const j = Math.sin(zi * 3.1 + ex * 7) * 0.015;
               addSprig(ex + dir * 0.02, 0.16 + j * 0.4, ez, 1.06, zi * 7 + 1, shadeGreen, false);
               addSprig(ex + dir * 0.03, 0.44, ez + j, 1.10, zi * 11 + 3, zi % 2 === 0 ? midGreen : shadeGreen, false);
@@ -5114,7 +5493,7 @@ F.builder = function (group) {
           }
         };
 
-        populateLeafSegment(x0, x1, z0, z1, bw * 9, !(m & 4), !(m & 1));
+        populateLeafSegment(x0, x1, z0, z1, G.touch ? Math.round(bw * 5.5) : bw * 9, !(m & 4), !(m & 1));
 
         // Side-bridges for L-corners & T-junctions (exact 20px width, woody branch skeleton + 3D leaf sprigs)
         for (let ci = 0; ci < bw; ci++) {
@@ -5122,18 +5501,23 @@ F.builder = function (group) {
           if (m & (1 << (4 + ci))) {
             const targetZ = -0.5 * padZ - ovZ;
             const bx0 = cellCx - bridgeSpanW * 0.5, bx1 = cellCx + bridgeSpanW * 0.5;
+            nextNoCast = true;
             box('soil', cellCx, 0.02, (targetZ + z0) * 0.5, bridgeSpanW, 0.04, z0 - targetZ + 0.04, darkSoil);
+            nextNoCast = false;
             populateLeafSegment(bx0, bx1, targetZ, z0, 4, true, true);
           }
           if (m & (1 << (8 + ci))) {
             const targetZ = 0.5 * padZ + ovZ;
             const bx0 = cellCx - bridgeSpanW * 0.5, bx1 = cellCx + bridgeSpanW * 0.5;
+            nextNoCast = true;
             box('soil', cellCx, 0.02, (z1 + targetZ) * 0.5, bridgeSpanW, 0.04, targetZ - z1 + 0.04, darkSoil);
+            nextNoCast = false;
             populateLeafSegment(bx0, bx1, z1, targetZ, 4, true, true);
           }
         }
 
         // 2. Crisp Weathered Brick Edging Curb tucked tightly against base of leaves
+        nextNoCast = true;
         const addBrickRowX = (bx0, bx1, bz, bCount) => {
           const runW = bx1 - bx0;
           if (runW <= 0.02) return;
@@ -5168,6 +5552,7 @@ F.builder = function (group) {
         }
         if (!(m & 4)) addBrickRowZ(-0.475, -0.475, 0.475, 4);
         if (!(m & 1)) addBrickRowZ( 0.475, -0.475, 0.475, 4);
+        nextNoCast = false;
 
       } else if (/^fountain$/i.test(t)) {
         // Classical 2-Tier Limestone Garden Fountain (2x2 footprint, carved pedestal, cascading water sheets)
@@ -5992,7 +6377,9 @@ F.builder = function (group) {
           part('cone', k, px / width, py / height, pz / depth, diamPx / width, ph / height, diamPx / depth, c, det, mat);
         const pPot = (px, py, pz, diamPx, hPx, col) => {
           part('terracottaPot', 'ceramic', px / width, py / height, pz / depth, diamPx / width, hPx / height, diamPx / depth, col);
+          nextNoCast = true;
           part('cushionDisk', 'soil', px / width, (py + hPx * 0.31) / height, pz / depth, (diamPx * 0.80) / width, (hPx * 0.14) / height, (diamPx * 0.80) / depth, '#2b1b12');
+          nextNoCast = false;
           return (py + hPx * 0.34) / height;
         };
         const pSprig = (px, py, pz, scPx, rx, ry, rz, c, vIdx, det) => {
@@ -6917,7 +7304,9 @@ F.builder = function (group) {
           part('cone', k, px / width, py / height, pz / depth, diamPx / width, ph / height, diamPx / depth, c, det, mat);
         const pPot = (px, py, pz, diamPx, hPx, col) => {
           part('terracottaPot', 'ceramic', px / width, py / height, pz / depth, diamPx / width, hPx / height, diamPx / depth, col);
+          nextNoCast = true;
           part('cushionDisk', 'soil', px / width, (py + hPx * 0.31) / height, pz / depth, (diamPx * 0.80) / width, (hPx * 0.14) / height, (diamPx * 0.80) / depth, '#2b1b12');
+          nextNoCast = false;
           return (py + hPx * 0.34) / height;
         };
         const pSprig = (px, py, pz, scPx, rx, ry, rz, c, vIdx, det) => {
@@ -11493,172 +11882,34 @@ F.builder = function (group) {
       }
     },
     finish() {
-      /* Static furniture is BAKED: one merged mesh per (material × tile)
-         → a room costs ~6–10 draw calls instead of one per part type.
-         An item is split out into its own small mesh only the first
-         time it's pushed (detach), so physics still moves it.          */
-      const byKind = new Map();
-      for (const batch of batches.values()) {
-        const k = batch.shape === 'shadow' ? 'shadow' : batch.kind + (batch.detail ? ':d' : '');
-        if (!byKind.has(k)) byKind.set(k, { kind: batch.kind, shadow: batch.shape === 'shadow',
-          detail: batch.detail, parts: [] });
-        const targetList = byKind.get(k).parts, geo = geometries[batch.shape];
-        for (let i = 0; i < batch.parts.length; i++) {
-          const p = batch.parts[i];
-          p.geo = geo;
-          targetList.push(p);
-        }
-      }
-      const V = HP.cull3d;
+      const { byKind, instByKind, instLods } = collectBatches();
+      const V = HP.cull3d, tilePx = (V.TILE || 8) * (HP.CELL || 28);
       for (const [k, b] of byKind) {
-        const mat = b.shadow ? G.contactMaterial() : G.vertexColorMaterial(b.kind, base[b.kind]);
-        const tiles = new Map();
-        for (const p of b.parts) {
-          const t = V.tileOf((p.fp.x0 + p.fp.x1) / 2, (p.fp.z0 + p.fp.z1) / 2);
-          if (!tiles.has(t)) tiles.set(t, []);
-          tiles.get(t).push(p);
-        }
-        for (const list of tiles.values()) {
-          const { geometry, ranges } = merge(list);
-          const mesh = new THREE.Mesh(geometry, mat);
-          mesh.castShadow = !b.shadow && !NO_CAST[b.kind];
-          mesh.receiveShadow = !b.shadow;
-          group.add(mesh);
-          let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, allSmall = true;
-          list.forEach((p, i) => {
-            x0 = Math.min(x0, p.fp.x0); z0 = Math.min(z0, p.fp.z0);
-            x1 = Math.max(x1, p.fp.x1); z1 = Math.max(z1, p.fp.z1);
-            if (!p.small) allSmall = false;
-            if (!refs.has(p.index)) refs.set(p.index, []);
-            refs.get(p.index).push({ mesh, range: ranges[i], part: p, key: k, mat });
-          });
-          V.add(mesh, x0, z0, x1, z1, { detail: b.detail, far: allSmall ? 1 : 0 });
-        }
+        for (const list of tileSplit(b.parts, b.kind, tilePx).values()) emitBakedTile(k, b, list, V);
       }
-      for (const k in geometries) geometries[k].dispose();
-      const detached = new Map();
-      /* pull an item out of its baked meshes into a movable group     */
-      function detach(inst) {
-        const parts = refs.get(inst) || [], kinds = new Map();
-        for (const r of parts) {
-          const pos = r.mesh.geometry.attributes.position;
-          pos.array.fill(0, r.range[0] * 3, (r.range[0] + r.range[1]) * 3);   // collapse
-          pos.needsUpdate = true;
-          if (!kinds.has(r.key)) kinds.set(r.key, { mat: r.mat, src: r.mesh, parts: [] });
-          kinds.get(r.key).parts.push(r.part);
-        }
-        const g2 = new THREE.Group();
-        for (const kd of kinds.values()) {
-          const m = new THREE.Mesh(merge(kd.parts).geometry, kd.mat);
-          m.castShadow = kd.src.castShadow; m.receiveShadow = kd.src.receiveShadow;
-          g2.add(m);
-        }
-        group.add(g2);
-        detached.set(inst, g2);
-        return g2;
+      for (const [ik, ib] of instByKind) {
+        for (const list of tileSplit(ib.parts, ib.kind, tilePx).values()) emitInstancedTile(ik, ib, list, instLods[ib.shape], V);
       }
-      return {
-        /* only movers whose position changed since last call           */
-        move(movers) {
-          for (const m of movers) {
-            if (m.visualX === undefined) { m.visualX = m.box.x0; m.visualZ = m.box.z0; }
-            if (m.shownX === m.x && m.shownZ === m.z) continue;
-            const first = m.shownX === undefined;
-            m.shownX = m.x; m.shownZ = m.z;
-            const dx = m.x - m.visualX, dz = m.z - m.visualZ;
-            if (first && !dx && !dz) continue;            // initial sync: still baked
-            const g2 = detached.get(m.inst) || detach(m.inst);
-            g2.position.set(dx, 0, dz);
-          }
-        },
-        detach,
-        detached,
-        batchCount: byKind.size,
-      };
+      return makeResult(byKind.size + instByKind.size);
     },
     async finishAsync() {
-      const byKind = new Map();
-      for (const batch of batches.values()) {
-        const k = batch.shape === 'shadow' ? 'shadow' : batch.kind + (batch.detail ? ':d' : '');
-        if (!byKind.has(k)) byKind.set(k, { kind: batch.kind, shadow: batch.shape === 'shadow',
-          detail: batch.detail, parts: [] });
-        const targetList = byKind.get(k).parts, geo = geometries[batch.shape];
-        for (let i = 0; i < batch.parts.length; i++) {
-          const p = batch.parts[i];
-          p.geo = geo;
-          targetList.push(p);
-        }
-      }
-      const V = HP.cull3d;
+      const { byKind, instByKind, instLods } = collectBatches();
+      const V = HP.cull3d, tilePx = (V.TILE || 8) * (HP.CELL || 28);
       let lastYield = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-      for (const [k, b] of byKind) {
-        const mat = b.shadow ? G.contactMaterial() : G.vertexColorMaterial(b.kind, base[b.kind]);
-        const tiles = new Map();
-        for (const p of b.parts) {
-          const t = V.tileOf((p.fp.x0 + p.fp.x1) / 2, (p.fp.z0 + p.fp.z1) / 2);
-          if (!tiles.has(t)) tiles.set(t, []);
-          tiles.get(t).push(p);
+      const maybeYield = async () => {
+        const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        if (now - lastYield > 6 && typeof requestAnimationFrame !== 'undefined') {
+          await new Promise(r => requestAnimationFrame(r));
+          lastYield = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         }
-        for (const list of tiles.values()) {
-          const { geometry, ranges } = merge(list);
-          const mesh = new THREE.Mesh(geometry, mat);
-          mesh.castShadow = !b.shadow && !NO_CAST[b.kind];
-          mesh.receiveShadow = !b.shadow;
-          group.add(mesh);
-          let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, allSmall = true;
-          list.forEach((p, i) => {
-            x0 = Math.min(x0, p.fp.x0); z0 = Math.min(z0, p.fp.z0);
-            x1 = Math.max(x1, p.fp.x1); z1 = Math.max(z1, p.fp.z1);
-            if (!p.small) allSmall = false;
-            if (!refs.has(p.index)) refs.set(p.index, []);
-            refs.get(p.index).push({ mesh, range: ranges[i], part: p, key: k, mat });
-          });
-          V.add(mesh, x0, z0, x1, z1, { detail: b.detail, far: allSmall ? 1 : 0 });
-          const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-          if (now - lastYield > 6 && typeof requestAnimationFrame !== 'undefined') {
-            await new Promise(r => requestAnimationFrame(r));
-            lastYield = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-          }
-        }
-      }
-      for (const k in geometries) geometries[k].dispose();
-      const detached = new Map();
-      function detach(inst) {
-        const parts = refs.get(inst) || [], kinds = new Map();
-        for (const r of parts) {
-          const pos = r.mesh.geometry.attributes.position;
-          pos.array.fill(0, r.range[0] * 3, (r.range[0] + r.range[1]) * 3);
-          pos.needsUpdate = true;
-          if (!kinds.has(r.key)) kinds.set(r.key, { mat: r.mat, src: r.mesh, parts: [] });
-          kinds.get(r.key).parts.push(r.part);
-        }
-        const g2 = new THREE.Group();
-        for (const kd of kinds.values()) {
-          const m = new THREE.Mesh(merge(kd.parts).geometry, kd.mat);
-          m.castShadow = kd.src.castShadow; m.receiveShadow = kd.src.receiveShadow;
-          g2.add(m);
-        }
-        group.add(g2);
-        detached.set(inst, g2);
-        return g2;
-      }
-      return {
-        move(movers) {
-          for (const m of movers) {
-            if (m.visualX === undefined) { m.visualX = m.box.x0; m.visualZ = m.box.z0; }
-            if (m.shownX === m.x && m.shownZ === m.z) continue;
-            const first = m.shownX === undefined;
-            m.shownX = m.x; m.shownZ = m.z;
-            const dx = m.x - m.visualX, dz = m.z - m.visualZ;
-            if (first && !dx && !dz) continue;
-            const g2 = detached.get(m.inst) || detach(m.inst);
-            g2.position.set(dx, 0, dz);
-          }
-        },
-        detach,
-        detached,
-        batchCount: byKind.size,
       };
+      for (const [k, b] of byKind) {
+        for (const list of tileSplit(b.parts, b.kind, tilePx).values()) { emitBakedTile(k, b, list, V); await maybeYield(); }
+      }
+      for (const [ik, ib] of instByKind) {
+        for (const list of tileSplit(ib.parts, ib.kind, tilePx).values()) { emitInstancedTile(ik, ib, list, instLods[ib.shape], V); await maybeYield(); }
+      }
+      return makeResult(byKind.size + instByKind.size);
     },
   };
 };

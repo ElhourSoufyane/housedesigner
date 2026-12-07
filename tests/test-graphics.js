@@ -1,6 +1,6 @@
-﻿// Run: node test-graphics.js. No GPU, network, or house-save mutations.
+// Run: node test-graphics.js. No GPU, network, or house-save mutations.
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
-const THREE = require('./lib/three.min.js');
+const THREE = require('../lib/three.min.js');
 const storage = {}, context = {
   THREE, console, devicePixelRatio: 3, innerWidth: 1280, innerHeight: 720,
   navigator: { hardwareConcurrency: 12, deviceMemory: 8 },
@@ -11,7 +11,7 @@ const storage = {}, context = {
 context.window = context;
 vm.createContext(context);
 for (const file of ['grid', 'catalog', 'graphics3d', 'cull3d', 'sky3d', 'furniture3d', 'life3d'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, 'src', file + '.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', file + '.js'), 'utf8'), context);
 const { HP } = context, G = HP.graphics3d;
 let dpr, resizes = 0;
 G.init({ setPixelRatio: v => dpr = v, capabilities: {} }, () => resizes++);
@@ -146,7 +146,7 @@ for (const def of HP.CATALOG) for (let rot = 0; rot < 4; rot++) {
   builder.add(it, def, HP.footprint(it), 20, index++);
 }
 const visuals = builder.finish();
-// 1656 items in one tile bake into one mesh per material — not one per part.
+// 1656 items in one tile bake into one mesh per material � not one per part.
 assert(group.children.length <= visuals.batchCount && visuals.batchCount < 30,
   `Baked furniture must be ~1 draw per material (${group.children.length} meshes)`);
 for (const obj of group.children)
