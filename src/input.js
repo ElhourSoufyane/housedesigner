@@ -60,7 +60,7 @@ HP.initInput = function () {
   cv.addEventListener('pointercancel', onUp);
   cv.addEventListener('wheel', onWheel, { passive: false });
   cv.addEventListener('pointerleave', () => {
-    HP.ghost = null; HP._dragGuides = null; HP._dragClearances = null; HP._touchCrosshair = null;
+    HP.ghost = null; HP.wallHover = null; HP._dragGuides = null; HP._dragClearances = null; HP._touchCrosshair = null;
     HP.markDirty();
   });
   cv.addEventListener('dblclick', e => {

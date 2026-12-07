@@ -1,7 +1,7 @@
 /* grid.js — core constants, shared state, coordinate math */
 window.HP = {};
 
-HP.VERSION = 'v1.3.80';
+HP.VERSION = 'v1.3.79';
 HP.GRID_W = 64;          // cells wide  (32 m)
 HP.GRID_H = 44;          // cells tall  (22 m)
 HP.CELL   = 28;          // world px per cell (1 cell = 0.5 m)
@@ -349,26 +349,122 @@ HP.WALL_PAINTS = [
   { id: '#8c382a', name: 'Brick Red',       col: '#8c382a' },
   { id: '#9a774f', name: 'Warm Wood',       col: '#9a774f' },
 ];
-HP.wallColor = '';       // '' = default plaster; else '#rrggbb'
+HP.wallColor = '';       // '' = default material appearance; else '#rrggbb'
 HP.wallMode  = 'draw';   // 'draw' | 'room' | 'wall'
+HP.wallBrushWhat = 'both'; // 'both' | 'style' | 'color'
+
+/* region lookup on both sides of a wall key ("a" = -axis, "b" = +axis) */
+HP.wallRegions = function (k) {
+  const ws = HP.parseWallKey(k);
+  const rA = ws.d === 'h' ? HP.regionAt(ws.x, ws.y - 1) : HP.regionAt(ws.x - 1, ws.y);
+  const rB = ws.d === 'h' ? HP.regionAt(ws.x, ws.y)     : HP.regionAt(ws.x, ws.y);
+  return { ws, rA, rB };
+};
+
+/* returns 'a' or 'b' if exactly one side of wall `k` is outside, else null */
+HP.wallExteriorSide = function (k) {
+  const { rA, rB } = HP.wallRegions(k);
+  if (rA && !rB) return 'b';
+  if (!rA && rB) return 'a';
+  return null;
+};
+
+/* returns 'a' or 'b' if wall `k` is an exterior wall and that side faces inside */
+HP.wallInteriorSide = function (k) {
+  const { rA, rB } = HP.wallRegions(k);
+  if (rA && !rB) return 'a';
+  if (!rA && rB) return 'b';
+  return null;
+};
+
+HP.wallSideLabel = function (k, side) {
+  if (side === 'both') return 'Both Sides';
+  const { ws, rA, rB } = HP.wallRegions(k);
+  const isH = ws.d === 'h';
+  if ((rA && !rB) || (!rA && rB)) {
+    const extSide = rA ? 'b' : 'a';
+    return side === extSide ? 'Outside' : 'Inside';
+  }
+  if (rA && rB) {
+    const rm = side === 'a' ? rA : rB;
+    return rm.name || (isH ? (side === 'a' ? 'Top Room' : 'Bottom Room') : (side === 'a' ? 'Left Room' : 'Right Room'));
+  }
+  return isH ? (side === 'a' ? 'Top Side' : 'Bottom Side') : (side === 'a' ? 'Left Side' : 'Right Side');
+};
 
 /* iterate every wall edge facing room region `r` with its inward side ('a' or 'b') */
-HP.forEachRoomWallEdge = function (r, fn) {
+HP.forEachRoomWallEdge = function (r, fn, scope) {
   if (!r || !r.cells) return;
   const walls = HP.cur() && HP.cur().walls;
   if (!walls) return;
+  const mode = scope === true ? 'both' : (scope || 'inside');
+  const seen = new Set();
   for (const [x, y] of r.cells) {
     const edges = [
-      [HP.wallKey('h', x, y),     'b'], // north edge: room is on +y (b) side
-      [HP.wallKey('h', x, y + 1), 'a'], // south edge: room is on -y (a) side
-      [HP.wallKey('v', x, y),     'b'], // west edge:  room is on +x (b) side
-      [HP.wallKey('v', x + 1, y), 'a'], // east edge:  room is on -x (a) side
+      [HP.wallKey('h', x, y),     'b', x, y - 1], // north edge: room is on +y (b) side
+      [HP.wallKey('h', x, y + 1), 'a', x, y + 1], // south edge: room is on -y (a) side
+      [HP.wallKey('v', x, y),     'b', x - 1, y], // west edge:  room is on +x (b) side
+      [HP.wallKey('v', x + 1, y), 'a', x + 1, y], // east edge:  room is on -x (a) side
     ];
-    for (const [k, side] of edges) {
+    for (const [k, inSide, ox, oy] of edges) {
       const w = walls[k];
-      if (w) fn(k, side, w);
+      if (!w || seen.has(k + ':' + inSide)) continue;
+      seen.add(k + ':' + inSide);
+      if (mode === 'exterior') {
+        if (HP.regionAt(ox, oy)) continue;          // neighbor is another room → not exterior
+        const oppSide = inSide === 'a' ? 'b' : 'a';
+        fn(k, oppSide, w);
+      } else {
+        fn(k, mode === 'both' ? 'both' : inSide, w);
+      }
     }
   }
+};
+
+/* iterate every exterior wall segment on the current floor with its outside face ('a' or 'b') */
+HP.forEachExteriorWall = function (fn) {
+  const walls = HP.cur() && HP.cur().walls;
+  if (!walls) return 0;
+  let n = 0;
+  for (const k in walls) {
+    const extSide = HP.wallExteriorSide(k);
+    if (!extSide) continue;
+    fn(k, extSide, walls[k]);
+    n++;
+  }
+  return n;
+};
+
+/* collect contiguous straight wall segments along the same line & side */
+HP.wallRunSegments = function (k, side) {
+  const walls = HP.cur() && HP.cur().walls;
+  if (!walls || !walls[k]) return [];
+  const ws = HP.parseWallKey(k);
+  const isH = ws.d === 'h';
+  const startReg = (side === 'a' || side === 'b')
+    ? (side === 'a' ? HP.wallRegions(k).rA : HP.wallRegions(k).rB)
+    : undefined;
+  const matchSeg = (nk) => {
+    const nw = walls[nk];
+    if (!nw) return false;
+    if (side !== 'a' && side !== 'b') return true;
+    const { rA, rB } = HP.wallRegions(nk);
+    const reg = side === 'a' ? rA : rB;
+    if (startReg === null) return reg === null && !!(rA || rB); // exterior facade line
+    if (startReg) return !!(reg && reg.id === startReg.id);     // same room face
+    return !rA && !rB;                                          // freestanding wall
+  };
+  const segs = [{ k, side, w: walls[k], pos: isH ? ws.x : ws.y }];
+  for (const dir of [-1, 1]) {
+    for (let step = 1; ; step++) {
+      const p = (isH ? ws.x : ws.y) + dir * step;
+      const nk = isH ? HP.wallKey('h', p, ws.y) : HP.wallKey('v', ws.x, p);
+      if (!matchSeg(nk)) break;
+      segs.push({ k: nk, side, w: walls[nk], pos: p });
+    }
+  }
+  segs.sort((a, b) => a.pos - b.pos);
+  return segs;
 };
 
 HP.wallSideStyle = function (w, side) {
@@ -377,19 +473,23 @@ HP.wallSideStyle = function (w, side) {
   return s || 'plaster';
 };
 
-HP.setWallSideStyle = function (w, side, st) {
+HP.setWallSideStyle = function (w, side, st, opts) {
   if (!w) return;
   const style = st || 'plaster';
+  const resetPaint = !!(opts && opts.resetPaint);
+  const prevA = HP.wallSideStyle(w, 'a');
+  const prevB = HP.wallSideStyle(w, 'b');
   if (side === 'both') {
     w.style = style;
     delete w.sa;
     delete w.sb;
+    if (resetPaint && (prevA !== style || prevB !== style)) {
+      delete w.ca; delete w.cb; delete w.c;
+    }
     return;
   }
-  const curA = HP.wallSideStyle(w, 'a');
-  const curB = HP.wallSideStyle(w, 'b');
-  const nextA = side === 'a' ? style : curA;
-  const nextB = side === 'b' ? style : curB;
+  const nextA = side === 'a' ? style : prevA;
+  const nextB = side === 'b' ? style : prevB;
   if (nextA === nextB) {
     w.style = nextA;
     delete w.sa;
@@ -398,6 +498,9 @@ HP.setWallSideStyle = function (w, side, st) {
     w.sa = nextA;
     w.sb = nextB;
     delete w.style;
+  }
+  if (resetPaint && ((side === 'a' && prevA !== style) || (side === 'b' && prevB !== style))) {
+    HP.setWallSideColor(w, side, '');
   }
 };
 
@@ -420,47 +523,65 @@ HP.setWallSideColor = function (w, side, col) {
   }
 };
 
-/* paint interior wall faces bounding room region `r` (or both sides if `bothSides`) */
-HP.paintRoomWalls = function (r, col, bothSides) {
+/* paint wall faces bounding room region `r` (scope: 'inside' | 'exterior' | 'both') */
+HP.paintRoomWalls = function (r, col, scope) {
   if (!r || !r.cells) return 0;
   let n = 0;
   HP.forEachRoomWallEdge(r, (k, side, w) => {
-    HP.setWallSideColor(w, bothSides ? 'both' : side, col);
+    HP.setWallSideColor(w, side, col);
     n++;
-  });
+  }, scope);
   return n;
 };
-HP.roomWallColor = function (r) {
+HP.roomWallColor = function (r, scope) {
   let found = '';
   HP.forEachRoomWallEdge(r, (k, side, w) => {
     if (found) return;
-    const col = w[side === 'a' ? 'ca' : 'cb'];
+    const col = side === 'both' ? (w.ca || w.cb || w.c) : w[side === 'a' ? 'ca' : 'cb'];
     if (col) found = col;
-  });
+  }, scope);
   return found;
 };
-HP.roomWallStyle = function (r) {
+HP.roomWallStyle = function (r, scope) {
   let found = 'plaster';
   let picked = false;
   HP.forEachRoomWallEdge(r, (k, side, w) => {
     if (picked) return;
-    const st = HP.wallSideStyle(w, side);
+    const st = side === 'both' ? (w.style || w.sa || w.sb || 'plaster') : HP.wallSideStyle(w, side);
     if (st && st !== 'plaster') { found = st; picked = true; }
-  });
+  }, scope);
   return found;
 };
-HP.setRoomWallStyle = function (r, style, bothSides) {
+HP.setRoomWallStyle = function (r, style, scope, opts) {
   if (!r || !r.cells) return 0;
   let n = 0;
   HP.forEachRoomWallEdge(r, (k, side, w) => {
-    HP.setWallSideStyle(w, bothSides ? 'both' : side, style);
+    HP.setWallSideStyle(w, side, style, opts);
     n++;
-  });
+  }, scope);
   if (HP.invalidateRegions) HP.invalidateRegions();
   if (HP.markDirty) HP.markDirty();
   if (HP.in3D && HP.world3d && HP.world3d.buildLevel) {
     HP.world3d.buildLevel();
   }
+  return n;
+};
+HP.setExteriorWallStyle = function (style, opts) {
+  const n = HP.forEachExteriorWall((k, extSide, w) => {
+    HP.setWallSideStyle(w, extSide, style, opts);
+  });
+  if (HP.invalidateRegions) HP.invalidateRegions();
+  if (HP.markDirty) HP.markDirty();
+  if (HP.in3D && HP.world3d && HP.world3d.buildLevel) HP.world3d.buildLevel();
+  return n;
+};
+HP.paintExteriorWalls = function (col) {
+  const n = HP.forEachExteriorWall((k, extSide, w) => {
+    HP.setWallSideColor(w, extSide, col);
+  });
+  if (HP.invalidateRegions) HP.invalidateRegions();
+  if (HP.markDirty) HP.markDirty();
+  if (HP.in3D && HP.world3d && HP.world3d.buildLevel) HP.world3d.buildLevel();
   return n;
 };
 /* paint the face of the nearest wall segment on the cursor's side */

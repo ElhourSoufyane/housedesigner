@@ -232,7 +232,7 @@ HP.defaultDoorSwing = HP.defaultDoorSwing || 'in';
 HP.defaultWindowSwing = HP.defaultWindowSwing || 'in';
 const TOOL_HINTS = {
   select: 'Select furniture, or tap any door/window/wall/room to edit properties. Left-drag draws a selection box.',
-  wall: 'Draw walls between grid dots, or switch to Paint Room / Paint Wall to colour them.',
+  wall: 'Draw walls, or use Paint Wall / Paint Room / Apply to Exterior to style inside & outside faces separately.',
   door: 'Tap a wall to place a door (Inside / Outside). Tap an existing door to flip its swing.',
   window: 'Tap a wall to place a window (Inside / Outside). Tap an existing window to flip its swing.',
   fence: 'Pick a fence type, then drag on the plan to draw a fence run of any length.',
@@ -703,9 +703,8 @@ function roomUI() {
   const s = document.createElement('div');
   s.className = 'insp-section';
   $('#edit-title').textContent = 'Room Properties';
-  const curWallStyle = HP.roomWallStyle ? HP.roomWallStyle(r) : 'plaster';
-  HP.roomWallScope = HP.roomWallScope || 'inside';
-  const curWallScope = HP.roomWallScope;
+  const curWallScope = HP.roomWallScope = HP.roomWallScope || 'inside';
+  const curWallStyle = HP.roomWallStyle ? HP.roomWallStyle(r, curWallScope) : 'plaster';
   const curLvl = HP.cur();
   curLvl.ceilings = curLvl.ceilings || {};
   curLvl.roomCeilings = curLvl.roomCeilings || {};
@@ -733,15 +732,16 @@ function roomUI() {
     <div class="field"><label>Apply Wall Changes To</label>
       <div class="seg" id="room-wall-scope-seg">
         <button type="button" class="seg-btn ${curWallScope === 'inside' ? 'on' : ''}" data-scope="inside">Only Inside</button>
-        <button type="button" class="seg-btn ${curWallScope === 'both' ? 'on' : ''}" data-scope="both">Inside &amp; Outside</button>
+        <button type="button" class="seg-btn ${curWallScope === 'exterior' ? 'on' : ''}" data-scope="exterior">Only Exterior</button>
+        <button type="button" class="seg-btn ${curWallScope === 'both' ? 'on' : ''}" data-scope="both">Both Sides</button>
       </div>
     </div>
     <div class="field"><label>Wall Style / Material</label>
       <div class="finish-chip-grid" id="room-wall-style-seg">
-        ${['plaster', 'brick', 'stone', 'wood', 'tile', 'glass'].map(st => `
+        ${Object.keys(WALL_MATERIAL_DEFS).map(st => `
           <button type="button" class="finish-chip ${curWallStyle === st ? 'on' : ''}" data-style="${st}">
             <span class="fc-swatch">${wallPreviewChip(st)}</span>
-            <span>${st[0].toUpperCase() + st.slice(1)}</span>
+            <span>${WALL_MATERIAL_DEFS[st].name}</span>
           </button>`).join('')}
       </div>
     </div>
@@ -785,9 +785,13 @@ function roomUI() {
   if (roomScopeSeg) {
     roomScopeSeg.querySelectorAll('.seg-btn').forEach(b => {
       b.onclick = () => {
-        HP.roomWallScope = b.dataset.scope === 'both' ? 'both' : 'inside';
-        roomScopeSeg.querySelectorAll('.seg-btn').forEach(x => x.classList.toggle('on', x.dataset.scope === HP.roomWallScope));
-        HP.status(HP.roomWallScope === 'both' ? 'Wall edits will apply inside & outside' : 'Wall edits will apply only inside this room');
+        HP.roomWallScope = b.dataset.scope === 'both' ? 'both' : (b.dataset.scope === 'exterior' ? 'exterior' : 'inside');
+        HP.status(
+          HP.roomWallScope === 'both' ? 'Wall edits will apply inside & outside' :
+          HP.roomWallScope === 'exterior' ? 'Wall edits will apply ONLY to exterior outside faces' :
+          'Wall edits will apply only inside this room'
+        );
+        roomUI();
       };
     });
   }
@@ -798,11 +802,16 @@ function roomUI() {
       b.onclick = () => {
         HP.pushUndo();
         const st = b.dataset.style;
-        const both = HP.roomWallScope === 'both';
-        HP.setRoomWallStyle(r, st, both);
+        const scope = HP.roomWallScope || 'inside';
+        const n = HP.setRoomWallStyle(r, st, scope, { resetPaint: true });
         HP.invalidateRegions(); HP.saveState(); HP.markDirty();
         roomUI();
-        HP.status('Room walls (' + (both ? 'inside & outside' : 'only inside') + ') set to ' + st);
+        if (scope === 'exterior' && n === 0) {
+          HP.status('This room has no exterior walls');
+        } else {
+          const scopeTxt = scope === 'both' ? 'inside & outside' : scope === 'exterior' ? 'only exterior' : 'only inside';
+          HP.status('Room walls (' + scopeTxt + ') set to ' + st);
+        }
       };
     });
   }
@@ -832,14 +841,19 @@ function roomUI() {
       HP.world3d.updateFloors();
     }
   });
-  wallSwatches($('#room-wall-sw'), HP.roomWallColor(r), col => {
+  wallSwatches($('#room-wall-sw'), HP.roomWallColor(r, curWallScope), col => {
     HP.pushUndo();
-    const both = HP.roomWallScope === 'both';
-    HP.paintRoomWalls(r, col, both);
+    const scope = HP.roomWallScope || 'inside';
+    const n = HP.paintRoomWalls(r, col, scope);
     HP.invalidateRegions(); HP.saveState(); HP.markDirty();
     if (HP.in3D && HP.world3d && HP.world3d.buildLevel) HP.world3d.buildLevel();
     roomUI();
-    HP.status((col ? 'Room walls painted' : 'Room walls reset to default') + ' (' + (both ? 'inside & outside' : 'only inside') + ')');
+    if (scope === 'exterior' && n === 0) {
+      HP.status('This room has no exterior walls');
+    } else {
+      const scopeTxt = scope === 'both' ? 'inside & outside' : scope === 'exterior' ? 'only exterior' : 'only inside';
+      HP.status((col ? 'Room walls painted' : 'Room walls reset to default') + ' (' + scopeTxt + ')');
+    }
   });
   ceilingSwatches($('#room-ceil-sw'), curCeilColor, col => {
     HP.pushUndo();
@@ -1483,16 +1497,32 @@ function renderWindowStylePicker(container, curStyle, onSelect) {
 function wallUI() {
   const top = $('#wall-panel'); if (!top) return;
   top.innerHTML = '';
+  const brushWhat = HP.wallBrushWhat || 'both';
+  const mode = HP.wallMode || 'draw';
   const s = document.createElement('div');
   s.innerHTML = `<div class="seg" id="wall-mode">
-      <button class="seg-btn" data-m="draw">Draw</button>
-      <button class="seg-btn" data-m="room">Paint Room</button>
-      <button class="seg-btn" data-m="wall">Paint Wall</button>
+      <button type="button" class="seg-btn" data-m="draw">Draw</button>
+      <button type="button" class="seg-btn" data-m="wall">Paint Wall</button>
+      <button type="button" class="seg-btn" data-m="room">Paint Room</button>
     </div>
-    <div class="field"><label>Default Wall Material / Style</label>
+    <div class="field" id="wall-brush-field" style="${mode === 'draw' ? 'display:none;' : ''}margin-top:8px">
+      <label>Brush Applies</label>
+      <div class="seg" id="wall-brush-what">
+        <button type="button" class="seg-btn ${brushWhat === 'both' ? 'on' : ''}" data-w="both">Style + Paint</button>
+        <button type="button" class="seg-btn ${brushWhat === 'style' ? 'on' : ''}" data-w="style">Only Style</button>
+        <button type="button" class="seg-btn ${brushWhat === 'color' ? 'on' : ''}" data-w="color">Only Paint</button>
+      </div>
+    </div>
+    <div class="field"><label>Wall Material / Style</label>
       <div id="wall-style-picker-wrap"></div>
     </div>
-    <div class="field" style="margin-top:10px"><label>Wall Paint Colour</label><div class="swatches" id="wall-sw"></div></div>
+    <div class="field" style="margin-top:10px"><label>Wall Paint Colour (optional tint)</label><div class="swatches" id="wall-sw"></div></div>
+    <div class="field" style="margin-top:10px">
+      <button type="button" class="ibtn primary" id="wall-apply-ext" style="width:100%">
+        ${ic('home')}Apply to All Exterior Walls
+      </button>
+      <div class="hint" style="margin-top:5px">Updates ONLY the outside faces of exterior walls — inside rooms stay untouched.</div>
+    </div>
     <div class="hint" id="wall-mode-hint"></div>`;
   top.appendChild(s);
   const pWrap = $('#wall-style-picker-wrap');
@@ -1500,23 +1530,39 @@ function wallUI() {
     const onPickWallStyle = st => {
       HP.wallStyle = st;
       renderWallStylePicker(pWrap, st, onPickWallStyle);
-      HP.status('Default wall style set to: ' + st);
+      HP.status('Wall material set to: ' + st);
     };
     renderWallStylePicker(pWrap, HP.wallStyle || 'plaster', onPickWallStyle);
   }
-  const mseg = $('#wall-mode'), mhint = $('#wall-mode-hint');
+  const brushSeg = $('#wall-brush-what');
+  if (brushSeg) {
+    brushSeg.querySelectorAll('.seg-btn').forEach(b => b.onclick = () => {
+      HP.wallBrushWhat = b.dataset.w;
+      if (HP.wallBrushWhat === 'color' && !HP.wallColor) HP.wallColor = '#9cb29b';
+      wallUI();
+      HP.status(
+        HP.wallBrushWhat === 'style' ? 'Brush will apply Material / Style only' :
+        HP.wallBrushWhat === 'color' ? 'Brush will apply Paint Colour only' :
+        'Brush will apply both Material & Paint Colour'
+      );
+    });
+  }
+  const mseg = $('#wall-mode'), mhint = $('#wall-mode-hint'), brushField = $('#wall-brush-field');
   const HINTS = {
-    draw: 'Drag between grid intersections to build walls. Pick a colour below to pre-paint new walls.',
-    room: 'Tap inside any enclosed room to paint all of its interior walls at once.',
-    wall: 'Click or drag along one side of a wall to paint just that face (great for accent walls or exterior facades).',
+    draw: 'Drag between grid intersections to build walls.',
+    wall: 'Hover to preview Inside vs Outside, then tap or drag along a wall face. Dragging locks to Inside or Outside automatically.',
+    room: 'Tap inside any enclosed room to update all of its interior walls at once.',
   };
   const mmark = () => {
-    mseg.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', b.dataset.m === (HP.wallMode || 'draw')));
-    if (mhint) mhint.textContent = HINTS[HP.wallMode || 'draw'] || '';
+    const curM = HP.wallMode || 'draw';
+    mseg.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', b.dataset.m === curM));
+    if (brushField) brushField.style.display = curM === 'draw' ? 'none' : '';
+    if (mhint) mhint.textContent = HINTS[curM] || '';
+    if (curM !== 'wall' && HP.wallHover) { HP.wallHover = null; HP.markDirty(); }
   };
   mseg.querySelectorAll('.seg-btn').forEach(b => b.onclick = () => {
     HP.wallMode = b.dataset.m;
-    if (HP.wallMode !== 'draw' && !HP.wallColor) HP.wallColor = '#9cb29b';
+    if (HP.wallMode !== 'draw' && (HP.wallBrushWhat || 'both') === 'color' && !HP.wallColor) HP.wallColor = '#9cb29b';
     mmark();
     wallSwatches($('#wall-sw'), HP.wallColor, col => { HP.wallColor = col; });
     HP.status(HINTS[HP.wallMode]);
@@ -1525,11 +1571,30 @@ function wallUI() {
   wallSwatches($('#wall-sw'), HP.wallColor, col => {
     HP.wallColor = col;
     if ((HP.wallMode || 'draw') === 'draw' && col) {
-      HP.wallMode = 'room';
-      mmark();
-      HP.status('Paint Room: tap a room to paint its walls, or switch to Draw / Paint Wall');
+      HP.status('New walls will use this colour — switch to Paint Wall / Paint Room or click "Apply to All Exterior Walls"');
     }
   });
+  const extBtn = $('#wall-apply-ext');
+  if (extBtn) {
+    extBtn.onclick = () => {
+      HP.pushUndo();
+      const what = HP.wallBrushWhat || 'both';
+      const st = HP.wallStyle || 'plaster';
+      let n = 0;
+      if (what === 'style' || what === 'both') {
+        n = HP.setExteriorWallStyle(st, { resetPaint: what === 'style' || !HP.wallColor });
+      }
+      if (what === 'color' || (what === 'both' && HP.wallColor)) {
+        n = HP.paintExteriorWalls(HP.wallColor);
+      }
+      if (!n) {
+        HP.status('No enclosed exterior walls found — enclose rooms with walls first, or use Paint Wall');
+        return;
+      }
+      HP.saveState(); HP.invalidateRegions(); HP.markDirty();
+      HP.status('Updated ' + n + ' exterior wall faces (outside only)');
+    };
+  }
 }
 
 function wallSelectedUI(selWall) {
@@ -1545,14 +1610,16 @@ function wallSelectedUI(selWall) {
   const isH = seg.d === 'h';
   const rA = isH ? HP.regionAt(seg.x, seg.y - 1) : HP.regionAt(seg.x - 1, seg.y);
   const rB = HP.regionAt(seg.x, seg.y);
+  const isExtWall = (rA && !rB) || (!rA && rB);
+  const inSide = rA ? 'a' : (rB ? 'b' : null);
+  const outSide = rA ? 'b' : (rB ? 'a' : null);
   const activeSide = (typeof selWall === 'object' && selWall.side)
-    || ((rA && !rB) ? 'a' : (!rA && rB) ? 'b' : 'a');
+    || (typeof selWall === 'object' && selWall.clickedSide)
+    || inSide || 'a';
   if (typeof selWall === 'object') selWall.side = activeSide;
 
   let sideBtns;
-  if ((rA && !rB) || (!rA && rB)) {
-    const inSide = rA ? 'a' : 'b';
-    const outSide = rA ? 'b' : 'a';
+  if (isExtWall) {
     sideBtns = [
       { side: inSide, label: 'Only Inside' },
       { side: outSide, label: 'Only Outside' },
@@ -1572,6 +1639,16 @@ function wallSelectedUI(selWall) {
     ];
   }
 
+  const sideDesc = isExtWall
+    ? (activeSide === outSide
+        ? 'Editing ONLY the <b>OUTSIDE</b> face (inside room wall stays unchanged).'
+        : activeSide === inSide
+          ? 'Editing ONLY the <b>INSIDE</b> face (outside wall stays unchanged).'
+          : 'Editing <b>BOTH</b> inside &amp; outside faces.')
+    : (activeSide === 'both'
+        ? 'Editing <b>BOTH</b> sides of this wall.'
+        : 'Editing ONLY the <b>' + (HP.wallSideLabel ? HP.wallSideLabel(wk, activeSide) : activeSide) + '</b> face.');
+
   const curStyle = activeSide === 'both'
     ? (w.style || w.sa || w.sb || 'plaster')
     : (HP.wallSideStyle ? HP.wallSideStyle(w, activeSide) : (w.style || 'plaster'));
@@ -1579,27 +1656,39 @@ function wallSelectedUI(selWall) {
     ? (w.ca || w.cb || w.c || '')
     : (w[activeSide === 'a' ? 'ca' : 'cb'] || '');
 
+  const isOutSelected = isExtWall && activeSide === outSide;
+  const targetRoom = activeSide === 'a' ? rA : (activeSide === 'b' ? rB : (rA || rB));
+
   const s = document.createElement('div');
   s.className = 'insp-section';
   s.innerHTML = `
     <div class="field">
       <label>Apply Wall Changes To</label>
       <div class="seg" id="selwall-side-seg">
-        ${sideBtns.map(b => `<button class="seg-btn ${activeSide === b.side ? 'on' : ''}" data-side="${b.side}">${b.label}</button>`).join('')}
+        ${sideBtns.map(b => `<button type="button" class="seg-btn ${activeSide === b.side ? 'on' : ''}" data-side="${b.side}">${b.label}</button>`).join('')}
       </div>
+      <div class="hint" style="margin-top:5px">${sideDesc}</div>
     </div>
     <div class="field" style="margin-top:10px">
       <label>Wall Material / Style</label>
       <div id="selwall-style-picker-wrap"></div>
     </div>
     <div class="field" style="margin-top:10px">
-      <label>Wall Paint Colour</label>
+      <label>Wall Paint Colour (optional tint)</label>
       <div class="swatches" id="selwall-sw"></div>
     </div>
     <div class="field" style="margin-top:10px">
-      <button type="button" class="ibtn" id="selwall-room-btn" style="width:100%;margin-bottom:8px">
-        ${ic('home')}Apply Style to Entire Room
+      <button type="button" class="ibtn" id="selwall-run-btn" style="width:100%;margin-bottom:8px">
+        ${ic('wall')}Apply to Whole Wall Line (${isOutSelected ? 'Outside' : activeSide === 'both' ? 'Both' : (HP.wallSideLabel ? HP.wallSideLabel(wk, activeSide) : 'This Side')})
       </button>
+      ${isOutSelected || (isExtWall && activeSide === 'both') ? `
+      <button type="button" class="ibtn primary" id="selwall-ext-btn" style="width:100%;margin-bottom:8px">
+        ${ic('home')}Apply to All Exterior Walls (Outside Only)
+      </button>` : ''}
+      ${!isOutSelected && targetRoom ? `
+      <button type="button" class="ibtn" id="selwall-room-btn" style="width:100%;margin-bottom:8px">
+        ${ic('home')}Apply to Entire ${targetRoom.name || 'Room'} (${activeSide === 'both' ? 'Both Sides' : 'Inside Only'})
+      </button>` : ''}
       <button type="button" class="btn-danger" id="selwall-del-btn" style="width:100%">
         Delete Wall
       </button>
@@ -1623,14 +1712,14 @@ function wallSelectedUI(selWall) {
   if (pWrap) {
     renderWallStylePicker(pWrap, curStyle, st => {
       HP.pushUndo();
-      if (HP.setWallSideStyle) HP.setWallSideStyle(w, activeSide, st);
+      if (HP.setWallSideStyle) HP.setWallSideStyle(w, activeSide, st, { resetPaint: true });
       else w.style = st;
       HP.invalidateRegions();
       HP.saveState();
       HP.markDirty();
       if (HP.in3D && HP.world3d && HP.world3d.buildLevel) HP.world3d.buildLevel();
       wallSelectedUI(selWall);
-      HP.status('Wall style set to: ' + st + (activeSide === 'both' ? '' : ' (one side)'));
+      HP.status('Wall style (' + (HP.wallSideLabel ? HP.wallSideLabel(wk, activeSide) : activeSide) + ') set to: ' + st);
     });
   }
 
@@ -1643,23 +1732,58 @@ function wallSelectedUI(selWall) {
     HP.markDirty();
     if (HP.in3D && HP.world3d && HP.world3d.buildLevel) HP.world3d.buildLevel();
     wallSelectedUI(selWall);
-    HP.status((col ? 'Wall painted: ' + col : 'Wall paint reset') + (activeSide === 'both' ? ' (both sides)' : ' (one side)'));
+    HP.status((col ? 'Wall painted: ' + col : 'Wall paint reset') + ' (' + (HP.wallSideLabel ? HP.wallSideLabel(wk, activeSide) : activeSide) + ')');
   });
 
-  const roomBtn = $('#selwall-room-btn');
-  if (roomBtn) {
-    roomBtn.onclick = () => {
-      const targetRoom = activeSide === 'a' ? (rA || rB) : activeSide === 'b' ? (rB || rA) : (rA || rB);
-      if (targetRoom) {
-        HP.pushUndo();
-        HP.setRoomWallStyle(targetRoom, curStyle, activeSide === 'both');
-        HP.saveState();
-        HP.markDirty();
-        if (HP.in3D && HP.world3d && HP.world3d.buildLevel) HP.world3d.buildLevel();
-        HP.status('Applied ' + curStyle + ' to ' + (activeSide === 'both' ? 'both sides of ' : 'inside of ') + (targetRoom.name || 'room'));
-      } else {
-        HP.status('No adjacent room found to style.');
+  const runBtn = $('#selwall-run-btn');
+  if (runBtn) {
+    runBtn.onclick = () => {
+      const segs = HP.wallRunSegments ? HP.wallRunSegments(wk, activeSide) : [{ k: wk, side: activeSide, w }];
+      if (!segs.length) return;
+      HP.pushUndo();
+      for (const item of segs) {
+        HP.setWallSideStyle(item.w, item.side, curStyle);
+        HP.setWallSideColor(item.w, item.side, curColor);
       }
+      HP.invalidateRegions();
+      HP.saveState();
+      HP.markDirty();
+      if (HP.in3D && HP.world3d && HP.world3d.buildLevel) HP.world3d.buildLevel();
+      wallSelectedUI(selWall);
+      HP.status('Applied ' + curStyle + ' to ' + segs.length + ' wall segments (' + (HP.wallSideLabel ? HP.wallSideLabel(wk, activeSide) : activeSide) + ')');
+    };
+  }
+
+  const extBtn = $('#selwall-ext-btn');
+  if (extBtn) {
+    extBtn.onclick = () => {
+      HP.pushUndo();
+      const n = HP.forEachExteriorWall((ek, eSide, ew) => {
+        HP.setWallSideStyle(ew, eSide, curStyle);
+        HP.setWallSideColor(ew, eSide, curColor);
+      });
+      HP.invalidateRegions();
+      HP.saveState();
+      HP.markDirty();
+      if (HP.in3D && HP.world3d && HP.world3d.buildLevel) HP.world3d.buildLevel();
+      wallSelectedUI(selWall);
+      HP.status('Applied ' + curStyle + ' to all ' + n + ' exterior wall faces (outside only)');
+    };
+  }
+
+  const roomBtn = $('#selwall-room-btn');
+  if (roomBtn && targetRoom) {
+    roomBtn.onclick = () => {
+      HP.pushUndo();
+      const scope = activeSide === 'both' ? 'both' : 'inside';
+      HP.setRoomWallStyle(targetRoom, curStyle, scope);
+      HP.paintRoomWalls(targetRoom, curColor, scope);
+      HP.invalidateRegions();
+      HP.saveState();
+      HP.markDirty();
+      if (HP.in3D && HP.world3d && HP.world3d.buildLevel) HP.world3d.buildLevel();
+      wallSelectedUI(selWall);
+      HP.status('Applied ' + curStyle + ' to ' + (scope === 'both' ? 'both sides of ' : 'inside of ') + (targetRoom.name || 'room'));
     };
   }
 
@@ -1814,21 +1938,24 @@ function setDoorStyle(k, style) {
 }
 HP.setDoorStyle = setDoorStyle;
 
-function setDoorWallStyle(k, style) {
+function setDoorWallStyle(k, style, side) {
   const lvl = HP.cur();
   if (!lvl || !lvl.walls) return;
   const w = lvl.walls[k];
   if (!w) return;
   const s = HP.parseWallKey(k);
-  w.style = style;
+  const featType = w.f;
+  const targetSide = side || 'both';
+  if (HP.setWallSideStyle) HP.setWallSideStyle(w, targetSide, style, { resetPaint: true });
+  else w.style = style;
   const isH = s.d === 'h';
-  const adjKeys = [
-    isH ? 'h,' + (s.x + 1) + ',' + s.y : 'v,' + s.x + ',' + (s.y + 1),
-    isH ? 'h,' + (s.x - 1) + ',' + s.y : 'v,' + s.x + ',' + (s.y - 1)
-  ];
-  for (const ak of adjKeys) {
-    if (lvl.walls[ak] && lvl.walls[ak].f === 'door') {
-      lvl.walls[ak].style = style;
+  for (const dir of [-1, 1]) {
+    for (let step = 1; step <= 6; step++) {
+      const ak = isH ? 'h,' + (s.x + dir * step) + ',' + s.y : 'v,' + s.x + ',' + (s.y + dir * step);
+      const aw = lvl.walls[ak];
+      if (!aw || aw.f !== featType) break;
+      if (HP.setWallSideStyle) HP.setWallSideStyle(aw, targetSide, style, { resetPaint: true });
+      else aw.style = style;
     }
   }
   if (HP.invalidateRegions) HP.invalidateRegions();
@@ -1988,16 +2115,17 @@ function featureSelectedUI(feat) {
       <label>Door Style</label>
       <div id="feat-doorstyle-picker-wrap"></div>
     </div>
-    <div class="field" style="margin-top:10px">
-      <label>Wall Material (Wall &amp; Casing)</label>
-      <div id="feat-wallstyle-picker-wrap"></div>
-    </div>
     ` : `
     <div class="field" style="margin-top:10px">
       <label>Window Style &amp; Animation</label>
       <div id="feat-windowstyle-picker-wrap"></div>
     </div>
     `}
+    <div class="field" style="margin-top:10px">
+      <label>Surrounding Wall Material</label>
+      <div class="seg" id="feat-wallside-seg" style="margin-bottom:8px"></div>
+      <div id="feat-wallstyle-picker-wrap"></div>
+    </div>
     <div class="field" style="margin-top:10px">
       <button type="button" class="ibtn" id="feat-flip-btn" style="width:100%;margin-bottom:8px">
         ${ic('flip')}Flip Inside / Outside
@@ -2048,15 +2176,39 @@ function featureSelectedUI(feat) {
   }
 
   const wWrap = $('#feat-wallstyle-picker-wrap');
+  const wSideSeg = $('#feat-wallside-seg');
   if (wWrap) {
-    const curWallStyle = (w.style) || (HP.world3d && HP.world3d.resolveDoorWallStyle && HP.world3d.resolveDoorWallStyle(HP.cur(), { k: feat.k, d: feat.k.split(',')[0], dbl: false }).style) || 'plaster';
+    const extSide = HP.wallExteriorSide ? HP.wallExteriorSide(feat.k) : null;
+    const intSide = HP.wallInteriorSide ? HP.wallInteriorSide(feat.k) : null;
+    const fSideBtns = extSide
+      ? [{ s: intSide, l: 'Only Inside' }, { s: extSide, l: 'Only Outside' }, { s: 'both', l: 'Both Sides' }]
+      : [{ s: 'a', l: HP.wallSideLabel ? HP.wallSideLabel(feat.k, 'a') : 'Side A' },
+         { s: 'b', l: HP.wallSideLabel ? HP.wallSideLabel(feat.k, 'b') : 'Side B' },
+         { s: 'both', l: 'Both Sides' }];
+    const wallSide = feat.wallSide || (extSide && feat.clickedSide === extSide ? extSide : (extSide ? 'both' : (feat.clickedSide || 'both')));
+    feat.wallSide = wallSide;
+    if (wSideSeg) {
+      wSideSeg.innerHTML = fSideBtns.map(b =>
+        `<button type="button" class="seg-btn ${wallSide === b.s ? 'on' : ''}" data-ws="${b.s}">${b.l}</button>`
+      ).join('');
+      wSideSeg.querySelectorAll('.seg-btn').forEach(b => {
+        b.onclick = () => {
+          feat.wallSide = b.dataset.ws;
+          featureSelectedUI(feat);
+        };
+      });
+    }
+    const resolved = HP.world3d && HP.world3d.resolveDoorWallStyle && HP.world3d.resolveDoorWallStyle(HP.cur(), { k: feat.k, d: feat.k.split(',')[0], dbl: false });
+    const curWallStyle = wallSide === 'both'
+      ? (w.style || w.sa || w.sb || (resolved && resolved.style) || 'plaster')
+      : (HP.wallSideStyle ? HP.wallSideStyle(w, wallSide) : (w.style || 'plaster'));
     renderWallStylePicker(wWrap, curWallStyle, st => {
       HP.pushUndo();
-      setDoorWallStyle(feat.k, st);
+      setDoorWallStyle(feat.k, st, wallSide);
       HP.saveState();
       HP.markDirty();
       featureSelectedUI(feat);
-      HP.status('Wall & door style set to: ' + st);
+      HP.status('Wall style (' + (HP.wallSideLabel ? HP.wallSideLabel(feat.k, wallSide) : wallSide) + ') set to: ' + st);
     });
   }
 

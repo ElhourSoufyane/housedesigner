@@ -1793,6 +1793,45 @@ function drawOverlays(g) {
       g.fillText(badgeText, bx, by);
     }
   }
+  // paint-wall hover highlight (shows exact Inside/Outside face before clicking)
+  if (HP.wallHover && HP.wallHover.k) {
+    const hw = HP.wallHover;
+    const rec = HP.cur() && HP.cur().walls && HP.cur().walls[hw.k];
+    if (rec) {
+      const s = HP.parseWallKey(hw.k);
+      const isH = s.d === 'h';
+      const extSide = HP.wallExteriorSide ? HP.wallExteriorSide(hw.k) : null;
+      const isOut = extSide && hw.side === extSide;
+      const col = isOut ? '#f59e0b' : '#22c55e';
+      g.save();
+      g.fillStyle = isOut ? 'rgba(245, 158, 11, 0.36)' : 'rgba(34, 197, 94, 0.32)';
+      g.strokeStyle = col;
+      g.lineWidth = 2;
+      if (isH) {
+        const hy = hw.side === 'a' ? s.y * C - 0.30 * C : s.y * C;
+        g.fillRect(s.x * C, hy, C, 0.30 * C);
+        g.strokeRect(s.x * C, hy, C, 0.30 * C);
+      } else {
+        const hx = hw.side === 'a' ? s.x * C - 0.30 * C : s.x * C;
+        g.fillRect(hx, s.y * C, 0.30 * C, C);
+        g.strokeRect(hx, s.y * C, 0.30 * C, C);
+      }
+      const lbl = (HP.wallSideLabel ? HP.wallSideLabel(hw.k, hw.side) : hw.side).toUpperCase();
+      g.font = 'bold 9px "Segoe UI", sans-serif';
+      const tw = g.measureText(lbl).width + 8;
+      const bx = isH ? (s.x + 0.5) * C : (hw.side === 'a' ? s.x * C - 0.30 * C - tw / 2 - 4 : s.x * C + 0.30 * C + tw / 2 + 4);
+      const by = isH ? (hw.side === 'a' ? s.y * C - 0.30 * C - 9 : s.y * C + 0.30 * C + 9) : (s.y + 0.5) * C;
+      g.fillStyle = 'rgba(20,23,28,0.88)';
+      g.beginPath();
+      if (g.roundRect) g.roundRect(bx - tw / 2, by - 7, tw, 14, 3);
+      else g.rect(bx - tw / 2, by - 7, tw, 14);
+      g.fill();
+      g.fillStyle = col;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(lbl, bx, by);
+      g.restore();
+    }
+  }
   // selection outline for regular wall
   if (HP.selectedWall) {
     const sw = HP.selectedWall;
@@ -1804,21 +1843,25 @@ function drawOverlays(g) {
       const y0 = (isH ? s.y - 0.25 : s.y) * C - 2;
       const bw = (isH ? C : 0.5 * C) + 4;
       const bh = (isH ? 0.5 * C : C) + 4;
+      const extSide = HP.wallExteriorSide ? HP.wallExteriorSide(sw.k) : null;
+      const isOut = extSide && sw.side === extSide;
+      const hiCol = isOut ? '#f59e0b' : '#22c55e';
       if (sw.side === 'a' || sw.side === 'b') {
-        g.fillStyle = 'rgba(34, 197, 94, 0.28)';
+        g.fillStyle = isOut ? 'rgba(245, 158, 11, 0.32)' : 'rgba(34, 197, 94, 0.28)';
         if (isH) {
           g.fillRect(s.x * C, sw.side === 'a' ? s.y * C - 0.25 * C - 1 : s.y * C, C, 0.25 * C + 1);
         } else {
           g.fillRect(sw.side === 'a' ? s.x * C - 0.25 * C - 1 : s.x * C, s.y * C, 0.25 * C + 1, C);
         }
       }
-      g.strokeStyle = '#22c55e'; g.lineWidth = 2.5; g.setLineDash([5, 3]);
+      g.strokeStyle = hiCol; g.lineWidth = 2.5; g.setLineDash([5, 3]);
       g.strokeRect(x0, y0, bw, bh);
       g.setLineDash([]);
       const sa = HP.wallSideStyle ? HP.wallSideStyle(rec, 'a') : (rec.sa || rec.style || 'plaster');
       const sb = HP.wallSideStyle ? HP.wallSideStyle(rec, 'b') : (rec.sb || rec.style || 'plaster');
       const activeSt = sw.side === 'a' ? sa : sw.side === 'b' ? sb : (sa === sb ? sa : sa + '/' + sb);
-      const badgeText = activeSt.toUpperCase();
+      const sideTag = HP.wallSideLabel ? HP.wallSideLabel(sw.k, sw.side).toUpperCase() : '';
+      const badgeText = (sideTag ? sideTag + ' · ' : '') + activeSt.toUpperCase();
       g.font = 'bold 9px "Segoe UI", sans-serif';
       const tw = g.measureText(badgeText).width + 8;
       const bx = isH ? (s.x + 0.5) * C : (s.x * C + 0.25 * C + tw / 2 + 5);
@@ -1828,7 +1871,7 @@ function drawOverlays(g) {
       if (g.roundRect) g.roundRect(bx - tw / 2, by - 7, tw, 14, 3);
       else g.rect(bx - tw / 2, by - 7, tw, 14);
       g.fill();
-      g.fillStyle = '#22c55e';
+      g.fillStyle = hiCol;
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(badgeText, bx, by);
     }

@@ -174,7 +174,10 @@ const selectTool = {
       const wRec = wk && HP.cur().walls && HP.cur().walls[wk];
       if (wRec && (wRec.f === 'door' || wRec.f === 'window')) {
         HP.selected = null; HP.selectedSet = []; HP.selectedRoom = null; HP.selectedWall = null;
-        HP.selectedFeature = { k: wk, kind: wRec.f, wall: wRec };
+        const wsF = HP.parseWallKey(wk);
+        const clickedSideF = wsF.d === 'h' ? (p.wy < wsF.y * HP.CELL ? 'a' : 'b')
+                                            : (p.wx < wsF.x * HP.CELL ? 'a' : 'b');
+        HP.selectedFeature = { k: wk, kind: wRec.f, wall: wRec, clickedSide: clickedSideF };
         drag = null;
         HP.status((wRec.f === 'door' ? 'Door' : 'Window') + ' selected — opens ' + (wRec.swing === 'out' ? 'Outside' : 'Inside'));
         HP.refreshContext(); HP.markDirty();
@@ -187,11 +190,12 @@ const selectTool = {
                                           : (p.wx < ws.x * HP.CELL ? 'a' : 'b');
         const rA = ws.d === 'h' ? HP.regionAt(ws.x, ws.y - 1) : HP.regionAt(ws.x - 1, ws.y);
         const rB = HP.regionAt(ws.x, ws.y);
-        const defSide = (rA && !rB) ? 'a' : (!rA && rB) ? 'b' : clickedSide;
+        const defSide = clickedSide;
         HP.selectedWall = { k: wk, wall: wRec, side: defSide, rA, rB, clickedSide };
         drag = null;
         const st = HP.wallSideStyle ? HP.wallSideStyle(wRec, defSide) : (wRec.style || 'plaster');
-        HP.status('Wall selected — Style: ' + st);
+        const sideLbl = HP.wallSideLabel ? HP.wallSideLabel(wk, defSide) : defSide;
+        HP.status('Wall selected (' + sideLbl + ') — Style: ' + st);
         HP.refreshContext(); HP.markDirty();
         return;
       }
@@ -292,37 +296,102 @@ const selectTool = {
 };
 
 /* ---------------- wall draw / paint ---------------- */
+function applyWallBrush(w, side) {
+  const what = HP.wallBrushWhat || 'both';
+  const targetStyle = HP.wallStyle || 'plaster';
+  if (what === 'style' || what === 'both') {
+    HP.setWallSideStyle(w, side, targetStyle, { resetPaint: what === 'style' || !HP.wallColor });
+  }
+  if (what === 'color' || (what === 'both' && HP.wallColor)) {
+    HP.setWallSideColor(w, side, HP.wallColor);
+  }
+}
+
 const wallTool = {
   down(p) {
     if (HP.wallMode === 'room') {
       const r = HP.regionAt(p.cx, p.cy);
-      if (!r) { HP.status('That area is outside — switch to Paint Wall to paint an exterior wall, or enclose a room first'); return; }
+      if (!r) { HP.status('That area is outside — use Paint Wall or "Apply to All Exterior Walls" for outside faces'); return; }
       HP.pushUndo();
-      const n = HP.paintRoomWalls(r, HP.wallColor);
+      const what = HP.wallBrushWhat || 'both';
+      let n = 0;
+      if (what === 'style' || what === 'both') {
+        n = HP.setRoomWallStyle(r, HP.wallStyle || 'plaster', 'inside', { resetPaint: what === 'style' || !HP.wallColor });
+      }
+      if (what === 'color' || (what === 'both' && HP.wallColor)) {
+        n = HP.paintRoomWalls(r, HP.wallColor, 'inside');
+      }
       HP.saveState(); HP.invalidateRegions();
-      HP.status((HP.wallColor ? 'Room walls painted' : 'Room walls reset to default') + ' (' + n + ' faces)');
+      HP.status('Room interior walls updated (' + n + ' faces)');
       return;
     }
     if (HP.wallMode === 'wall') {
-      drag = { kind: 'paint', pushed: false, seen: new Set() };
+      drag = { kind: 'paint', pushed: false, seen: new Set(), lockKind: null, lockRoomId: undefined };
       wallTool.move(p);
       return;
     }
+    HP.wallHover = null;
     drag = { kind: 'draw', a: HP.nearestVertex(p.wx, p.wy), b: null };
   },
   move(p) {
-    if (!drag) return;
+    if (!drag) {
+      if (HP.wallMode === 'wall') {
+        const k = HP.nearestWallSeg(p.wx, p.wy, 0.75);
+        if (k) {
+          const s = HP.parseWallKey(k);
+          const side = s.d === 'h' ? (p.wy < s.y * HP.CELL ? 'a' : 'b')
+                                   : (p.wx < s.x * HP.CELL ? 'a' : 'b');
+          HP.wallHover = { k, side };
+        } else {
+          HP.wallHover = null;
+        }
+        HP.markDirty();
+      } else if (HP.wallHover) {
+        HP.wallHover = null;
+        HP.markDirty();
+      }
+      return;
+    }
     if (drag.kind === 'paint') {
       const k = HP.nearestWallSeg(p.wx, p.wy, 0.75);
-      if (!k) return;
+      if (!k) { HP.wallHover = null; HP.markDirty(); return; }
       const s = HP.parseWallKey(k), w = HP.cur().walls[k];
-      const side = s.d === 'h' ? (p.wy < s.y * HP.CELL ? 'ca' : 'cb')
-                               : (p.wx < s.x * HP.CELL ? 'ca' : 'cb');
+      const clickedSide = s.d === 'h' ? (p.wy < s.y * HP.CELL ? 'a' : 'b')
+                                      : (p.wx < s.x * HP.CELL ? 'a' : 'b');
+      if (!drag.lockKind && drag.lockRoomId === undefined) {
+        const extSide0 = HP.wallExteriorSide ? HP.wallExteriorSide(k) : null;
+        const { rA, rB } = HP.wallRegions ? HP.wallRegions(k) : { rA: null, rB: null };
+        const reg0 = clickedSide === 'a' ? rA : rB;
+        drag.lockRoomId = reg0 ? reg0.id : null;
+        if (extSide0) drag.lockKind = (clickedSide === extSide0) ? 'exterior' : 'interior';
+      }
+      let side = clickedSide;
+      if (drag.lockKind === 'exterior') {
+        const extSide = HP.wallExteriorSide ? HP.wallExteriorSide(k) : null;
+        if (!extSide) { HP.wallHover = null; HP.markDirty(); return; }
+        side = extSide;
+      } else if (drag.lockKind === 'interior') {
+        const intSide = HP.wallInteriorSide ? HP.wallInteriorSide(k) : null;
+        if (intSide) {
+          side = intSide;
+        } else {
+          const { rA, rB } = HP.wallRegions(k);
+          if (drag.lockRoomId != null && rA && rA.id === drag.lockRoomId) side = 'a';
+          else if (drag.lockRoomId != null && rB && rB.id === drag.lockRoomId) side = 'b';
+          else { HP.wallHover = null; HP.markDirty(); return; }
+        }
+      } else if (drag.lockRoomId != null && HP.wallRegions) {
+        const { rA, rB } = HP.wallRegions(k);
+        if (rA && rA.id === drag.lockRoomId) side = 'a';
+        else if (rB && rB.id === drag.lockRoomId) side = 'b';
+        else { HP.wallHover = null; HP.markDirty(); return; }
+      }
+      HP.wallHover = { k, side };
       const tag = k + ':' + side;
-      if (drag.seen.has(tag)) return;
+      if (drag.seen.has(tag)) { HP.markDirty(); return; }
       if (!drag.pushed) { HP.pushUndo(); drag.pushed = true; }
       drag.seen.add(tag);
-      if (HP.wallColor) w[side] = HP.wallColor; else delete w[side];
+      applyWallBrush(w, side);
       HP.invalidateRegions();
       return;
     }
@@ -340,9 +409,10 @@ const wallTool = {
     if (drag && drag.kind === 'paint') {
       if (drag.pushed) {
         HP.saveState();
-        HP.status((HP.wallColor ? 'Painted ' : 'Reset ') + drag.seen.size + ' wall face(s)');
+        HP.status('Updated ' + drag.seen.size + ' wall face(s)' +
+          (drag.lockKind === 'exterior' ? ' (outside only)' : drag.lockKind === 'interior' ? ' (inside only)' : ''));
       } else {
-        HP.status('No wall there — drag along a wall to paint that side');
+        HP.status('No wall there — tap or drag along a wall to edit that side');
       }
       drag = null;
       return;
@@ -360,10 +430,10 @@ const wallTool = {
       HP.saveState();
       HP.status('Wall added — ' + HP.wallPreview.length + ' segments');
     }
-    HP.wallPreview = null; drag = null;
+    HP.wallPreview = null; HP.wallHover = null; drag = null;
     HP.invalidateRegions();
   },
-  cancel() { HP.wallPreview = null; drag = null; }
+  cancel() { HP.wallPreview = null; HP.wallHover = null; drag = null; }
 };
 
 /* ---------------- fence draw (edge-based, like walls — drag for any length) ---------------- */
