@@ -29,6 +29,9 @@
     return base + '?room=' + encodeURIComponent(code || '');
   };
   const CURSOR_COLORS = ['#38bdf8', '#f43f5e', '#a855f7', '#22c55e', '#f59e0b', '#ec4899', '#06b6d4', '#eab308'];
+  const normVer = v => String(v == null ? '' : v).trim().replace(/^v/i, '');
+  const myVersion = () => normVer((typeof HP !== 'undefined' && HP.VERSION) || (typeof LOCAL_APP_VERSION !== 'undefined' && LOCAL_APP_VERSION) || '');
+  let lastMismatchMsg = '';
 
   function nameColor(n) {
     let h = 0; for (const ch of n || '?') h = (h * 31 + ch.charCodeAt(0)) % 997;
@@ -403,8 +406,57 @@
     if (!raw || !raw.t) return;
     const d = raw;
     const peerId = conn ? conn.peer : (d.origin || 'peer');
+    const isS3Conn = !!(conn && conn._s3Managed);
+    if (isS3Conn && conn._rejected) return;
+
+    if (d.t === 'ver_mismatch' && isS3Conn) {
+      if (conn._helloTimer) { clearTimeout(conn._helloTimer); conn._helloTimer = null; }
+      conn._rejected = true;
+      const mine = myVersion();
+      const theirs = normVer(d.hostVer || d.peerVer);
+      const msg = `Co-op blocked — version mismatch (you: v${mine || '?'}, partner: ${theirs ? 'v' + theirs : 'different version'}). Both players must be on the same version.`;
+      S3.conns = S3.conns.filter(x => x !== conn);
+      setTimeout(() => { try { conn.close(); } catch (e) {} }, 120);
+      if (S3.mode === 'guest' && !S3.conns.length) {
+        S3.leave();
+      } else {
+        updateCoopPill();
+      }
+      lastMismatchMsg = msg;
+      notify(msg);
+      renderModal();
+      return;
+    }
 
     if (d.t === 'hello') {
+      if (isS3Conn) {
+        if (conn._helloTimer) { clearTimeout(conn._helloTimer); conn._helloTimer = null; }
+        const mine = myVersion();
+        const theirs = normVer(d.ver);
+        if (!mine || !theirs || mine !== theirs) {
+          conn._rejected = true;
+          try { conn.send({ t: 'ver_mismatch', hostVer: mine, peerVer: theirs || 'older' }); } catch (e) {}
+          const who = d.name || 'partner';
+          const msg = `Co-op blocked — version mismatch (you: v${mine || '?'}, ${who}: ${theirs ? 'v' + theirs : 'older version'}). Both players must be on the same version.`;
+          S3.conns = S3.conns.filter(x => x !== conn);
+          setTimeout(() => { try { conn.close(); } catch (e) {} }, 120);
+          if (S3.mode === 'guest' && !S3.conns.length) {
+            setTimeout(() => {
+              if (!S3.conns.length) { S3.leave(); lastMismatchMsg = msg; renderModal(); }
+            }, 140);
+          } else {
+            updateCoopPill();
+          }
+          lastMismatchMsg = msg;
+          notify(msg);
+          renderModal();
+          return;
+        }
+        conn._verified = true;
+        if (!S3.conns.includes(conn)) S3.conns.push(conn);
+        updateCoopPill();
+        renderModal();
+      }
       if (conn) conn.name = d.name || 'Partner';
       const p = getOrCreatePeer(peerId, d.name);
       notify(`${d.name} joined the 3D walk!`);
@@ -418,7 +470,10 @@
         }
         if (conn) syncWorldStateTo(conn);
       }
-    } else if (d.t === 'pos') {
+      return;
+    }
+    if (isS3Conn && !conn._verified) return;
+    if (d.t === 'pos') {
       if (d.off) {
         removePeer(peerId);
         return;
@@ -502,20 +557,34 @@
   }
 
   function setupConn(c) {
+    c._s3Managed = true;
+    c._verified = false;
+    c._rejected = false;
     c.on('open', () => {
-      S3.conns.push(c);
-      c.send({ t: 'hello', name: S3.myName });
-      updateCoopPill();
+      c.send({ t: 'hello', name: S3.myName, ver: myVersion() });
+      c._helloTimer = setTimeout(() => {
+        if (!c._verified && !c._rejected) {
+          c._rejected = true;
+          const msg = `Co-op blocked — partner did not respond with a compatible version (you: v${myVersion() || '?'}). Both players must be on the same version.`;
+          if (S3.mode === 'guest' && !S3.conns.length) S3.leave();
+          else { try { c.close(); } catch (e) {} }
+          lastMismatchMsg = msg;
+          notify(msg);
+          renderModal();
+        }
+      }, 5000);
     });
     c.on('data', async raw => {
       const d = (raw && raw.t === 'z') ? await unpackMsg3d(raw) : raw;
       if (d) handleData(d, c);
     });
     const onDrop = () => {
+      if (c._helloTimer) { clearTimeout(c._helloTimer); c._helloTimer = null; }
       S3.conns = S3.conns.filter(x => x !== c);
       removePeer(c.peer);
       updateCoopPill();
-      if (c.name) notify(`${c.name} left`);
+      renderModal();
+      if (!c._rejected && c._verified && c.name) notify(`${c.name} left`);
     };
     c.on('close', onDrop);
     c.on('error', onDrop);
@@ -737,6 +806,7 @@
   }
 
   S3.host = function (customCode) {
+    lastMismatchMsg = '';
     S3.leave();
     const clean = (typeof customCode === 'string' && customCode.trim()) ? customCode.trim().toUpperCase() : null;
     S3.roomCode = clean || mkCode();
@@ -769,6 +839,7 @@
   };
 
   S3.join = function (code, autoHostFallback) {
+    lastMismatchMsg = '';
     S3.leave();
     const cleanCode = (code || '').trim().toUpperCase();
     if (cleanCode.length < 3) { notify('Please enter a room code'); return; }
@@ -921,7 +992,8 @@
           <input type="text" id="coop3d-code-input" placeholder="ABCD" maxlength="8" style="flex:1;text-transform:uppercase;background:#1e293b;border:1px solid rgba(255,255,255,.2);color:#facc15;font-weight:bold;letter-spacing:2px;border-radius:6px;padding:6px 8px;font-size:14px;box-sizing:border-box">
           <button id="coop3d-join-btn" class="btn" style="background:#2563eb;color:#fff;padding:7px 12px;font-size:13px;font-weight:bold;border-radius:6px">Join</button>
         </div>
-        <div style="font-size:11px;color:#94a3b8">Host generates a room code or link. Partner joins and explores your house together in real time!</div>
+        <div style="font-size:11px;${lastMismatchMsg ? 'color:#f87171;font-weight:bold;' : 'color:#94a3b8;'}">${lastMismatchMsg ? esc(lastMismatchMsg) : 'Host generates a room code or link. Partner joins and explores your house together in real time!'}</div>
+        <div style="font-size:10px;color:#64748b;margin-top:4px">Your version: v${esc(myVersion() || '?')}</div>
       `;
       modal.querySelector('#coop3d-name-input').oninput = e => {
         S3.myName = e.target.value.trim() || 'Player';

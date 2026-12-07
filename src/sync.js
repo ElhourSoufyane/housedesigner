@@ -20,6 +20,9 @@ const PEER_CONFIG = {
 let peer = null, conns = [], mode = null, roomCode = null;
 let myName = localStorage.getItem('hd_name') || '';
 let rev = 0, applying = false, sendTimer = null, lastCursorSent = 0;
+let lastMismatchMsg = '';
+const normVer = v => String(v == null ? '' : v).trim().replace(/^v/i, '');
+const myVersion = () => normVer((typeof HP !== 'undefined' && HP.VERSION) || (typeof LOCAL_APP_VERSION !== 'undefined' && LOCAL_APP_VERSION) || '');
 const cursors = {};                        // name -> {x, y, color, at}
 HP.peerCursors = cursors;
 HP.peerAvatarList = () => Object.values(avatars);   // [{x,y,a,lvl,s,name}…] for seat picking
@@ -106,7 +109,8 @@ function renderPanel() {
         <input type="text" id="coop-code" maxlength="6" placeholder="ABCD" style="text-transform:uppercase"></div>
       <button class="panel-btn" id="coop-join" style="width:100%">Join partner's house</button>
       ${hasBackup ? '<button class="panel-btn danger" id="coop-restore" style="width:100%;margin-top:8px">Back to my solo house</button>' : ''}
-      <div class="hint" id="coop-hint">Host shares the code — your partner opens Co-op and joins. Joining loads THEIR house (yours is backed up first).</div>`;
+      <div class="hint" id="coop-hint" style="${lastMismatchMsg ? 'color:#ef4444;font-weight:600;' : ''}">${lastMismatchMsg ? esc(lastMismatchMsg) : 'Host shares the code — your partner opens Co-op and joins. Joining loads THEIR house (yours is backed up first).'}</div>
+      <div class="hint" style="margin-top:4px;opacity:.75">Your version: v${esc(myVersion() || '?')}</div>`;
     $('#coop-name').value = myName;
     $('#coop-name').oninput = e => { myName = e.target.value.trim(); localStorage.setItem('hd_name', myName); };
     $('#coop-host').onclick = () => hostGame();
@@ -596,28 +600,103 @@ HP.drawPeerCursors = function (g) {
 };
 
 /* ---------- connections ---------- */
+function notifyVersionMismatch(msg) {
+  lastMismatchMsg = msg;
+  if (HP.status) HP.status(msg, false);
+  if (HP.showDialog) {
+    HP.showDialog({
+      title: 'Co-op Version Mismatch',
+      desc: msg,
+      buttons: [{ label: 'OK', cls: 'primary', fn: null }]
+    });
+  }
+}
+
 function setupConn(c) {
+  c._verified = false;
+  c._rejected = false;
+  let helloTimer = null;
+  const clearHelloTimer = () => { if (helloTimer) { clearTimeout(helloTimer); helloTimer = null; } };
+  const closeSoon = () => setTimeout(() => { try { c.close(); } catch (e) {} }, 120);
+
   c.on('open', () => {
-    conns.push(c);
-    sendTo(c, { t: 'hello', name: myName || 'Player' });
-    if (mode === 'host') {
-      stampOwners();
-      stampDelta();
-      sendTo(c, { t: 'state', rev: Date.now(), origin: peer.id, state: HP.state, stamps, nextId: HP.nextId });
-    }
-    setConnected();
-    HP.status('Co-op connected — you are building together now');
+    sendTo(c, { t: 'hello', name: myName || 'Player', ver: myVersion() });
+    helloTimer = setTimeout(() => {
+      if (!c._verified && !c._rejected) {
+        c._rejected = true;
+        const msg = 'Co-op blocked — partner did not respond with a compatible version (you are on v' + (myVersion() || '?') + '). Both players must be on the same version.';
+        if (mode === 'guest' && !conns.length) {
+          leavePeer();
+          coopStatus('Solo', false);
+          renderPanel();
+        } else {
+          try { c.close(); } catch (e) {}
+        }
+        notifyVersionMismatch(msg);
+      }
+    }, 5000);
   });
   c.on('data', async raw => {
     const d = (raw && raw.t === 'z') ? await unpackMsg(raw) : raw;
-    if (!d || !d.t) return;
-    if (d.t === 'hello') {
-      c.name = d.name;
-      HP.status(d.name + ' joined the house');
-      setConnected();
-      if (HP.sync3d && HP.sync3d.handleData) HP.sync3d.handleData(d, c);
+    if (!d || !d.t || c._rejected) return;
+    if (d.t === 'ver_mismatch') {
+      clearHelloTimer();
+      c._rejected = true;
+      const mine = myVersion();
+      const theirs = normVer(d.hostVer || d.peerVer);
+      const msg = 'Co-op blocked — version mismatch (you: v' + (mine || '?') + ', partner: ' + (theirs ? 'v' + theirs : 'different version') + '). Both players must be on the same version.';
+      conns = conns.filter(x => x !== c);
+      closeSoon();
+      if (mode === 'guest' && !conns.length) {
+        leavePeer();
+        coopStatus('Solo', false);
+        renderPanel();
+      } else {
+        setConnected();
+      }
+      notifyVersionMismatch(msg);
+      return;
     }
-    else if (d.t === 'state') {
+    if (d.t === 'hello') {
+      clearHelloTimer();
+      const mine = myVersion();
+      const theirs = normVer(d.ver);
+      if (!mine || !theirs || mine !== theirs) {
+        c._rejected = true;
+        sendTo(c, { t: 'ver_mismatch', hostVer: mine, peerVer: theirs || 'older' });
+        const who = d.name ? d.name : 'partner';
+        const msg = 'Co-op blocked — version mismatch (you: v' + (mine || '?') + ', ' + who + ': ' + (theirs ? 'v' + theirs : 'older version') + '). Both players must be on the same version.';
+        conns = conns.filter(x => x !== c);
+        closeSoon();
+        if (mode === 'guest' && !conns.length) {
+          setTimeout(() => {
+            if (!conns.length) {
+              leavePeer();
+              coopStatus('Solo', false);
+              renderPanel();
+            }
+          }, 140);
+        } else {
+          setConnected();
+        }
+        notifyVersionMismatch(msg);
+        return;
+      }
+      c._verified = true;
+      c.name = d.name;
+      if (!conns.includes(c)) conns.push(c);
+      if (mode === 'host') {
+        stampOwners();
+        stampDelta();
+        sendTo(c, { t: 'state', rev: Date.now(), origin: peer.id, state: HP.state, stamps, nextId: HP.nextId });
+      }
+      setConnected();
+      HP.status((d.name || 'Partner') + ' joined the house (v' + mine + ')');
+      if (HP.sync3d && HP.sync3d.handleData) HP.sync3d.handleData(d, c);
+      return;
+    }
+    if (!c._verified) return;  // ignore state/moves from unverified or version-mismatched peers
+    if (d.t === 'state') {
       applyState(d, c);
     }
     else if (d.t === 'f_drag') {
@@ -642,9 +721,10 @@ function setupConn(c) {
     }
   });
   const drop = () => {
+    clearHelloTimer();
     conns = conns.filter(x => x !== c);
     delete cursors[c.peer]; delete avatars[c.peer];   // keyed by peer id — same-name peers are safe
-    if (c.name) HP.status(c.name + ' left');
+    if (!c._rejected && c._verified && c.name) HP.status(c.name + ' left');
     setConnected();
   };
   c.on('close', drop);
@@ -656,6 +736,7 @@ function mkCode() {
   return s;
 }
 function hostGame(customCode) {
+  lastMismatchMsg = '';
   leavePeer();
   const clean = (typeof customCode === 'string' && customCode.trim()) ? customCode.trim().toUpperCase() : null;
   roomCode = clean || mkCode();
@@ -682,6 +763,7 @@ function hostGame(customCode) {
   peer.on('connection', setupConn);
 }
 function joinGame(code, autoHostFallback) {
+  lastMismatchMsg = '';
   leavePeer();
   const clean = (typeof code === 'string' ? code.trim() : '').toUpperCase();
   if (!clean) return;
