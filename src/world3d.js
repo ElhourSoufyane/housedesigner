@@ -3189,8 +3189,8 @@ W3.buildLevel = function () {
           if (y1 <= y0 + 0.1) continue;
           let x0 = p.x0, x1 = p.x1, z0 = p.z0, z1 = p.z1;
           const dx = x1 - x0, dz = z1 - z0;
-          if (dx > dz + 0.5 && dz > 1.4) { const zm = (z0 + z1) * 0.5; z0 = zm - 0.6; z1 = zm + 0.6; }
-          else if (dz > dx + 0.5 && dx > 1.4) { const xm = (x0 + x1) * 0.5; x0 = xm - 0.6; x1 = xm + 0.6; }
+          if (dx > dz + 0.5 && dz > 0.4) { const zm = (z0 + z1) * 0.5; z0 = zm - 0.15; z1 = zm + 0.15; }
+          else if (dz > dx + 0.5 && dx > 0.4) { const xm = (x0 + x1) * 0.5; x0 = xm - 0.15; x1 = xm + 0.15; }
           panes.push({ x0, x1, y0, y1, z0, z1, c: p.c });
         }
         const eq = (a, b) => Math.abs(a - b) < 0.05;
