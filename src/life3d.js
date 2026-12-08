@@ -17,6 +17,7 @@ const lampBulbs = [];        // {mesh, src, on}
 const birds = [];
 const flies = [];            // butterflies
 const shoeCabinets = [];
+const openables = [];
 let fireflies = null, fireflySeed = null;
 let dog = null;              // the pet
 
@@ -641,6 +642,244 @@ function addShoeCabinet(cx, cz, rot, w, dep, h, color, it, baseY) {
   });
 }
 
+function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
+  if (!group) return;
+  const g = new THREE.Group();
+  g.position.set(cx, baseY || 0, cz);
+  g.rotation.y = -rot * Math.PI / 2;
+  group.add(g);
+
+  const woodMat = std(col || '#c8bfae', { roughness: 0.45 });
+  const metalMat = std('#c5ccd2', { metalness: 0.75, roughness: 0.28 });
+  const darkMetal = std('#3a3f47', { metalness: 0.7, roughness: 0.35 });
+  const darkMat = std('#1a1d20', { roughness: 0.7 });
+  const glassMat = std('#1a2632', { roughness: 0.15, metalness: 0.25, transparent: true, opacity: 0.78 });
+  const mirrorMat = std('#d8e6f0', { roughness: 0.08, metalness: 0.85 });
+  const ceramicMat = std('#f8fafc', { roughness: 0.3 });
+  const shelfMat = std(HP.shade(col || '#c8bfae', 0.85), { roughness: 0.5 });
+
+  const parts = [];
+  const inners = [];
+  const isOpen0 = !!(it && it.open);
+  const addInner = () => {
+    const inn = new THREE.Group();
+    inn.visible = isOpen0;
+    g.add(inn);
+    inners.push(inn);
+    return inn;
+  };
+  const addHingedDoor = (hingeX, y, z, dw, dh, dt, dir, mat, handleMat, handleSide) => {
+    const p = new THREE.Group();
+    p.position.set(hingeX, y, z);
+    g.add(p);
+    const door = box(dw, dh, dt, mat);
+    door.position.set(dir * dw / 2, 0, 0);
+    p.add(door);
+    if (handleMat) {
+      const hBar = box(Math.max(0.5, dw * 0.06), Math.min(dh * 0.45, 7.5), 0.7, handleMat);
+      hBar.position.set(dir * dw * (handleSide === 'near' ? 0.14 : 0.86), 0, dt / 2 + 0.45);
+      p.add(hBar);
+    }
+    const maxAngle = dir > 0 ? -1.42 : 1.42;
+    if (isOpen0) p.rotation.y = maxAngle;
+    parts.push({ pivot: p, axis: 'y', amount: maxAngle });
+    return p;
+  };
+  const addDropDoor = (x, hingeY, z, dw, dh, dt, mat, handleMat, addGlass) => {
+    const p = new THREE.Group();
+    p.position.set(x, hingeY, z);
+    g.add(p);
+    const door = box(dw, dh, dt, mat);
+    door.position.set(0, dh / 2, 0);
+    p.add(door);
+    if (addGlass) {
+      const gl = box(dw * 0.72, dh * 0.62, dt + 0.25, glassMat);
+      gl.position.set(0, dh * 0.5, 0.15);
+      p.add(gl);
+    }
+    if (handleMat) {
+      const hBar = box(dw * 0.74, 0.75, 0.9, handleMat);
+      hBar.position.set(0, dh * 0.86, dt / 2 + 0.55);
+      p.add(hBar);
+    }
+    const maxAngle = 1.22;
+    if (isOpen0) p.rotation.x = maxAngle;
+    parts.push({ pivot: p, axis: 'x', amount: maxAngle });
+    return p;
+  };
+  const addDrawer = (x, y, z, dw, dh, dt, mat, handleMat) => {
+    const p = new THREE.Group();
+    p.position.set(x, y, z);
+    g.add(p);
+    const front = box(dw, dh, dt, mat);
+    p.add(front);
+    const tray = box(dw - 1.2, dh * 0.65, 8.0, darkMat);
+    tray.position.set(0, -dh * 0.12, -4.2);
+    p.add(tray);
+    if (handleMat) {
+      const hBar = box(dw * 0.55, 0.55, 0.7, handleMat);
+      hBar.position.set(0, dh * 0.22, dt / 2 + 0.4);
+      p.add(hBar);
+    }
+    const slideDist = 8.0;
+    if (isOpen0) p.position.z = z + slideDist;
+    parts.push({ pivot: p, axis: 'z', amount: slideDist, basePos: z });
+    return p;
+  };
+
+  let label = 'cabinet';
+  let frontZ = dep * 0.46;
+
+  if (kind === 'wallcab') {
+    label = 'wall cabinet';
+    frontZ = 9.8;
+    const numDoors = w >= 48 ? 3 : 2;
+    const doorW = (w - (numDoors - 1) * 0.4) / numDoors;
+    for (let di = 0; di < numDoors; di++) {
+      const dx = -w / 2 + di * (doorW + 0.4);
+      const isRight = di === numDoors - 1 && di > 0;
+      const hingeX = isRight ? dx + doorW : dx;
+      const dir = isRight ? -1 : 1;
+      const p = addHingedDoor(hingeX, 43.6, 9.8, doorW - 0.3, 21.2, 0.7, dir, woodMat, null);
+      const lip = box(doorW - 0.8, 0.35, 0.5, metalMat);
+      lip.position.set(dir * (doorW - 0.3) / 2, -10.8, 0);
+      p.add(lip);
+    }
+    const inn = addInner();
+    const sh = box(w - 2.4, 0.7, 7.6, shelfMat);
+    sh.position.set(0, 43.5, 5.2);
+    inn.add(sh);
+    for (let i = -1; i <= 1; i++) {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 2.0, 12), ceramicMat);
+      st.position.set(i * Math.min(8, w * 0.24), 45.0, 5.4);
+      inn.add(st);
+    }
+  } else if (kind === 'mirrorcab') {
+    label = 'medicine cabinet';
+    frontZ = 3.4;
+    addHingedDoor(-w / 2 + 0.6, 40, 3.4, w - 1.2, 18.5, 0.5, 1, mirrorMat, metalMat, 'far');
+    const inn = addInner();
+    const sh = box(w - 2.4, 0.5, 2.2, shelfMat);
+    sh.position.set(0, 39.5, 2.0);
+    inn.add(sh);
+    const bot = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 3.5, 10), ceramicMat);
+    bot.position.set(0, 41.6, 2.0);
+    inn.add(bot);
+  } else if (kind === 'counter' || kind === 'counter3') {
+    label = 'counter';
+    frontZ = dep * 0.465;
+    if (kind === 'counter3') {
+      addDrawer(-w * 0.325, h * 0.77, frontZ, w * 0.31, h * 0.18, 0.8, woodMat, metalMat);
+      addDrawer(-w * 0.325, h * 0.52, frontZ, w * 0.31, h * 0.26, 0.8, woodMat, metalMat);
+      addDrawer(-w * 0.325, h * 0.23, frontZ, w * 0.31, h * 0.26, 0.8, woodMat, metalMat);
+      addHingedDoor(-w * 0.155, h * 0.48, frontZ, w * 0.155, h * 0.77, 0.8, 1, woodMat, metalMat, 'far');
+      addHingedDoor(w * 0.155, h * 0.48, frontZ, w * 0.155, h * 0.77, 0.8, -1, woodMat, metalMat, 'far');
+      addHingedDoor(w * 0.165, h * 0.48, frontZ, w * 0.155, h * 0.77, 0.8, 1, woodMat, metalMat, 'far');
+      addHingedDoor(w * 0.48, h * 0.48, frontZ, w * 0.155, h * 0.77, 0.8, -1, woodMat, metalMat, 'far');
+    } else {
+      addDrawer(-w * 0.24, h * 0.75, frontZ, w * 0.465, h * 0.22, 0.8, woodMat, metalMat);
+      addDrawer(w * 0.24, h * 0.75, frontZ, w * 0.465, h * 0.22, 0.8, woodMat, metalMat);
+      addHingedDoor(-w * 0.47, h * 0.35, frontZ, w * 0.465, h * 0.51, 0.8, 1, woodMat, metalMat, 'far');
+      addHingedDoor(w * 0.47, h * 0.35, frontZ, w * 0.465, h * 0.51, 0.8, -1, woodMat, metalMat, 'far');
+    }
+    const inn = addInner();
+    const sh = box(w * 0.86, 0.7, dep * 0.72, shelfMat);
+    sh.position.set(0, h * 0.35, 0);
+    inn.add(sh);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.2, 3.2, 12), metalMat);
+    pot.position.set(w * 0.15, h * 0.35 + 2.0, 2);
+    inn.add(pot);
+  } else if (kind === 'pantry') {
+    label = 'pantry';
+    frontZ = dep * 0.46;
+    addHingedDoor(-w * 0.47, h * 0.505, frontZ, w * 0.46, h * 0.90, 0.8, 1, woodMat, darkMetal, 'far');
+    addHingedDoor(w * 0.47, h * 0.505, frontZ, w * 0.46, h * 0.90, 0.8, -1, woodMat, darkMetal, 'far');
+    const inn = addInner();
+    for (const sy of [0.22, 0.44, 0.66, 0.84]) {
+      const sh = box(w * 0.88, 0.8, dep * 0.74, shelfMat);
+      sh.position.set(0, h * sy, 0);
+      inn.add(sh);
+      const bx = box(4.5, 4.0, 3.5, ceramicMat);
+      bx.position.set(-w * 0.2, h * sy + 2.4, 2);
+      inn.add(bx);
+    }
+  } else if (kind === 'fridge') {
+    label = 'fridge';
+    frontZ = dep * 0.345;
+    const fMat = std(col || '#c8bfae', { metalness: 0.65, roughness: 0.32 });
+    addHingedDoor(-w * 0.32, h * 0.795, frontZ, w * 0.64, h * 0.35, 0.9, 1, fMat, darkMetal, 'far');
+    addHingedDoor(-w * 0.32, h * 0.325, frontZ, w * 0.64, h * 0.53, 0.9, 1, fMat, darkMetal, 'far');
+    const inn = addInner();
+    for (const sy of [0.24, 0.42, 0.72]) {
+      const sh = box(w * 0.56, 0.6, dep * 0.56, glassMat);
+      sh.position.set(0, h * sy, 0);
+      inn.add(sh);
+    }
+  } else if (kind === 'fridgeXL') {
+    label = 'fridge';
+    frontZ = dep * 0.355;
+    const fMat = std(col || '#c8bfae', { metalness: 0.65, roughness: 0.32 });
+    addHingedDoor(-w * 0.39, h * 0.685, frontZ, w * 0.385, h * 0.59, 0.9, 1, fMat, darkMetal, 'far');
+    addHingedDoor(w * 0.39, h * 0.685, frontZ, w * 0.385, h * 0.59, 0.9, -1, fMat, darkMetal, 'far');
+    addDrawer(0, h * 0.21, frontZ, w * 0.79, h * 0.30, 0.9, fMat, darkMetal);
+    const inn = addInner();
+    for (const sy of [0.48, 0.68, 0.84]) {
+      const sh = box(w * 0.70, 0.6, dep * 0.58, glassMat);
+      sh.position.set(0, h * sy, 0);
+      inn.add(sh);
+    }
+  } else if (kind === 'stove') {
+    label = 'stove oven';
+    frontZ = dep * 0.47;
+    const sMat = std(col || '#c8bfae', { metalness: 0.6, roughness: 0.35 });
+    addDropDoor(0, h * 0.22, frontZ, w * 0.96, h * 0.52, 0.9, sMat, metalMat, true);
+    const inn = addInner();
+    const rack = box(w * 0.76, 0.4, dep * 0.68, metalMat);
+    rack.position.set(0, h * 0.44, 0);
+    inn.add(rack);
+  } else if (kind === 'oven') {
+    label = 'wall oven';
+    frontZ = dep * 0.46;
+    const sMat = std(col || '#3a3f47', { metalness: 0.65, roughness: 0.32 });
+    addDropDoor(0, h * 0.51, frontZ, w * 0.92, h * 0.30, 0.9, sMat, metalMat, true);
+    addDropDoor(0, h * 0.13, frontZ, w * 0.92, h * 0.30, 0.9, sMat, metalMat, true);
+    const inn = addInner();
+    for (const sy of [0.24, 0.62]) {
+      const rack = box(w * 0.76, 0.4, dep * 0.68, metalMat);
+      rack.position.set(0, h * sy, 0);
+      inn.add(rack);
+    }
+  } else if (kind === 'dishwash') {
+    label = 'dishwasher';
+    frontZ = dep * 0.46;
+    const sMat = std(col || '#c8bfae', { metalness: 0.6, roughness: 0.35 });
+    addDropDoor(0, h * 0.08, frontZ, w * 0.95, h * 0.79, 0.9, sMat, metalMat, false);
+    const inn = addInner();
+    const rack = box(w * 0.78, 0.5, dep * 0.68, metalMat);
+    rack.position.set(0, h * 0.36, 4.0);
+    inn.add(rack);
+    for (let i = -2; i <= 2; i++) {
+      const pl = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.4, 10), ceramicMat);
+      pl.rotation.z = Math.PI / 2;
+      pl.position.set(i * 3.0, h * 0.36 + 2.6, 4.0);
+      inn.add(pl);
+    }
+  }
+
+  cullAdd(g, cx, cz, Math.max(w, dep) * 0.5, baseY, 1.2);
+  const op = { g, parts, inners, open: isOpen0, curOpen: isOpen0 ? 1 : 0, label, it };
+  openables.push(op);
+
+  const fwd = new THREE.Vector3(0, 0, frontZ + 6).applyEuler(new THREE.Euler(0, -rot * Math.PI / 2, 0));
+  L.interactables.push({
+    x: cx + fwd.x,
+    z: cz + fwd.z,
+    y: (baseY || 0) + (kind === 'wallcab' || kind === 'mirrorcab' ? 40 : h * 0.5),
+    kind: 'openable',
+    ref: op
+  });
+}
+
 /* ---------- creatures ---------- */
 function addBirds() {
   const bodyMat = std('#e2e8f0', { roughness: 0.9 });
@@ -912,7 +1151,7 @@ function addFireflies() {
 L.build = function (g, entries) {
   group = g;
   spinners.length = clockHands.length = fish.length = fires.length =
-    screens.length = lampBulbs.length = birds.length = flies.length = shoeCabinets.length = 0;
+    screens.length = lampBulbs.length = birds.length = flies.length = shoeCabinets.length = openables.length = 0;
   fireflies = null; fireflySeed = null;
   L.interactables = [];
   const hi = HP.graphics3d && HP.graphics3d.tier !== 'low';
@@ -977,8 +1216,8 @@ L.build = function (g, entries) {
         addClock(cx, cz, it.rot || 0, unrotW, dialOffset, false, dialRadius, bY, isGrand ? 44.7 : undefined);
       }
     }
-    else if (/walltv|sconce|wallswitch/.test(t)) {
-      /* wall-mounted screen / sconce / switch — mount on the wall face */
+    else if (/walltv|sconce|wallswitch|wallcab|mirrorcab/.test(t)) {
+      /* wall-mounted screen / sconce / switch / cabinets — mount on the wall face */
       const hang = it.hang || (HP.state && HP.hangSide(it.type, it.x, it.y,
         it.rot || 0, { w: it.w || f.w, h: it.h || f.h }, lvlWalls));
       const rot = hang === 'n' ? 0 : hang === 's' ? 2 :
@@ -991,6 +1230,12 @@ L.build = function (g, entries) {
       else if (hang === 'e') mx = (f.x + f.w) * C() - IN;
       if (/walltv/.test(t)) addScreen(mx, mz, rot, 47.6, 26.4, 2.52, 42.0, bY);
       else if (/wallswitch/.test(t)) addWallSwitch(mx, mz, rot, it, bY);
+      else if (/wallcab|mirrorcab/.test(t)) {
+        const def = HP.itemDef ? HP.itemDef(it.type) : null;
+        const unrotW = Math.max(3, (it.w || (def && def.w) || 1) * C() - 3);
+        const col = (it.colors && it.colors[0]) || (def && def.colors && def.colors[0]) || '#c8bfae';
+        addOpenable(mx, mz, rot, unrotW, 10, 20, col, it, bY, /mirrorcab/.test(t) ? 'mirrorcab' : 'wallcab');
+      }
       else {
         const def = HP.itemDef ? HP.itemDef(it.type) : null;
         const lt = HP.getLampLightTransform ? HP.getLampLightTransform(it, def, f, C(), lvlWalls, geomEnv) : null;
@@ -1031,6 +1276,19 @@ L.build = function (g, entries) {
       const unrotDep = Math.max(3, (it.h || (def && def.h) || 1) * C() - 3);
       const col = (it.colors && it.colors[0]) || (def && def.colors && def.colors[0]) || '#8a6844';
       addShoeCabinet(cx, cz, it.rot || 0, unrotW, unrotDep, e.h || 32, col, it, bY);
+    }
+    else if (/^(counter3|counter|pantry|fridgexl|fridge|stove|oven|dishwash)$/i.test(t)) {
+      const def = HP.itemDef ? HP.itemDef(it.type) : null;
+      let cw = Math.max(3, (it.w || (def && def.w) || 2) * C() - 3);
+      let cd = Math.max(3, (it.h || (def && def.h) || 1) * C() - 3);
+      let mx = cx, mz = cz;
+      if (HP.geom3d && HP.geom3d.floorClearance) {
+        const cl = HP.geom3d.floorClearance(f, lvlWalls, geomEnv, cw, cd, it.rot || 0);
+        mx += cl.dx; mz += cl.dz; cw = cl.w; cd = cl.d;
+      }
+      const col = (it.colors && it.colors[0]) || (def && def.colors && def.colors[0]) || '#c8bfae';
+      const kind = /counter3/i.test(t) ? 'counter3' : /counter/i.test(t) ? 'counter' : /pantry/i.test(t) ? 'pantry' : /fridgexl/i.test(t) ? 'fridgeXL' : /fridge/i.test(t) ? 'fridge' : /oven/i.test(t) ? 'oven' : /stove/i.test(t) ? 'stove' : 'dishwash';
+      addOpenable(mx, mz, it.rot || 0, cw, cd, e.h || 25, col, it, bY, kind);
     }
     else if ((HP.isCeilingLight && HP.isCeilingLight(it)) || /lamp|torch|candle|lantern|light/i.test(t)) {
       const def = HP.itemDef ? HP.itemDef(it.type) : null;
@@ -1128,6 +1386,22 @@ L.tick = function (dt, t, s, cam) {
       }
     }
   }
+  for (const op of openables) {
+    const target = op.open ? 1 : 0;
+    if (Math.abs(target - op.curOpen) > 0.001) {
+      op.curOpen += (target - op.curOpen) * Math.min(1, dt * 8);
+      if (Math.abs(target - op.curOpen) <= 0.001) op.curOpen = target;
+      for (const part of op.parts) {
+        if (part.axis === 'y') part.pivot.rotation.y = op.curOpen * part.amount;
+        else if (part.axis === 'x') part.pivot.rotation.x = op.curOpen * part.amount;
+        else if (part.axis === 'z') part.pivot.position.z = part.basePos + op.curOpen * part.amount;
+      }
+      if (op.inners) {
+        const vis = op.curOpen > 0.01;
+        for (const inn of op.inners) inn.visible = vis;
+      }
+    }
+  }
   /* creatures */
   const camX = cam ? cam.x : 0, camZ = cam ? cam.z : 0;
   if (birds.length) {
@@ -1181,6 +1455,9 @@ L.label = function (g2) {
   if (g2.kind === 'shoecab') {
     return (g2.ref.open ? 'close ' : 'open ') + 'shoe cabinet';
   }
+  if (g2.kind === 'openable') {
+    return (g2.ref.open ? 'close ' : 'open ') + g2.ref.label;
+  }
   if (g2.kind === 'switch') {
     const linked = (HP.switchLinks && g2.ref.it) ? HP.switchLinks(g2.ref.it) : [];
     if (!linked.length) return 'light switch (no lights linked)';
@@ -1193,7 +1470,7 @@ L.label = function (g2) {
 };
 L.toggle = function (g2) {
   const r = g2.ref;
-  if (g2.kind === 'shoecab') {
+  if (g2.kind === 'shoecab' || g2.kind === 'openable') {
     r.open = !r.open;
     if (r.it) r.it.open = r.open;
     if (HP.sound3d && HP.sound3d.door) HP.sound3d.door(r.open);

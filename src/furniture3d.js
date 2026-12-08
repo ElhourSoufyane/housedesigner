@@ -1778,8 +1778,8 @@ F.builder = function (group) {
           }
         } else if (/mirrorcab|medicine/.test(t)) {
           box('ceramic', 0, 40, 1.5, W, 20, 3.4, color);          // cabinet box
-          box('glass', 0, 40, 3.4, W - 3, 17, 0.3);               // mirror door
-          box('metal', W / 2 - 2.4, 40, 3.6, 0.9, 4, 0.4, null, true);  // handle
+          box('dark', 0, 40, 2.9, W - 2.4, 17.6, 0.3, '#141619');  // dark interior cavity
+          // interactive hinged mirror door + shelves added by life3d
         } else if (/floormirror|mirror/.test(t)) {
           // Architectural Full-Length Mirror: open-center perimeter mitered frame, bright silver reflector plate, specular glazing
           const frT = 1.6, mW = W - 2 * frT, mH = 42.8;
@@ -1846,25 +1846,14 @@ F.builder = function (group) {
           box('metal', -21.8, 26, 1.2, 0.4, 4.2, 3.2, '#64748b', true);              // left metal end-cap
           box('metal', 21.8, 26, 1.2, 0.4, 4.2, 3.2, '#64748b', true);               // right metal end-cap
         } else if (/wallcab|uppercab/.test(t)) {
-          // Architectural Minimalist Upper Kitchen Wall Cabinet with Flush J-Pull Doors & Integrated Diffused LED Channel
+          // Architectural Minimalist Upper Kitchen Wall Cabinet (Carcass + LED strip; interactive doors in life3d)
           const H_CAB = 20;
           const D_CAB = 10;
-          // 1. Carcass with top negative reveal
+          // 1. Carcass with top negative reveal & dark interior cavity
           box('wood', 0, 44, 4.8, W - 0.8, H_CAB - 0.8, D_CAB - 0.4, HP.shade(color, 0.96));
+          box('dark', 0, 44, 9.2, W - 2.4, H_CAB - 2.4, 0.4, '#141619');
           box('dark', 0, 44 + H_CAB / 2 + 0.3, 4.5, W, 0.6, D_CAB, '#181b20');
-          // 2. High-End Handleless Doors with J-Pull profile and bottom overhang
-          const numDoors = W >= 48 ? 3 : 2;
-          const doorW = (W - (numDoors - 1) * 0.4) / numDoors;
-          for (let di = 0; di < numDoors; di++) {
-            const dx = -W / 2 + doorW / 2 + di * (doorW + 0.4);
-            box('wood', dx, 43.6, 9.8, doorW - 0.3, H_CAB + 1.2, 0.7, HP.shade(color, 1.02), true);
-            box('metal', dx, 32.8, 9.6, doorW - 0.8, 0.3, 0.4, '#c5ccd2', true);
-          }
-          for (let di = 1; di < numDoors; di++) {
-            const rx = -W / 2 + di * (W / numDoors);
-            box('dark', rx, 44, 9.5, 0.3, H_CAB - 1.0, 0.2, '#181b20', true);
-          }
-          // 3. Integrated Flush Diffused LED Task Strip Channel
+          // 2. Integrated Flush Diffused LED Task Strip Channel
           box('metal', 0, 33.6, 5.0, W - 2.0, 0.4, 2.8, '#475569');
           box('glow', 0, 33.3, 5.0, W - 2.8, 0.3, 2.2, '#fff2d1');
         } else if (/wallshelf/.test(t)) {
@@ -1881,6 +1870,44 @@ F.builder = function (group) {
           // Architectural Wall Light Switch Plate at hand height (y=32px; tilting paddle added by life3d)
           box('ceramic', 0, 32, 0.35, 3.2, 5.2, 0.5, color || '#f8fafc');
           box('dark', 0, 32, 0.62, 1.4, 2.8, 0.15, HP.shade(color || '#f8fafc', 0.72));
+        } else if (/sconcebar/.test(t)) {
+          // Modern Linear Architectural LED Bar Sconce
+          box('metal', 0, 38, 0.4, 10.0, 2.2, 0.6, color || '#3a3f47', true);
+          box('metal', 0, 38, 1.1, 1.6, 1.4, 1.0, color || '#3a3f47', true);
+          box('glow', 0, 38, 1.8, 13.0, 1.2, 0.8, '#fff4d6');
+        } else if (/sconceshade/.test(t)) {
+          // Classic Brushed Brass Sconce with Tapered Linen Drum Shade
+          cylZ('metal', 0, 34, 0.4, 3.6, 3.6, 0.6, color || '#c9a44e', true);
+          box('metal', 0, 34, 2.0, 0.7, 0.7, 3.2, color || '#c9a44e', true);
+          cyl('metal', 0, 35.5, 3.8, 0.8, 2.4, 0.8, color || '#c9a44e', true);
+          cyl('fabric', 0, 38.2, 3.8, 5.2, 5.4, 5.2, '#faf5ee');
+        } else if (/sconcearm/.test(t)) {
+          // Articulated Swing-Arm Reading Wall Lamp
+          box('metal', 0, 36, 0.4, 2.8, 6.0, 0.6, color || '#3a3f47', true);
+          box('metal', 0, 37.5, 2.6, 0.6, 0.6, 4.4, color || '#c9a44e', true);
+          box('metal', 0, 37.0, 5.4, 0.6, 0.6, 2.4, color || '#c9a44e', true);
+          cyl('metal', 0, 35.2, 6.5, 4.2, 3.4, 4.2, color || '#3a3f47', true);
+        } else if (/sconcepic/.test(t)) {
+          // Museum Brass Picture & Gallery Wall Light
+          box('metal', 0, 44, 0.4, 5.2, 2.4, 0.6, color || '#c9a44e', true);
+          box('metal', -1.8, 45.0, 2.4, 0.6, 0.6, 4.0, color || '#c9a44e', true);
+          box('metal', 1.8, 45.0, 2.4, 0.6, 0.6, 4.0, color || '#c9a44e', true);
+          cylX('metal', 0, 45.2, 4.6, 15.0, 1.5, 1.5, color || '#c9a44e', true);
+          box('glow', 0, 44.3, 4.6, 13.8, 0.3, 0.8, '#fff4d6');
+        } else if (/sconcecyl/.test(t)) {
+          // Architectural Up/Down Dual-Beam Cylinder Wall Sconce
+          box('metal', 0, 38, 0.4, 2.6, 5.0, 0.6, color || '#3a3f47', true);
+          box('metal', 0, 38, 1.2, 1.2, 1.2, 1.4, color || '#3a3f47', true);
+          cyl('metal', 0, 38, 2.4, 3.2, 11.0, 3.2, color || '#3a3f47', true);
+          cyl('glow', 0, 43.4, 2.4, 2.6, 0.3, 2.6, '#fff4d6');
+          cyl('glow', 0, 32.6, 2.4, 2.6, 0.3, 2.6, '#fff4d6');
+        } else if (/sconcelantern/.test(t)) {
+          // Traditional Outdoor Carriage Wall Lantern
+          box('metal', 0, 39, 0.4, 3.0, 7.0, 0.6, color || '#2b3036', true);
+          box('metal', 0, 41.5, 2.0, 0.7, 0.7, 3.2, color || '#2b3036', true);
+          box('metal', 0, 41.8, 3.6, 4.6, 1.2, 4.6, color || '#2b3036', true);
+          box('glass', 0, 37.5, 3.6, 3.8, 6.6, 3.8, '#e2e8f0');
+          box('metal', 0, 34.0, 3.6, 4.2, 0.8, 4.2, color || '#2b3036', true);
         } else if (/sconce/.test(t)) {
           // Ultra-Realistic Modern Fluted Crystal & Brushed Champagne Brass Wall Sconce (Up/Down Wall Wash)
           box('metal', 0, 38, 0.4, 3.6, 11.0, 0.6, color || '#c9a44e');  // brass backplate
@@ -2165,6 +2192,54 @@ F.builder = function (group) {
           box('stone', 0, 0.03, 0, 0.44, 0.04, 0.14, '#94a3b8');              // concrete tray
           round('metal', -0.16, 0.07, 0, 0.06, 0.06, 0.06, '#c9a44e', true);   // brass sphere
           cyl('dark', 0.02, 0.18, 0, 0.008, 0.32, 0.008, '#78350f');          // incense stick
+        } else if (/topspoon/.test(t)) {
+          // Brushed Stainless / Gold Spoon Set on Linen Rest
+          box('fabric', 0, 0.04, 0, 0.34, 0.04, 0.44, '#e8e2d6');
+          for (const ox of [-0.07, 0.07]) {
+            box('metal', ox, 0.08, 0.06, 0.03, 0.03, 0.24, color || '#c5ccd2', true);
+            round('metal', ox, 0.08, -0.10, 0.08, 0.03, 0.11, color || '#c5ccd2', true);
+          }
+        } else if (/topfork/.test(t)) {
+          // Brushed Stainless / Gold Fork Set on Linen Rest
+          box('fabric', 0, 0.04, 0, 0.34, 0.04, 0.44, '#e8e2d6');
+          for (const ox of [-0.07, 0.07]) {
+            box('metal', ox, 0.08, 0.05, 0.03, 0.03, 0.24, color || '#c5ccd2', true);
+            box('metal', ox, 0.08, -0.07, 0.06, 0.025, 0.025, color || '#c5ccd2', true);
+            for (const tx of [-0.022, 0, 0.022]) {
+              box('metal', ox + tx, 0.08, -0.12, 0.012, 0.022, 0.09, color || '#c5ccd2', true);
+            }
+          }
+        } else if (/topknife/.test(t)) {
+          // Table & Steak Knife Set on Linen Rest
+          box('fabric', 0, 0.04, 0, 0.34, 0.04, 0.44, '#e8e2d6');
+          for (const ox of [-0.07, 0.07]) {
+            box('dark', ox, 0.08, 0.09, 0.035, 0.04, 0.16, '#2f333a');
+            box('metal', ox, 0.08, -0.07, 0.03, 0.018, 0.18, color || '#c5ccd2', true);
+          }
+        } else if (/topplatedinner/.test(t)) {
+          // Glazed Ceramic Dinner Plate
+          cyl('ceramic', 0, 0.04, 0, 0.54, 0.04, 0.54, color || '#f8fafc');
+          cyl('ceramic', 0, 0.06, 0, 0.40, 0.02, 0.40, HP.shade(color || '#f8fafc', 0.94));
+        } else if (/topplatesalad/.test(t)) {
+          // Ceramic Side / Salad Plate
+          cyl('ceramic', 0, 0.04, 0, 0.38, 0.04, 0.38, color || '#f8fafc');
+          cyl('ceramic', 0, 0.06, 0, 0.26, 0.02, 0.26, HP.shade(color || '#f8fafc', 0.94));
+        } else if (/topplatesoup/.test(t)) {
+          // Deep Rimmed Ceramic Soup / Pasta Bowl Plate
+          cyl('ceramic', 0, 0.08, 0, 0.44, 0.12, 0.44, color || '#f8fafc');
+          cyl('ceramic', 0, 0.145, 0, 0.30, 0.02, 0.30, HP.shade(color || '#f8fafc', 0.85));
+        } else if (/topplatestack/.test(t)) {
+          // Neat Stack of 4 Ceramic Plates
+          for (let i = 0; i < 4; i++) {
+            cyl('ceramic', 0, 0.04 + i * 0.06, 0, 0.50 - i * 0.02, 0.045, 0.50 - i * 0.02, HP.shade(color || '#f8fafc', 0.95 + i * 0.015));
+          }
+        } else if (/topplateset/.test(t)) {
+          // Full Dining Place Setting (Placemat + Dinner & Salad Plates + Cutlery)
+          box('fabric', 0, 0.02, 0, 0.72, 0.025, 0.52, '#d8cfc0');
+          cyl('ceramic', 0, 0.05, 0, 0.42, 0.035, 0.42, color || '#f8fafc');
+          cyl('ceramic', 0, 0.08, 0, 0.28, 0.03, 0.28, HP.shade(color || '#f8fafc', 0.95));
+          box('metal', -0.27, 0.05, 0, 0.025, 0.02, 0.28, '#c5ccd2', true);
+          box('metal', 0.27, 0.05, 0, 0.025, 0.02, 0.28, '#c5ccd2', true);
 
         } else if (/bookpile|books/.test(t)) {
           const bc = ['#a03a3a', '#4a6b8a', '#718a68'];
@@ -11023,59 +11098,34 @@ F.builder = function (group) {
         cyl('metal', 0, 1.13, -0.29, 0.035, 0.27, 0.035);
         box('metal', 0, 1.25, -0.19, 0.04, 0.035, 0.25);
       } else if (/fridgexl|french.*fridge/.test(t)) {
-        // High-End French-Door Refrigerator (Realistic 36-inch wide profile: width ~42px, depth ~38px, height 52px)
-        // Recessed ventilation plinth
+        // High-End French-Door Refrigerator (Carcass + dark interior; interactive doors in life3d)
         box('dark', 0, 0.025, 0, 0.77, 0.05, 0.68, '#14171a');
-        // Main insulated steel cabinet body (slender, not filling the full 53px grid width!)
         box('metal', 0, 0.52, -0.01, 0.79, 0.94, 0.70, color);
-
-        // Upper French Double Doors (split left & right, upper 60%)
-        box('metal', -0.20, 0.685, 0.355, 0.385, 0.59, 0.035, HP.shade(color, 1.04));
-        box('metal', 0.20, 0.685, 0.355, 0.385, 0.59, 0.035, HP.shade(color, 1.04));
-        // Center vertical gasket seal gap
-        box('dark', 0, 0.685, 0.345, 0.015, 0.59, 0.025, '#191b1f');
-
-        // Vertical slim handles
-        box('metal', -0.04, 0.65, 0.385, 0.018, 0.38, 0.018, '#3a3f47', true);
-        box('metal', 0.04, 0.65, 0.385, 0.018, 0.38, 0.018, '#3a3f47', true);
-
-        // In-door water & ice dispenser on left door
-        box('dark', -0.20, 0.685, 0.365, 0.16, 0.20, 0.025, '#15171a', true);
-        box('glass', -0.20, 0.755, 0.378, 0.12, 0.045, 0.008, '#587a88', true);
-        box('glow', -0.20, 0.760, 0.382, 0.07, 0.012, 0.006, '#7be0d0', true);
-        box('metal', -0.20, 0.645, 0.372, 0.04, 0.070, 0.012, '#85909c', true);
-
-        // Lower pull-out freezer drawer
-        box('metal', 0, 0.210, 0.355, 0.79, 0.30, 0.035, HP.shade(color, 1.02));
-        box('metal', 0, 0.300, 0.385, 0.42, 0.022, 0.018, '#3a3f47', true);
-        // Horizontal shadow reveal gap
-        box('dark', 0, 0.370, 0.345, 0.79, 0.025, 0.025, '#191b1f');
-        // Top hinge cap
+        box('dark', 0, 0.52, 0.33, 0.72, 0.86, 0.02, '#141619');
         box('dark', -0.32, 0.985, 0.30, 0.06, 0.020, 0.06, '#2a2e33', true);
         box('dark', 0.32, 0.985, 0.30, 0.06, 0.020, 0.06, '#2a2e33', true);
       } else if (/fridge|refrigerator/.test(t)) {
-        // Standard Modern Refrigerator (Realistic 30-inch slender profile: width ~34px, depth ~36px, height 52px)
-        // Recessed base plinth
+        // Standard Modern Refrigerator (Carcass + dark interior; interactive doors in life3d)
         box('dark', 0, 0.025, 0, 0.62, 0.05, 0.66, '#14171a');
-        // Main insulated cabinet body (tall and slim!)
         box('metal', 0, 0.52, -0.01, 0.64, 0.94, 0.68, color);
-
-        // Top freezer door (upper 35%)
-        box('metal', 0, 0.795, 0.345, 0.64, 0.35, 0.035, HP.shade(color, 1.04));
-        box('metal', 0.27, 0.760, 0.375, 0.020, 0.18, 0.018, '#3a3f47', true);
-
-        // Main refrigerator door (lower 55%)
-        box('metal', 0, 0.325, 0.345, 0.64, 0.53, 0.035, HP.shade(color, 1.02));
-        box('metal', 0.27, 0.420, 0.375, 0.020, 0.28, 0.018, '#3a3f47', true);
-
-        // Horizontal pocket handle gap
-        box('dark', 0, 0.605, 0.335, 0.64, 0.025, 0.025, '#191b1f');
-        // Top hinge cap
+        box('dark', 0, 0.52, 0.32, 0.58, 0.86, 0.02, '#141619');
         box('dark', 0.26, 0.985, 0.28, 0.06, 0.020, 0.06, '#2a2e33', true);
-      } else if (/stove|cooktop|oven\b/.test(t)) {
-        // Modern Induction/Glass Slide-In Stove & Oven (Clean layer separation, zero z-fighting)
+      } else if (/^oven$/i.test(t)) {
+        // Built-In Double Wall Oven Tower (Carcass + Control Panel; interactive drop-down oven doors in life3d)
+        box('dark', 0, 0.025, 0.02, 0.96, 0.05, 0.90, '#1a1d20');
+        box('metal', 0, 0.51, -0.02, 0.96, 0.92, 0.92, color || '#3a3f47');
+        box('dark', 0, 0.65, 0.44, 0.84, 0.28, 0.02, '#141619'); // upper oven cavity
+        box('dark', 0, 0.27, 0.44, 0.84, 0.28, 0.02, '#141619'); // lower oven cavity
+        box('metal', 0, 0.90, 0.46, 0.96, 0.14, 0.03, '#22262c'); // top control panel
+        box('glow', 0, 0.90, 0.48, 0.18, 0.04, 0.008, '#52e09a', true); // digital clock
+        for (const kx of [-0.34, -0.22, 0.22, 0.34]) {
+          cyl('metal', kx, 0.90, 0.485, 0.035, 0.025, 0.035, '#c4cbd2', true);
+        }
+      } else if (/stove|cooktop/.test(t)) {
+        // Modern Induction/Glass Slide-In Stove & Oven (Carcass + cooktop; interactive oven door in life3d)
         box('dark', 0, 0.035, 0.02, 0.96, 0.07, 0.9, '#1a1d20');
         box('metal', 0, 0.46, -0.02, 0.96, 0.78, 0.92, color);
+        box('dark', 0, 0.48, 0.44, 0.84, 0.46, 0.02, '#141619'); // oven cavity
         box('dark', 0, 0.90, 0, 0.98, 0.04, 0.96, '#181b1e');
         box('metal', 0, 0.89, 0, 1.0, 0.02, 0.98, '#a2abb3');
         box('metal', 0, 0.96, -0.44, 0.98, 0.08, 0.08, '#4a5056');
@@ -11089,27 +11139,28 @@ F.builder = function (group) {
         for (let i = 0; i < 5; i++)
           cyl('metal', -0.36 + i * 0.18, 0.835, 0.495, 0.04, 0.025, 0.04, '#c4cbd2', true);
         box('glow', 0, 0.855, 0.488, 0.12, 0.035, 0.005, '#52e09a', true);
-        box('metal', 0, 0.48, 0.47, 0.96, 0.52, 0.03, color);
-        box('glass', 0, 0.49, 0.486, 0.68, 0.34, 0.01, '#111315');
-        box('metal', 0, 0.70, 0.52, 0.74, 0.03, 0.025, '#cdd4da', true);
-        box('metal', -0.34, 0.70, 0.495, 0.025, 0.025, 0.03, '#a0a8b0', true);
-        box('metal', 0.34, 0.70, 0.495, 0.025, 0.025, 0.03, '#a0a8b0', true);
         box('metal', 0, 0.14, 0.47, 0.96, 0.12, 0.03, color);
         box('dark', 0, 0.185, 0.485, 0.28, 0.015, 0.01, '#1e2124', true);
-
       } else if (/dishwash/.test(t)) {
-        // Modern Integrated Dishwasher
+        // Modern Integrated Dishwasher (Carcass; interactive drop-down door in life3d)
         box('dark', 0, 0.035, 0.02, 0.96, 0.07, 0.9, '#1a1d20');
         box('dark', 0, 0.48, -0.02, 0.96, 0.82, 0.92, '#25292e');
         box('metal', 0, 0.92, 0, 0.98, 0.03, 0.96, '#8b939c');
-        box('metal', 0, 0.47, 0.46, 0.95, 0.79, 0.035, color);
-        box('dark', 0, 0.84, 0.47, 0.93, 0.09, 0.02, '#181a1d');
-        box('glow', -0.28, 0.84, 0.482, 0.08, 0.025, 0.005, '#4fc3f7', true);
-        for (let i = 0; i < 4; i++)
-          box('metal', 0.1 + i * 0.08, 0.84, 0.482, 0.04, 0.02, 0.005, '#8c959e', true);
-        box('metal', 0, 0.74, 0.505, 0.72, 0.03, 0.025, '#cdd4da', true);
-        box('metal', -0.32, 0.74, 0.48, 0.025, 0.025, 0.03, '#9ca4ac', true);
-        box('metal', 0.32, 0.74, 0.48, 0.025, 0.025, 0.03, '#9ca4ac', true);
+        box('dark', 0, 0.47, 0.44, 0.86, 0.72, 0.02, '#141619');
+      } else if (/ceilingshelf/.test(t)) {
+        // Suspended Ceiling Kitchen Rack & Shelves (hangs from y=1.0 down to y=0.66, walkable underneath)
+        for (const rx of [-0.42, 0.42]) for (const rz of [-0.32, 0.32]) {
+          cyl('dark', rx, 0.84, rz, 0.025, 0.34, 0.025, '#1e293b', true); // suspension rods
+        }
+        box('wood', 0, 0.83, 0, 0.94, 0.025, 0.74, color || '#9a774f'); // upper shelf
+        box('wood', 0, 0.67, 0, 0.94, 0.025, 0.74, color || '#9a774f'); // lower shelf
+        box('dark', 0, 0.65, 0, 0.92, 0.018, 0.72, '#1e293b');           // perimeter pot rail
+        for (let i = -2; i <= 2; i++) {
+          cyl('ceramic', i * 0.16, 0.88, 0, 0.09, 0.08, 0.14, '#f8fafc'); // stacked bowls on upper shelf
+        }
+        for (const px of [-0.28, 0.28]) {
+          cyl('metal', px, 0.73, 0, 0.12, 0.10, 0.20, '#c9a44e'); // copper cookware on lower shelf
+        }
       } else if (/rangehood|extractor|cookerhood/.test(t)) {
         // Modern Stainless Range Hood (suspended canopy + chimney duct + cooktop light)
         // Canopy bottom hangs at y=0.68 (~49px high, well above eye level and stove)
@@ -11320,43 +11371,25 @@ F.builder = function (group) {
         box('metal', -0.05, 0.46, -0.265, 0.015, 0.12, 0.015, '#c9a44e');
         box('metal', 0.05, 0.46, -0.265, 0.015, 0.12, 0.015, '#c9a44e');
       } else if (/counter3|counterlong/.test(t)) {
-        // Modern Minimal Counter Long (3 bays: 3-drawer stack + 2 double cabinets)
+        // Modern Minimal Counter Long (Carcass; interactive drawers & doors in life3d)
         box('dark', 0, 0.035, 0.04, 0.98, 0.07, 0.88, '#1e2226');
         box('wood', 0, 0.48, 0, 0.98, 0.82, 0.92, color);
+        box('dark', 0, 0.48, 0.44, 0.92, 0.76, 0.02, '#141619');
         box('ceramic', 0, 0.935, 0.01, 0.995, 0.07, 0.98, '#fafaf8');
         box('dark', 0, 0.885, 0.455, 0.98, 0.03, 0.03, '#22252a');
-        box('wood', -0.325, 0.77, 0.465, 0.31, 0.18, 0.025, color);
-        box('wood', -0.325, 0.52, 0.465, 0.31, 0.26, 0.025, color);
-        box('wood', -0.325, 0.23, 0.465, 0.31, 0.26, 0.025, color);
-        box('metal', -0.325, 0.85, 0.475, 0.22, 0.015, 0.015, '#c5ccd2', true);
-        box('metal', -0.325, 0.64, 0.475, 0.22, 0.015, 0.015, '#c5ccd2', true);
-        box('metal', -0.325, 0.35, 0.475, 0.22, 0.015, 0.015, '#c5ccd2', true);
-        for (const bx of [-0.08, 0.08, 0.245, 0.405]) {
-          box('wood', bx, 0.48, 0.465, 0.155, 0.77, 0.025, color);
-          box('metal', bx > 0 ? (bx === 0.08 ? 0.02 : 0.46) : -0.02, 0.84, 0.475, 0.015, 0.12, 0.015, '#c5ccd2', true);
-        }
       } else if (/counter/.test(t)) {
-        // Modern Minimal Counter (2 bays: cutlery drawers + lower cabinets)
+        // Modern Minimal Counter (Carcass; interactive drawers & doors in life3d)
         box('dark', 0, 0.035, 0.04, 0.96, 0.07, 0.88, '#1e2226');
         box('wood', 0, 0.48, 0, 0.96, 0.82, 0.92, color);
+        box('dark', 0, 0.48, 0.44, 0.90, 0.76, 0.02, '#141619');
         box('ceramic', 0, 0.935, 0.01, 0.99, 0.07, 0.98, '#fafaf8');
         box('dark', 0, 0.885, 0.455, 0.96, 0.03, 0.03, '#22252a');
-        for (const sx of [-0.24, 0.24]) {
-          box('wood', sx, 0.75, 0.465, 0.465, 0.22, 0.025, color);
-          box('metal', sx, 0.855, 0.475, 0.32, 0.015, 0.015, '#c5ccd2', true);
-          box('wood', sx, 0.35, 0.465, 0.465, 0.51, 0.025, color);
-          box('metal', sx, 0.595, 0.475, 0.32, 0.015, 0.015, '#c5ccd2', true);
-        }
       } else if (/pantry/.test(t)) {
-        // Tall Modern Pantry Cabinet (full height + vertical architectural handles)
+        // Tall Modern Pantry Cabinet (Carcass; interactive double doors in life3d)
         box('dark', 0, 0.025, 0.02, 0.96, 0.05, 0.9, '#1a1d20');
         box('wood', 0, 0.51, -0.02, 0.96, 0.92, 0.92, color);
+        box('dark', 0, 0.51, 0.42, 0.88, 0.86, 0.02, '#141619');
         box('wood', 0, 0.985, 0, 0.98, 0.03, 0.94, HP.shade(color, 0.92));
-        box('wood', -0.24, 0.505, 0.46, 0.46, 0.90, 0.025, color);
-        box('wood', 0.24, 0.505, 0.46, 0.46, 0.90, 0.025, color);
-        box('dark', 0, 0.505, 0.445, 0.02, 0.90, 0.02, '#1e2124');
-        box('metal', -0.05, 0.50, 0.49, 0.02, 0.32, 0.02, '#3a3f47', true);
-        box('metal', 0.05, 0.50, 0.49, 0.02, 0.32, 0.02, '#3a3f47', true);
       } else if (/kitcart|kitchencart/.test(t)) {
         // Mobile Kitchen Cart (solid butcher block + legs with casters + towel rail)
         for (const cx of [-0.40, 0.40]) for (const cz of [-0.36, 0.36]) {

@@ -751,6 +751,59 @@ function topDeco(kind) {
       g.bezierCurveTo(cx, cy + H * 0.2, cx + W * 0.28, cy + H * 0.1, cx + W * 0.18, cy + H * 0.3);
       g.stroke();
       g.fillStyle = '#3a3f47'; g.fillRect(cx - W * 0.2, cy + H * 0.32, W * 0.4, 4);
+    } else if (kind === 'spoon') {
+      p.box(g, cx - W * 0.22, cy - H * 0.24, W * 0.44, H * 0.48, 4, '#e8e2d6');
+      for (const ox of [-0.08, 0.08]) {
+        g.strokeStyle = c; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(cx + ox * W, cy + H * 0.16); g.lineTo(cx + ox * W, cy - H * 0.06); g.stroke();
+        g.fillStyle = c; g.beginPath(); g.ellipse(cx + ox * W, cy - H * 0.12, 3.2, 4.8, 0, 0, 7); g.fill();
+      }
+    } else if (kind === 'fork') {
+      p.box(g, cx - W * 0.22, cy - H * 0.24, W * 0.44, H * 0.48, 4, '#e8e2d6');
+      for (const ox of [-0.08, 0.08]) {
+        g.strokeStyle = c; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(cx + ox * W, cy + H * 0.16); g.lineTo(cx + ox * W, cy - H * 0.04); g.stroke();
+        for (const tx of [-2, 0, 2]) {
+          g.beginPath(); g.moveTo(cx + ox * W + tx, cy - H * 0.04); g.lineTo(cx + ox * W + tx, cy - H * 0.16); g.stroke();
+        }
+      }
+    } else if (kind === 'knife') {
+      p.box(g, cx - W * 0.22, cy - H * 0.24, W * 0.44, H * 0.48, 4, '#e8e2d6');
+      for (const ox of [-0.08, 0.08]) {
+        g.strokeStyle = '#3a3f47'; g.lineWidth = 2.5;
+        g.beginPath(); g.moveTo(cx + ox * W, cy + H * 0.16); g.lineTo(cx + ox * W, cy + H * 0.02); g.stroke();
+        g.fillStyle = c; g.fillRect(cx + ox * W - 1.5, cy - H * 0.16, 3, H * 0.18);
+      }
+    } else if (kind === 'platedinner') {
+      g.beginPath(); g.arc(cx, cy, W * 0.34, 0, 7);
+      g.fillStyle = c; g.fill(); g.strokeStyle = HP.shade(c, 0.72); g.lineWidth = 1.5; g.stroke();
+      g.beginPath(); g.arc(cx, cy, W * 0.22, 0, 7);
+      g.strokeStyle = HP.shade(c, 0.85); g.lineWidth = 1; g.stroke();
+    } else if (kind === 'platesalad') {
+      g.beginPath(); g.arc(cx, cy, W * 0.24, 0, 7);
+      g.fillStyle = c; g.fill(); g.strokeStyle = HP.shade(c, 0.72); g.lineWidth = 1.5; g.stroke();
+      g.beginPath(); g.arc(cx, cy, W * 0.15, 0, 7);
+      g.strokeStyle = HP.shade(c, 0.85); g.lineWidth = 1; g.stroke();
+    } else if (kind === 'platesoup') {
+      g.beginPath(); g.arc(cx, cy, W * 0.28, 0, 7);
+      g.fillStyle = c; g.fill(); g.strokeStyle = HP.shade(c, 0.7); g.lineWidth = 1.5; g.stroke();
+      g.beginPath(); g.arc(cx, cy, W * 0.17, 0, 7);
+      g.fillStyle = HP.shade(c, 0.88); g.fill();
+    } else if (kind === 'platestack') {
+      for (let i = 0; i < 3; i++) {
+        g.beginPath(); g.arc(cx + i * 1.5, cy - i * 1.5, W * (0.31 - i * 0.02), 0, 7);
+        g.fillStyle = HP.shade(c, 0.94 + i * 0.03); g.fill();
+        g.strokeStyle = HP.shade(c, 0.7); g.lineWidth = 1.2; g.stroke();
+      }
+    } else if (kind === 'plateset') {
+      p.box(g, cx - W * 0.38, cy - H * 0.28, W * 0.76, H * 0.56, 3, '#d8cfc0');
+      g.beginPath(); g.arc(cx, cy, W * 0.22, 0, 7);
+      g.fillStyle = c; g.fill(); g.strokeStyle = HP.shade(c, 0.72); g.lineWidth = 1.2; g.stroke();
+      g.beginPath(); g.arc(cx, cy, W * 0.14, 0, 7);
+      g.fillStyle = HP.shade(c, 0.96); g.fill(); g.stroke();
+      g.strokeStyle = '#9aa3ad'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(cx - W * 0.28, cy - H * 0.14); g.lineTo(cx - W * 0.28, cy + H * 0.14); g.stroke();
+      g.beginPath(); g.moveTo(cx + W * 0.28, cy - H * 0.14); g.lineTo(cx + W * 0.28, cy + H * 0.14); g.stroke();
     } else {                                                          // incense
       p.box(g, cx - W * 0.3, cy + H * 0.15, W * 0.6, H * 0.12, 3, '#8a6844');
       g.strokeStyle = '#c9a44e'; g.lineWidth = 2;
@@ -1295,6 +1348,14 @@ HP.CATALOG = [
   { id: 'counter', name: 'Counter', cat: 'Kitchen', w: 2, h: 1, colors: ['#c8bfae', '#8b93a0', '#6e5844'], draw: kitchenUnit('plain') },
   { id: 'counter3', name: 'Counter Long', cat: 'Kitchen', w: 3, h: 1, colors: ['#c8bfae', '#8b93a0', '#6e5844'], draw: kitchenUnit('plain') },
   { id: 'stove', name: 'Stove', cat: 'Kitchen', w: 2, h: 1, colors: ['#c8bfae', '#8b93a0', '#6e5844'], draw: kitchenUnit('stove') },
+  { id: 'oven', name: 'Double Wall Oven', cat: 'Kitchen', w: 2, h: 1, colors: ['#3a3f47', '#c8ced4', '#1f2328'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.box(g, 2, 2, W - 4, H - 4, 3, c);
+      p.box(g, 6, 4, W - 12, H * 0.22, 2, '#1c2026');
+      g.fillStyle = '#52e09a'; g.fillRect(W * 0.42, H * 0.11, W * 0.16, 3);
+      p.box(g, 6, H * 0.62, W - 12, 4, 1, '#cdd4da');
+    } },
   { id: 'ksink', name: 'Sink', cat: 'Kitchen', w: 2, h: 1, colors: ['#c8bfae', '#8b93a0', '#6e5844'], draw: kitchenUnit('sink') },
   { id: 'fridge', name: 'Fridge', cat: 'Kitchen', w: 2, h: 2, colors: ['#c8bfae', '#8b93a0', '#dfe5ea'], draw: kitchenUnit('fridge') },
   { id: 'dishwash', name: 'Dishwasher', cat: 'Kitchen', w: 1, h: 1, colors: ['#c8bfae', '#8b93a0', '#6e5844'], draw: kitchenUnit('dish') },
@@ -5147,6 +5208,14 @@ HP.CATALOG = [
   { id: 'topalarm', name: 'Alarm Clock', cat: 'Decor', brand: 'Nordvik', w: 1, h: 1, onTop: true, colors: ['#e8c832', '#3a3f47', '#e8a0b8', '#a8c8d8'], draw: topDeco('alarm') },
   { id: 'topknot', name: 'Knot Sculpture', cat: 'Decor', brand: 'Aria', w: 1, h: 1, onTop: true, colors: ['#c9a44e', '#3a3f47', '#8b939c', '#a06558'], draw: topDeco('knot') },
   { id: 'topincense', name: 'Incense Holder', cat: 'Decor', brand: 'Aria', w: 1, h: 1, onTop: true, colors: ['#8a6844', '#3a3f47'], draw: topDeco('incense') },
+  { id: 'topspoon', name: 'Spoons', cat: 'Dining', brand: 'Nordvik', w: 1, h: 1, onTop: true, colors: ['#c5ccd2', '#c9a44e', '#3a3f47'], draw: topDeco('spoon') },
+  { id: 'topfork', name: 'Forks', cat: 'Dining', brand: 'Nordvik', w: 1, h: 1, onTop: true, colors: ['#c5ccd2', '#c9a44e', '#3a3f47'], draw: topDeco('fork') },
+  { id: 'topknife', name: 'Knives', cat: 'Dining', brand: 'Nordvik', w: 1, h: 1, onTop: true, colors: ['#c5ccd2', '#c9a44e', '#3a3f47'], draw: topDeco('knife') },
+  { id: 'topplatedinner', name: 'Dinner Plate', cat: 'Dining', brand: 'CasaModa', w: 1, h: 1, onTop: true, colors: ['#f8fafc', '#e8e2d6', '#3a3f47', '#a8c8d8'], draw: topDeco('platedinner') },
+  { id: 'topplatesalad', name: 'Salad Plate', cat: 'Dining', brand: 'CasaModa', w: 1, h: 1, onTop: true, colors: ['#f8fafc', '#e8e2d6', '#3a3f47', '#a8c8d8'], draw: topDeco('platesalad') },
+  { id: 'topplatesoup', name: 'Soup Bowl Plate', cat: 'Dining', brand: 'CasaModa', w: 1, h: 1, onTop: true, colors: ['#f8fafc', '#e8e2d6', '#3a3f47', '#a8c8d8'], draw: topDeco('platesoup') },
+  { id: 'topplatestack', name: 'Plate Stack', cat: 'Dining', brand: 'CasaModa', w: 1, h: 1, onTop: true, colors: ['#f8fafc', '#e8e2d6', '#3a3f47', '#a8c8d8'], draw: topDeco('platestack') },
+  { id: 'topplateset', name: 'Place Setting', cat: 'Dining', brand: 'CasaModa', w: 1, h: 1, onTop: true, colors: ['#f8fafc', '#e8e2d6', '#3a3f47'], draw: topDeco('plateset') },
 
   /* ---------------- DECOR — floor pieces ---------------- */
   { id: 'flbasket', name: 'Blanket Basket', cat: 'Decor', brand: 'TerraHome', w: 1, h: 1, colors: ['#c9b48f', '#a89885', '#8f8578', '#6b4f33'], draw: floorDeco('basket') },
@@ -6028,6 +6097,19 @@ HP.CATALOG = [
       g.fillStyle = '#4a6b8a'; g.fillRect(W * 0.6, H * 0.44, W * 0.1, H * 0.1);    // book 2
       g.fillStyle = '#8fb8a0'; g.beginPath(); g.arc(W * 0.4, H * 0.8, 4, 0, 7); g.fill();  // small plant
     } },
+  { id: 'ceilingshelf', name: 'Ceiling Shelf', cat: 'Kitchen', brand: 'Nordvik', w: 2, h: 1, walkable: true, ceilingShelf: true, colors: ['#9a774f', '#3a3f47', '#c9a44e', '#6b4f33'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      g.save(); g.globalAlpha = 0.82;
+      p.wood(g, W * 0.08, H * 0.22, W * 0.84, H * 0.56, c);
+      g.strokeStyle = '#1e293b'; g.lineWidth = 2;
+      g.strokeRect(W * 0.08, H * 0.22, W * 0.84, H * 0.56);
+      for (const rx of [0.14, 0.86]) {
+        g.fillStyle = '#1e293b'; g.beginPath(); g.arc(W * rx, H * 0.32, 2.5, 0, 7); g.fill();
+        g.beginPath(); g.arc(W * rx, H * 0.68, 2.5, 0, 7); g.fill();
+      }
+      g.restore();
+    } },
   { id: 'sconce', name: 'Wall Sconce', cat: 'Decor', brand: 'Lumia', w: 1, h: 1, hangs: true, colors: ['#3a3f47', '#c9a44e', '#8b939c'],
     draw(g, W, H, v) {
       const p = P(), c = this.colors[v];
@@ -6039,6 +6121,49 @@ HP.CATALOG = [
       g.fillStyle = gr; g.fillRect(W * 0.2, H * 0.42, W * 0.6, H * 0.5);           // glow
       g.fillStyle = '#ffe9b0'; g.beginPath(); g.arc(W * 0.5, H * 0.66, 7, 0, 7); g.fill(); // shade
       g.strokeStyle = HP.shade(c, 0.8); g.lineWidth = 1.5; g.stroke();
+    } },
+  { id: 'sconcebar', name: 'Linear Bar Sconce', cat: 'Decor', brand: 'Lumia', w: 1, h: 1, hangs: true, colors: ['#3a3f47', '#c9a44e', '#8b939c'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.box(g, W * 0.22, H * 0.32, W * 0.56, H * 0.14, 2, c);
+      p.box(g, W * 0.18, H * 0.46, W * 0.64, H * 0.14, 3, '#fff3cf');
+    } },
+  { id: 'sconceshade', name: 'Brass Shade Sconce', cat: 'Decor', brand: 'Lumia', w: 1, h: 1, hangs: true, colors: ['#c9a44e', '#3a3f47', '#8b939c'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.box(g, W * 0.4, H * 0.2, W * 0.2, H * 0.24, 2, c);
+      g.fillStyle = '#f5efe0'; g.beginPath();
+      g.moveTo(W * 0.34, H * 0.52); g.lineTo(W * 0.66, H * 0.52);
+      g.lineTo(W * 0.72, H * 0.74); g.lineTo(W * 0.28, H * 0.74); g.closePath(); g.fill();
+    } },
+  { id: 'sconcearm', name: 'Swing-Arm Wall Lamp', cat: 'Decor', brand: 'Lumia', w: 1, h: 1, hangs: true, colors: ['#3a3f47', '#c9a44e', '#8b939c'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.box(g, W * 0.42, H * 0.2, W * 0.16, H * 0.22, 2, c);
+      g.strokeStyle = c; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(W * 0.5, H * 0.42); g.lineTo(W * 0.64, H * 0.58); g.lineTo(W * 0.5, H * 0.7); g.stroke();
+      g.fillStyle = '#ffe9b0'; g.beginPath(); g.arc(W * 0.5, H * 0.72, 6, 0, 7); g.fill();
+    } },
+  { id: 'sconcepic', name: 'Picture Gallery Light', cat: 'Decor', brand: 'Lumia', w: 1, h: 1, hangs: true, colors: ['#c9a44e', '#3a3f47', '#8b939c'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.box(g, W * 0.36, H * 0.22, W * 0.28, H * 0.14, 2, c);
+      p.box(g, W * 0.14, H * 0.48, W * 0.72, H * 0.14, 3, c);
+      g.fillStyle = '#fff3cf'; g.fillRect(W * 0.18, H * 0.56, W * 0.64, H * 0.08);
+    } },
+  { id: 'sconcecyl', name: 'Up/Down Cylinder Sconce', cat: 'Decor', brand: 'Lumia', w: 1, h: 1, hangs: true, colors: ['#3a3f47', '#e8eaec', '#c9a44e'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.box(g, W * 0.42, H * 0.24, W * 0.16, H * 0.2, 2, c);
+      p.box(g, W * 0.36, H * 0.44, W * 0.28, H * 0.28, 4, c);
+      g.fillStyle = '#ffe9b0'; g.beginPath(); g.arc(W * 0.5, H * 0.58, 4, 0, 7); g.fill();
+    } },
+  { id: 'sconcelantern', name: 'Outdoor Wall Lantern', cat: 'Decor', brand: 'Lumia', w: 1, h: 1, hangs: true, colors: ['#2b3036', '#c9a44e', '#6b4f33'],
+    draw(g, W, H, v) {
+      const p = P(), c = this.colors[v];
+      p.box(g, W * 0.42, H * 0.2, W * 0.16, H * 0.24, 2, c);
+      p.box(g, W * 0.32, H * 0.46, W * 0.36, H * 0.32, 2, c);
+      g.fillStyle = '#ffe29a'; g.fillRect(W * 0.37, H * 0.51, W * 0.26, H * 0.22);
     } },
   { id: 'acsplit', name: 'AC Split Unit', cat: 'Office', brand: 'VoltEdge', w: 2, h: 1, hangs: true, colors: ['#e8eaec', '#dfe5ea', '#c9ced4'],
     draw(g, W, H, v) {
@@ -6072,7 +6197,7 @@ const ROOM_GROUPS = [
     ['Chandeliers & Pendants', ['chandeliersputnik', 'chandelierrglobe', 'chandeliercrystal', 'cascadestd', 'cascadetall', 'pendantcage']],
     ['Floor Lamps', ['floorlamp', 'lamparc', 'lamptripod', 'lamptorch', 'fllantern']],
     ['Table & Accent Lamps', ['lamptable', 'lampbanker', 'lampmush', 'lamppaper', 'lampcandle', 'nightlight']],
-    ['Wall Lights & Switches', ['sconce', 'artneon', 'wallswitch']],
+    ['Wall Lights & Switches', ['sconce', 'sconcebar', 'sconceshade', 'sconcearm', 'sconcepic', 'sconcecyl', 'sconcelantern', 'artneon', 'wallswitch']],
     ['Outdoor Lights', ['lamppost', 'pathlight']],
   ]],
   ['Living', [
@@ -6105,9 +6230,10 @@ const ROOM_GROUPS = [
     ['Sideboards & Wine', ['buffet', 'china', 'winecab', 'flwinerack']],
   ]],
   ['Kitchen', [
-    ['Counters & Cabinets', ['counter', 'counter3', 'island', 'kitcart', 'pantry', 'wallcab']],
-    ['Major Appliances', ['fridge', 'fridgeXL', 'stove', 'rangehood', 'ksink', 'dishwash', 'trashbin']],
+    ['Counters & Cabinets', ['counter', 'counter3', 'island', 'kitcart', 'pantry', 'wallcab', 'ceilingshelf']],
+    ['Major Appliances', ['fridge', 'fridgeXL', 'stove', 'oven', 'rangehood', 'ksink', 'dishwash', 'trashbin']],
     ['Countertop Appliances', ['microwave', 'coffeemach', 'toaster', 'kettle', 'blender', 'airfryer', 'mixer', 'ricecooker']],
+    ['Tableware & Cutlery', ['topplatedinner', 'topplatesalad', 'topplatesoup', 'topplatestack', 'topplateset', 'topspoon', 'topfork', 'topknife']],
   ]],
   ['Bedroom', [
     ['Beds', ['bedSingle', 'bedDouble', 'bedQueen', 'bedKing', 'canopy', 'daybed', 'bunkbed', 'crib']],
@@ -6150,7 +6276,7 @@ const ROOM_GROUPS = [
     ['Rugs & Mats', ['rugA', 'rugRound', 'runner', 'doormat', 'rugshag', 'rugpersian', 'rugjute', 'ruggeo', 'rughide', 'rugbraid', 'rugplay']],
     ['Wall Art & Mirrors', ['wallart', 'artabstract', 'artgeo', 'artland', 'artbotan', 'artline', 'arttriptych', 'artphoto', 'tapestry', 'floormirror', 'mirsun', 'miroval', 'mirarch', 'mirwavy']],
     ['Clocks & Screens', ['clkround', 'clkroman', 'clock', 'clkgrand', 'shoji']],
-    ['Tabletop Decor', ['topvase', 'topcandles', 'topbooks', 'topbowl', 'topterra', 'topdiffuser', 'topframe', 'topsucculent', 'topalarm', 'topknot', 'topincense']],
+    ['Tabletop Decor', ['topvase', 'topcandles', 'topbooks', 'topbowl', 'topterra', 'topdiffuser', 'topframe', 'topsucculent', 'topalarm', 'topknot', 'topincense', 'topplatedinner', 'topplatesalad', 'topplatesoup', 'topplatestack', 'topplateset', 'topspoon', 'topfork', 'topknife']],
     ['Floor Accents & Statues', ['vase', 'flvase', 'flbasket', 'fllogbasket', 'flmagrack', 'flcrate', 'flspeaker', 'statue', 'stbust', 'stcolumn', 'stceramic', 'stfount', 'aquarium']],
   ]],
   ['Outdoor', [
@@ -6199,7 +6325,7 @@ const TYPE_GROUPS = [
     ['Counters & Vanities', ['counter', 'counter3', 'island', 'kitcart', 'vanity', 'changetable']],
   ]],
   ['Storage & Shelving', [
-    ['Bookcases & Shelves', ['bookshelf', 'bookcase', 'cornershelf', 'wallshelf', 'shelfunit', 'growshelf', 'flplantstand', 'flmagrack', 'flcrate']],
+    ['Bookcases & Shelves', ['bookshelf', 'bookcase', 'cornershelf', 'wallshelf', 'ceilingshelf', 'shelfunit', 'growshelf', 'flplantstand', 'flmagrack', 'flcrate']],
     ['Cabinets & Sideboards', ['credenza', 'buffet', 'china', 'winecab', 'flwinerack', 'pantry', 'wallcab', 'filecab', 'linen', 'mirrorcab', 'safe', 'trashbin', 'wbins']],
     ['Wardrobes & Dressers', ['wardrobe', 'wardrobeBig', 'dresser', 'nightstand', 'hamper', 'laundrybasket']],
     ['Entryway & Garage Storage', ['halltree', 'coatrack', 'coathooks', 'shoecab', 'umbstand', 'toybox', 'toolchest', 'pegboard']],
@@ -6208,7 +6334,7 @@ const TYPE_GROUPS = [
     ['Chandeliers & Pendants', ['chandeliersputnik', 'chandelierrglobe', 'chandeliercrystal', 'cascadestd', 'cascadetall', 'pendantcage']],
     ['Floor Lamps', ['floorlamp', 'lamparc', 'lamptripod', 'lamptorch', 'fllantern']],
     ['Table & Accent Lamps', ['lamptable', 'lampbanker', 'lampmush', 'lamppaper', 'lampcandle', 'nightlight']],
-    ['Wall Lights & Switches', ['sconce', 'artneon', 'wallswitch']],
+    ['Wall Lights & Switches', ['sconce', 'sconcebar', 'sconceshade', 'sconcearm', 'sconcepic', 'sconcecyl', 'sconcelantern', 'artneon', 'wallswitch']],
     ['Outdoor Lights', ['lamppost', 'pathlight']],
   ]],
   ['Rugs & Textiles', [
@@ -6228,12 +6354,12 @@ const TYPE_GROUPS = [
     ['Greenhouse & Gardening', ['greenhouse', 'greenhouse_grand', 'tomato', 'veggie', 'seedlings', 'compost', 'rainbarrel', 'mower', 'wheelbarrow', 'birdbath', 'birdhouse', 'birdfeeder', 'sundial', 'gnome', 'scarecrow']],
   ]],
   ['Decor & Pets', [
-    ['Tabletop Decor', ['topvase', 'topcandles', 'topbooks', 'topbowl', 'topterra', 'topdiffuser', 'topframe', 'topsucculent', 'topalarm', 'topknot', 'topincense']],
+    ['Tabletop Decor', ['topvase', 'topcandles', 'topbooks', 'topbowl', 'topterra', 'topdiffuser', 'topframe', 'topsucculent', 'topalarm', 'topknot', 'topincense', 'topplatedinner', 'topplatesalad', 'topplatesoup', 'topplatestack', 'topplateset', 'topspoon', 'topfork', 'topknife']],
     ['Floor Accents & Statues', ['vase', 'flvase', 'flbasket', 'fllogbasket', 'statue', 'stbust', 'stcolumn', 'stceramic', 'stfount', 'aquarium', 'globe', 'telescope']],
     ['Pets & Yard Animals', ['petbed', 'cattree', 'flscratch', 'fldogbowl', 'litterbox', 'birdcage', 'hamster', 'doghouse', 'rabbithutch', 'chickencoop', 'beehive']],
   ]],
   ['Appliances & Tech', [
-    ['Kitchen Appliances', ['fridge', 'fridgeXL', 'freezer', 'stove', 'rangehood', 'ksink', 'dishwash', 'microwave', 'coffeemach', 'toaster', 'kettle', 'blender', 'airfryer', 'mixer', 'ricecooker']],
+    ['Kitchen Appliances', ['fridge', 'fridgeXL', 'freezer', 'stove', 'oven', 'rangehood', 'ksink', 'dishwash', 'microwave', 'coffeemach', 'toaster', 'kettle', 'blender', 'airfryer', 'mixer', 'ricecooker']],
     ['TV, Audio & Cinema', ['tvstand', 'tvwall', 'walltv', 'projscreen', 'hifi', 'flspeaker', 'jukebox']],
     ['Office Tech & Workshop', ['laptop', 'printer', 'scanner', 'shredder', 'serverrack', 'whiteboard', 'deskorganizer', 'watercooler', 'sewing', 'printer3d']],
     ['Climate, Fireplace & Fans', ['acsplit', 'acwall', 'acportable', 'actower', 'acceiling', 'acwindow', 'acunit', 'ceilingfan', 'fan', 'radiator', 'fireplace', 'woodstove', 'patioheater', 'waterheater']],
@@ -6269,6 +6395,7 @@ const EXTRA_TAGS = [
   [/mir/i, 'mirror glass reflection'],
   [/art|tapestry|wallart/i, 'art painting picture frame wall'],
   [/fridge|stove|oven|dishwash|microwave|toaster|kettle|coffee|blender|airfryer|mixer|ricecooker|rangehood/i, 'appliance kitchen cook'],
+  [/topspoon|topfork|topknife|topplate/i, 'cutlery silverware utensil spoon fork knife plate bowl dish tableware dining'],
   [/bike|bicycle|car|suv|moto|scooter|mower/i, 'vehicle transport ride'],
 ];
 
