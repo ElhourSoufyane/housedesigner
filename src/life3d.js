@@ -22,6 +22,7 @@ let fireflies = null, fireflySeed = null;
 let dog = null;              // the pet
 
 L.interactables = [];
+L.openableRoots = [];
 L.dogState = () => dog && { x: dog.x, z: dog.z, state: dog.state };
 Object.defineProperty(L, 'dog', { get: () => dog, enumerable: true });
 
@@ -643,13 +644,18 @@ function addShoeCabinet(cx, cz, rot, w, dep, h, color, it, baseY) {
   shoeCabinets.push(sc);
 
   const fwd = new THREE.Vector3(0, 0, frontZ + 4).applyEuler(new THREE.Euler(0, -rot * Math.PI / 2, 0));
-  L.interactables.push({
+  const scInteractable = {
     x: cx + fwd.x,
     z: cz + fwd.z,
     y: (baseY || 0) + h * 0.5,
     kind: 'shoecab',
     ref: sc
-  });
+  };
+  for (const p of pivots) {
+    p.userData.interactable = scInteractable;
+    L.openableRoots.push(p);
+  }
+  L.interactables.push(scInteractable);
 }
 
 function resolveItemColor(it, def, fallback) {
@@ -714,13 +720,16 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
     };
     openables.push(op);
     const wp = new THREE.Vector3(lx, ly, lz).applyEuler(new THREE.Euler(0, rotRad, 0));
-    L.interactables.push({
+    const g2 = {
       x: cx + wp.x,
       z: cz + wp.z,
       y: (baseY || 0) + ly,
       kind: 'openable',
       ref: op
-    });
+    };
+    partSpec.pivot.userData.interactable = g2;
+    L.openableRoots.push(partSpec.pivot);
+    L.interactables.push(g2);
     return op;
   };
 
@@ -1330,6 +1339,7 @@ L.build = function (g, entries) {
     screens.length = lampBulbs.length = birds.length = flies.length = shoeCabinets.length = openables.length = 0;
   fireflies = null; fireflySeed = null;
   L.interactables = [];
+  L.openableRoots = [];
   const hi = HP.graphics3d && HP.graphics3d.tier !== 'low';
   const spots = [];
   L.ambience = { water: [], fire: [], fan: [] };

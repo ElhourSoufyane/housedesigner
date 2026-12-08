@@ -962,13 +962,14 @@ function nearestThing() {
 
   const touch = isTouch();
   const minDot = touch ? 0.45 : 0.72;
-  const considerCandidate = (tx, ty, tz, maxDist, constructData, ignoreObj) => {
+  const considerCandidate = (tx, ty, tz, maxDist, constructData, ignoreObj, exactY) => {
     const vx = tx - eyeX, vy = ty - eyeY, vz = tz - eyeZ;
     const dist = Math.hypot(vx, vy, vz);
     if (dist > maxDist || dist < 0.5) return;
     const dot = (vx * fx + vy * fy + vz * fz) / dist;
-    const effDist = Math.hypot(vx, vy * 0.35, vz) || dist;
-    const effDot = (vx * fx + vy * fy * 0.35 + vz * fz) / effDist;
+    const yScale = exactY ? 1.0 : 0.35;
+    const effDist = Math.hypot(vx, vy * yScale, vz) || dist;
+    const effDot = (vx * fx + vy * fy * yScale + vz * fz) / effDist;
     if (effDot < minDot || dot < (touch ? 0.15 : 0.25)) return; // Behind or outside look cone
     if (!isLineOfSightClear(eyeX, eyeY, eyeZ, tx, ty, tz, ignoreObj)) return; // Solid wall blocks sight
     // Crosshair angular alignment dominates (4th power on desktop, quadratic on mobile for touch ease), distance is secondary
@@ -979,10 +980,46 @@ function nearestThing() {
     }
   };
 
-  // 1. Switchable gadgets (lamps, TV, fireplace, clocks)
+  // 0. Exact 3D mesh raycast for openable cabinet doors & drawers (crosshair-accurate)
+  if (HP.life3d && HP.life3d.openableRoots && HP.life3d.openableRoots.length) {
+    const nearbyRoots = [];
+    for (const r of HP.life3d.openableRoots) {
+      if (!r || !r.parent) continue;
+      const dx = r.parent.position.x - eyeX, dz = r.parent.position.z - eyeZ;
+      if (dx * dx + dz * dz < 110 * 110) nearbyRoots.push(r);
+    }
+    if (nearbyRoots.length) {
+      const rc = nearestThing._rc || (nearestThing._rc = new THREE.Raycaster());
+      const ro = nearestThing._ro || (nearestThing._ro = new THREE.Vector3());
+      const rd = nearestThing._rd || (nearestThing._rd = new THREE.Vector3());
+      rc.near = 0.5;
+      rc.far = 62;
+      rc.set(ro.set(eyeX, eyeY, eyeZ), rd.set(fx, fy, fz));
+      const hits = rc.intersectObjects(nearbyRoots, true);
+      for (const hit of hits) {
+        let cur = hit.object;
+        let vis = true;
+        while (cur) {
+          if (!cur.visible) { vis = false; break; }
+          if (cur.userData && cur.userData.interactable) break;
+          cur = cur.parent;
+        }
+        if (!vis || !cur || !cur.userData || !cur.userData.interactable) continue;
+        if (!isLineOfSightClear(eyeX, eyeY, eyeZ, hit.point.x, hit.point.y, hit.point.z)) continue;
+        const gHit = cur.userData.interactable;
+        best = gHit;
+        bestScore = 1.0 / (hit.distance + 4);
+        break;
+      }
+    }
+  }
+
+  // 1. Switchable gadgets (switches, TV, fireplace, clocks; openables fallback when not directly hit)
   for (const g2 of (HP.life3d ? HP.life3d.interactables : [])) {
+    const isOp = g2.kind === 'openable' || g2.kind === 'shoecab';
+    if (isOp && best && (best.kind === 'openable' || best.kind === 'shoecab')) continue;
     const gy = g2.y !== undefined ? g2.y : (groundAt(g2.x, g2.z) + 16);
-    considerCandidate(g2.x, gy, g2.z, 60, () => g2);
+    considerCandidate(g2.x, gy, g2.z, 60, () => g2, null, isOp);
   }
 
   // 2. Seats (chairs, sofas, beds across all levels & interiors)
