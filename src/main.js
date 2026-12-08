@@ -1596,7 +1596,9 @@ function drawOverlays(g) {
     g.fillRect(HP.ghost.x * C, HP.ghost.y * C, w * C, h * C);
     g.strokeStyle = ok ? '#46a35e' : '#d33'; g.lineWidth = 2; g.setLineDash([6, 4]);
     g.strokeRect(HP.ghost.x * C, HP.ghost.y * C, w * C, h * C); g.setLineDash([]);
-    HP.drawItem(g, { type: def.id, x: HP.ghost.x, y: HP.ghost.y, rot: HP.pending.rot, v: HP.pending.v, w: HP.pending.w, h: HP.pending.h }, ok ? 'ghost' : false);
+    const ghostItem = { type: def.id, x: HP.ghost.x, y: HP.ghost.y, rot: HP.pending.rot, v: HP.pending.v, w: HP.pending.w, h: HP.pending.h };
+    if (HP.copyItemProps) HP.copyItemProps(HP.pending, ghostItem);
+    HP.drawItem(g, ghostItem, ok ? 'ghost' : false);
     const dimLabel = (w * 0.5).toFixed(1) + '×' + (h * 0.5).toFixed(1) + 'm';
     g.save();
     g.font = '700 11px "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';

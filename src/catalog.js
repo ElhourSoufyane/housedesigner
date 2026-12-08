@@ -76,17 +76,61 @@ function chairDraw(withBack) {
   };
 }
 
+function cabColors(baseCols) {
+  const out = [...baseCols];
+  const seen = new Set(out.map(c => c.toLowerCase()));
+  if (HP.CABINET_PRESETS) {
+    for (const pr of HP.CABINET_PRESETS) {
+      if (!seen.has(pr.col.toLowerCase())) {
+        seen.add(pr.col.toLowerCase());
+        out.push(pr.col);
+      }
+    }
+  }
+  return out;
+}
+
+function cabDrawCols(def, v, cab) {
+  if (cab) return cab;
+  if (HP.cabinetColors) return HP.cabinetColors({ type: def.id, v }, def);
+  const c = (def.colors && def.colors[v % def.colors.length]) || '#c8bfae';
+  return { box: c, door: c, boxWood: false, doorWood: false, hw: { hex: '#c5ccd2' } };
+}
+
+function drawCabRect(p, g, x, y, w, h, r, col, isWood) {
+  if (isWood) p.wood(g, x, y, w, h, col);
+  else p.box(g, x, y, w, h, r, p.lg(g, x, y, w, h, HP.shade(col, 1.05), HP.shade(col, 0.94)));
+}
+
 function kitchenUnit(kind) {
-  return function (g, W, H, v) {
-    const p = P(), c = this.colors[v];
-    // cabinet + stone countertop
-    p.box(g, 3, 3, W - 6, H - 6, 3, p.lg(g, 3, 3, W - 6, H - 6, '#cfc9bd', '#b7b1a5'));
-    g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = 1;
-    P().RR(g, 5, 5, W - 10, H - 10, 2); g.stroke();
-    // cabinet doors below counter edge
-    g.strokeStyle = HP.shade(c, 0.75);
-    for (let x = 8; x < W - 8; x += 18) {
-      g.beginPath(); g.moveTo(x, H - 14); g.lineTo(x + 12, H - 14); g.stroke();
+  return function (g, W, H, v, mask, cab) {
+    const p = P();
+    const isCab = (kind === 'plain' || kind === 'sink');
+    const cc = isCab ? cabDrawCols(this, v, cab) : null;
+    const c = cc ? cc.door : this.colors[v % this.colors.length];
+    const boxC = cc ? cc.box : c;
+    // cabinet carcass edge + stone countertop
+    if (isCab) {
+      p.box(g, 2, 2, W - 4, H - 4, 3, boxC);
+      p.box(g, 3.5, 3.5, W - 7, H - 9, 2.5, p.lg(g, 3, 3, W - 6, H - 9, '#f1ede4', '#ded8cc'));
+      g.strokeStyle = 'rgba(0,0,0,.14)'; g.lineWidth = 1;
+      P().RR(g, 4.5, 4.5, W - 9, H - 11, 2); g.stroke();
+      // visible front cabinet door / drawer strip so 2D matches 3D door & box colors
+      drawCabRect(p, g, 3, H - 8, W - 6, 5.5, 1.5, c, cc.doorWood);
+      g.strokeStyle = HP.shade(c, 0.65); g.lineWidth = 1;
+      for (let x = 10; x < W - 8; x += 22) {
+        g.beginPath(); g.moveTo(x, H - 8); g.lineTo(x, H - 2.5); g.stroke();
+      }
+      g.fillStyle = cc.hw.hex;
+      for (let x = 14; x < W - 12; x += 22) g.fillRect(x, H - 4.5, 6, 1.6);
+    } else {
+      p.box(g, 3, 3, W - 6, H - 6, 3, p.lg(g, 3, 3, W - 6, H - 6, '#cfc9bd', '#b7b1a5'));
+      g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = 1;
+      P().RR(g, 5, 5, W - 10, H - 10, 2); g.stroke();
+      g.strokeStyle = HP.shade(c, 0.75);
+      for (let x = 8; x < W - 8; x += 18) {
+        g.beginPath(); g.moveTo(x, H - 14); g.lineTo(x + 12, H - 14); g.stroke();
+      }
     }
     if (kind === 'stove') {
       g.fillStyle = '#2c2f33';
@@ -1345,8 +1389,8 @@ HP.CATALOG = [
     } },
 
   /* ---------------- KITCHEN & DINING ---------------- */
-  { id: 'counter', name: 'Counter', cat: 'Kitchen', w: 2, h: 1, colors: ['#c8bfae', '#8b93a0', '#6e5844'], draw: kitchenUnit('plain') },
-  { id: 'counter3', name: 'Counter Long', cat: 'Kitchen', w: 3, h: 1, colors: ['#c8bfae', '#8b93a0', '#6e5844'], draw: kitchenUnit('plain') },
+  { id: 'counter', name: 'Counter', cat: 'Kitchen', w: 2, h: 1, colors: cabColors(['#c8bfae', '#8b93a0', '#6e5844']), draw: kitchenUnit('plain') },
+  { id: 'counter3', name: 'Counter Long', cat: 'Kitchen', w: 3, h: 1, colors: cabColors(['#c8bfae', '#8b93a0', '#6e5844']), draw: kitchenUnit('plain') },
   { id: 'stove', name: 'Stove', cat: 'Kitchen', w: 2, h: 1, colors: ['#c8bfae', '#8b93a0', '#6e5844'], draw: kitchenUnit('stove') },
   { id: 'oven', name: 'Double Wall Oven', cat: 'Kitchen', w: 2, h: 1, colors: ['#3a3f47', '#c8ced4', '#1f2328'],
     draw(g, W, H, v) {
@@ -1356,7 +1400,7 @@ HP.CATALOG = [
       g.fillStyle = '#52e09a'; g.fillRect(W * 0.42, H * 0.11, W * 0.16, 3);
       p.box(g, 6, H * 0.62, W - 12, 4, 1, '#cdd4da');
     } },
-  { id: 'ksink', name: 'Sink', cat: 'Kitchen', w: 2, h: 1, colors: ['#c8bfae', '#8b93a0', '#6e5844'], draw: kitchenUnit('sink') },
+  { id: 'ksink', name: 'Sink', cat: 'Kitchen', w: 2, h: 1, colors: cabColors(['#c8bfae', '#8b93a0', '#6e5844']), draw: kitchenUnit('sink') },
   { id: 'fridge', name: 'Fridge', cat: 'Kitchen', w: 2, h: 2, colors: ['#c8bfae', '#8b93a0', '#dfe5ea'], draw: kitchenUnit('fridge') },
   { id: 'dishwash', name: 'Dishwasher', cat: 'Kitchen', w: 1, h: 1, colors: ['#c8bfae', '#8b93a0', '#6e5844'], draw: kitchenUnit('dish') },
   { id: 'tableDin', name: 'Dining Table', cat: 'Kitchen', w: 4, h: 2, colors: ['#9a774f', '#5b4a3a', '#d6c9b2'],
@@ -1402,58 +1446,63 @@ HP.CATALOG = [
   { id: 'bedSingle', name: 'Single Bed', cat: 'Bedroom', w: 2, h: 4, colors: ['#7d8fa3', '#a07858', '#8a7ba0'], draw: bedDraw(1) },
   { id: 'bedDouble', name: 'Double Bed', cat: 'Bedroom', w: 3, h: 4, colors: ['#7d8fa3', '#a07858', '#8a7ba0'], draw: bedDraw(2) },
   { id: 'bedQueen', name: 'Queen Bed', cat: 'Bedroom', w: 4, h: 4, colors: ['#7d8fa3', '#a07858', '#8a7ba0'], draw: bedDraw(2) },
-  { id: 'nightstand', name: 'Nightstand', cat: 'Bedroom', w: 1, h: 1, colors: ['#8a6844', '#4a4f57', '#d6c9b2'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 6, 6, W - 12, H - 12, c);
-      g.strokeStyle = HP.shade(c, 0.7); g.lineWidth = 1.5;
+  { id: 'nightstand', name: 'Nightstand', cat: 'Bedroom', w: 1, h: 1, colors: cabColors(['#8a6844', '#4a4f57', '#d6c9b2']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 6, 6, W - 12, H - 12, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 7, H - 10, W - 14, 4, 1, cc.door, cc.doorWood);
+      g.strokeStyle = HP.shade(cc.box, 0.7); g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(8, H / 2); g.lineTo(W - 8, H / 2); g.stroke();
-      g.fillStyle = HP.shade(c, 0.5);
+      g.fillStyle = cc.hw.hex;
       g.beginPath(); g.arc(W / 2, H * 0.32, 3, 0, 7); g.fill();
       g.beginPath(); g.arc(W / 2, H * 0.7, 3, 0, 7); g.fill();
     } },
-  { id: 'wardrobe', name: 'Wardrobe', cat: 'Bedroom', w: 3, h: 1, colors: ['#8a6844', '#5b5f6b', '#c9b896'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 3, 3, W - 6, H - 6, c);
-      g.strokeStyle = HP.shade(c, 0.65); g.lineWidth = 1.5;
+  { id: 'wardrobe', name: 'Wardrobe', cat: 'Bedroom', w: 3, h: 1, colors: cabColors(['#8a6844', '#5b5f6b', '#c9b896']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 3, 3, W - 6, H - 6, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 4, H - 8, W - 8, 5, 1.5, cc.door, cc.doorWood);
+      g.strokeStyle = HP.shade(cc.door, 0.65); g.lineWidth = 1.5;
       for (let i = 1; i < 3; i++) {
-        g.beginPath(); g.moveTo(W * i / 3, 5); g.lineTo(W * i / 3, H - 5); g.stroke();
+        g.beginPath(); g.moveTo(W * i / 3, 5); g.lineTo(W * i / 3, H - 4); g.stroke();
       }
-      g.fillStyle = HP.shade(c, 0.5);
-      [0.32, 0.38, 0.65, 0.71].forEach(f => g.fillRect(W * f, H / 2 - 4, 3, 8));
+      g.fillStyle = cc.hw.hex;
+      [0.32, 0.38, 0.65, 0.71].forEach(f => g.fillRect(W * f, H - 7, 3, 4));
       g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(5, 5, W - 10, 5);
     } },
-  { id: 'wardrobeBig', name: 'Wardrobe XL', cat: 'Bedroom', w: 4, h: 1, colors: ['#8a6844', '#5b5f6b', '#c9b896'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 3, 3, W - 6, H - 6, c);
-      g.strokeStyle = HP.shade(c, 0.65); g.lineWidth = 1.5;
+  { id: 'wardrobeBig', name: 'Wardrobe XL', cat: 'Bedroom', w: 4, h: 1, colors: cabColors(['#8a6844', '#5b5f6b', '#c9b896']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 3, 3, W - 6, H - 6, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 4, H - 8, W - 8, 5, 1.5, cc.door, cc.doorWood);
+      g.strokeStyle = HP.shade(cc.door, 0.65); g.lineWidth = 1.5;
       for (let i = 1; i < 4; i++) {
-        g.beginPath(); g.moveTo(W * i / 4, 5); g.lineTo(W * i / 4, H - 5); g.stroke();
+        g.beginPath(); g.moveTo(W * i / 4, 5); g.lineTo(W * i / 4, H - 4); g.stroke();
       }
-      g.fillStyle = HP.shade(c, 0.5);
-      [0.23, 0.28, 0.48, 0.53, 0.73, 0.78].forEach(f => g.fillRect(W * f, H / 2 - 4, 3, 8));
+      g.fillStyle = cc.hw.hex;
+      [0.23, 0.28, 0.48, 0.53, 0.73, 0.78].forEach(f => g.fillRect(W * f, H - 7, 3, 4));
       g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(5, 5, W - 10, 5);
     } },
-  { id: 'dresser', name: 'Dresser', cat: 'Bedroom', w: 3, h: 1, colors: ['#8a6844', '#7a6a8c', '#d6c9b2'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 3, 3, W - 6, H - 6, c);
-      g.strokeStyle = HP.shade(c, 0.65); g.lineWidth = 1;
+  { id: 'dresser', name: 'Dresser', cat: 'Bedroom', w: 3, h: 1, colors: cabColors(['#8a6844', '#7a6a8c', '#d6c9b2']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 3, 3, W - 6, H - 6, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 4, H - 8, W - 8, 5, 1.5, cc.door, cc.doorWood);
+      g.strokeStyle = HP.shade(cc.door, 0.65); g.lineWidth = 1;
       for (let i = 1; i < 3; i++) {
         g.beginPath(); g.moveTo(W * i / 3 + 4, 7); g.lineTo(W * i / 3 + 4, H - 7); g.stroke();
         g.beginPath(); g.moveTo(W * i / 3 - 4, 7); g.lineTo(W * i / 3 - 4, H - 7); g.stroke();
       }
-      g.fillStyle = HP.shade(c, 0.5);
-      for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(W * (i + 0.5) / 3, H / 2, 3, 0, 7); g.fill(); }
+      g.fillStyle = cc.hw.hex;
+      for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(W * (i + 0.5) / 3, H - 5.5, 2.5, 0, 7); g.fill(); }
     } },
-  { id: 'vanity', name: 'Vanity', cat: 'Bedroom', w: 2, h: 1, colors: ['#d6c9b2', '#8a6844', '#b090a0'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 4, H * 0.3, W - 8, H * 0.66, c);
+  { id: 'vanity', name: 'Vanity', cat: 'Bedroom', w: 2, h: 1, colors: cabColors(['#d6c9b2', '#8a6844', '#b090a0']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 4, H * 0.3, W - 8, H * 0.66, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 5, H - 9, W - 10, 5, 1.5, cc.door, cc.doorWood);
       p.box(g, W * 0.28, 4, W * 0.44, H * 0.3, 3, p.lg(g, 0, 4, 0, H * 0.3, '#e8f0f5', '#a9c0cf')); // mirror
-      g.strokeStyle = HP.shade(c, 0.7);
+      g.strokeStyle = cc.hw.hex;
       P().RR(g, W * 0.28, 4, W * 0.44, H * 0.3, 3); g.stroke();
       g.beginPath(); g.arc(W / 2, H * 0.62, 8, 0, 7); g.fillStyle = '#e8e2d8'; g.fill();
       g.stroke();
@@ -1548,13 +1597,14 @@ HP.CATALOG = [
       g.strokeStyle = HP.shade(c, 0.7); g.lineWidth = 2; g.stroke();
       p.fabric(g, W * 0.3, H * 0.08, W * 0.4, H * 0.2, 4, HP.shade(c, 0.85));   // backrest
     } },
-  { id: 'filecab', name: 'File Cabinet', cat: 'Office', w: 1, h: 1, colors: ['#7c858c', '#5b5f6b', '#a8a294'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.box(g, 6, 4, W - 12, H - 8, 3, p.lg(g, 6, 4, W - 12, H - 8, HP.shade(c, 1.1), HP.shade(c, 0.85)));
-      g.strokeStyle = HP.shade(c, 0.6); g.lineWidth = 1.5;
+  { id: 'filecab', name: 'File Cabinet', cat: 'Office', w: 1, h: 1, colors: cabColors(['#7c858c', '#5b5f6b', '#a8a294']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 6, 4, W - 12, H - 8, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 7, H - 10, W - 14, 5, 1.5, cc.door, cc.doorWood);
+      g.strokeStyle = HP.shade(cc.box, 0.6); g.lineWidth = 1.5;
       for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(8, H * i / 3); g.lineTo(W - 8, H * i / 3); g.stroke(); }
-      g.fillStyle = HP.shade(c, 0.5);
+      g.fillStyle = cc.hw.hex;
       for (let i = 0; i < 3; i++) g.fillRect(W / 2 - 6, H * (i + 0.5) / 3 - 2, 12, 3);
     } },
   { id: 'bookcase', name: 'Bookcase XL', cat: 'Office', w: 4, h: 1, colors: ['#7a5b3f', '#4a4f57', '#a08055'],
@@ -1603,16 +1653,19 @@ HP.CATALOG = [
     } },
 
   /* ---------------- KITCHEN extras ---------------- */
-  { id: 'island', name: 'Kitchen Island', cat: 'Kitchen', w: 3, h: 1, colors: ['#c8bfae', '#8b93a0', '#5d6a5a'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.box(g, 3, 3, W - 6, H - 6, 3, p.lg(g, 3, 3, W - 6, H - 6, '#e2ddd2', '#b7b1a5'));
-      g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 1.5; P().RR(g, 3, 3, W - 6, H - 6, 3); g.stroke();
-      p.box(g, 7, 7, W - 14, H - 14, 2, p.lg(g, 7, 7, W - 14, H - 14, HP.shade(c, 1.1), HP.shade(c, 0.85)));
+  { id: 'island', name: 'Kitchen Island', cat: 'Kitchen', w: 3, h: 1, colors: cabColors(['#c8bfae', '#8b93a0', '#5d6a5a']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      p.box(g, 2, 2, W - 4, H - 4, 3, cc.box);
+      p.box(g, 3.5, 3.5, W - 7, H - 9, 2.5, p.lg(g, 3, 3, W - 6, H - 9, '#f1ede4', '#ded8cc'));
+      g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = 1.2; P().RR(g, 3.5, 3.5, W - 7, H - 9, 2.5); g.stroke();
+      drawCabRect(p, g, 4, H - 8, W - 8, 5.5, 1.5, cc.door, cc.doorWood);
+      g.fillStyle = cc.hw.hex;
+      for (let i = 0; i < 3; i++) g.fillRect(W * (0.2 + i * 0.28), H - 5.5, 8, 1.6);
       g.fillStyle = '#45494e';                                       // cooktop inset
-      g.fillRect(W * 0.6, H * 0.3, W * 0.25, H * 0.4);
+      g.fillRect(W * 0.6, H * 0.26, W * 0.25, H * 0.38);
       g.strokeStyle = '#7c858c';
-      P().RR(g, W * 0.14, H * 0.3, W * 0.2, H * 0.4, 3); g.stroke(); // prep sink
+      P().RR(g, W * 0.14, H * 0.24, W * 0.2, H * 0.4, 3); g.stroke(); // prep sink
     } },
   { id: 'barstool', name: 'Bar Stool', cat: 'Kitchen', w: 1, h: 1, colors: ['#6b4f33', '#3a3f47', '#a06558'],
     draw(g, W, H, v) {
@@ -1754,9 +1807,9 @@ HP.CATALOG = [
       g.fillStyle = '#8fb8a0'; g.fillRect(W * 0.42, H * 0.22, W * 0.16, H * 0.3); // vase
       g.fillStyle = '#5d8a5d'; g.fillRect(W * 0.44, H * 0.1, W * 0.12, H * 0.16); // plant in vase
     } },
-  { id: 'shoecab', name: 'Shoe Cabinet', cat: 'Living', w: 2, h: 1, colors: ['#8a6844', '#454a52', '#d6c9b2'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
+  { id: 'shoecab', name: 'Shoe Cabinet', cat: 'Living', w: 2, h: 1, colors: cabColors(['#8a6844', '#454a52', '#d6c9b2']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab), c = cc.box;
       const cabH = Math.round(H * 0.52);
       const cabY = Math.round((H - cabH) / 2);
       const cabX = 4;
@@ -1773,7 +1826,7 @@ HP.CATALOG = [
       });
 
       // 3. Main cabinet body & beveled top finish
-      p.box(g, cabX, cabY, cabW, cabH, 3, p.lg(g, cabX, cabY, cabW, cabH, HP.shade(c, 1.14), HP.shade(c, 0.86)));
+      drawCabRect(p, g, cabX, cabY, cabW, cabH, 3, c, cc.boxWood);
       g.strokeStyle = HP.shade(c, 0.68); g.lineWidth = 1.2;
       p.RR(g, cabX, cabY, cabW, cabH, 3); g.stroke();
 
@@ -1784,19 +1837,15 @@ HP.CATALOG = [
       g.lineTo(W / 2, cabY + cabH - 2);
       g.stroke();
 
-      // 5. Front drop-down compartment reveal edge
-      g.fillStyle = HP.shade(c, 0.72);
-      p.box(g, cabX + 1, cabY + cabH - 4, cabW - 2, 3, 1, HP.shade(c, 0.76));
+      // 5. Front drop-down compartment reveal edge (door color)
+      drawCabRect(p, g, cabX + 1, cabY + cabH - 4.5, cabW - 2, 3.5, 1, cc.door, cc.doorWood);
 
-      // 6. Brushed satin brass edge pulls on the drop-down compartments
+      // 6. Hardware edge pulls on the drop-down compartments
       const pullW = Math.max(10, Math.round(W * 0.12));
       const leftPullX = Math.round(W * 0.25 - pullW / 2);
       const rightPullX = Math.round(W * 0.75 - pullW / 2);
-      p.box(g, leftPullX, cabY + cabH - 3, pullW, 2, 1, '#c9a44e');
-      p.box(g, rightPullX, cabY + cabH - 3, pullW, 2, 1, '#c9a44e');
-      g.fillStyle = '#fef08a';
-      g.fillRect(leftPullX + 2, cabY + cabH - 3, pullW - 4, 1);
-      g.fillRect(rightPullX + 2, cabY + cabH - 3, pullW - 4, 1);
+      p.box(g, leftPullX, cabY + cabH - 3, pullW, 2, 1, cc.hw.hex);
+      p.box(g, rightPullX, cabY + cabH - 3, pullW, 2, 1, cc.hw.hex);
 
       // 7. Entryway surface styling: ceramic catchall key tray + succulent pot
       // Minimalist oval/rectangular ceramic key dish
@@ -1896,20 +1945,22 @@ HP.CATALOG = [
     } },
 
   /* ---------------- KITCHEN extras 2 ---------------- */
-  { id: 'pantry', name: 'Pantry Cabinet', cat: 'Kitchen', w: 2, h: 1, colors: ['#8a6844', '#454a52', '#d6c9b2'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 4, 3, W - 8, H - 6, c);
-      g.strokeStyle = HP.shade(c, 0.65); g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(W / 2, 5); g.lineTo(W / 2, H - 5); g.stroke();     // double doors
-      g.fillStyle = HP.shade(c, 0.45);
-      g.fillRect(W / 2 - 5, H / 2 - 4, 3, 8); g.fillRect(W / 2 + 2, H / 2 - 4, 3, 8); // handles
+  { id: 'pantry', name: 'Pantry Cabinet', cat: 'Kitchen', w: 2, h: 1, colors: cabColors(['#8a6844', '#454a52', '#d6c9b2']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 4, 3, W - 8, H - 6, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 5, H - 8, W - 10, 5, 1.5, cc.door, cc.doorWood);
+      g.strokeStyle = HP.shade(cc.door, 0.65); g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(W / 2, 5); g.lineTo(W / 2, H - 4); g.stroke();     // double doors
+      g.fillStyle = cc.hw.hex;
+      g.fillRect(W / 2 - 5, H - 7, 3, 4); g.fillRect(W / 2 + 2, H - 7, 3, 4);    // handles
     } },
-  { id: 'kitcart', name: 'Kitchen Cart', cat: 'Kitchen', w: 2, h: 1, colors: ['#9a774f', '#5b5f6b', '#a06558'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 5, 5, W - 10, H - 10, c);
-      g.strokeStyle = HP.shade(c, 0.65); g.lineWidth = 1;
+  { id: 'kitcart', name: 'Kitchen Cart', cat: 'Kitchen', w: 2, h: 1, colors: cabColors(['#9a774f', '#5b5f6b', '#a06558']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 5, 5, W - 10, H - 10, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 6, H - 9, W - 12, 4, 1, cc.door, cc.doorWood);
+      g.strokeStyle = HP.shade(cc.box, 0.65); g.lineWidth = 1;
       g.beginPath(); g.moveTo(8, H * 0.5); g.lineTo(W - 8, H * 0.5); g.stroke(); // shelf
       g.fillStyle = '#e8e2d8'; g.fillRect(W * 0.15, H * 0.15, W * 0.2, H * 0.25); // towels/shelf items
       g.fillStyle = '#8fb8a0'; g.fillRect(W * 0.6, H * 0.15, W * 0.2, H * 0.25);
@@ -1931,21 +1982,22 @@ HP.CATALOG = [
       }
       g.fillStyle = '#8fb8a0'; g.fillRect(W / 2 - 10, H * 0.44, 20, H * 0.12);   // centerpiece
     } },
-  { id: 'buffet', name: 'Sideboard', cat: 'Kitchen', w: 3, h: 1, colors: ['#8a6844', '#4a4f57', '#c9b896'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 4, 4, W - 8, H - 8, c);
-      g.strokeStyle = HP.shade(c, 0.65); g.lineWidth = 1.5;
-      for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(W * i / 3, 6); g.lineTo(W * i / 3, H - 6); g.stroke(); }
-      g.fillStyle = HP.shade(c, 0.5);
-      for (let i = 0; i < 3; i++) g.fillRect(W * (i + 0.5) / 3 - 5, H / 2 - 3, 10, 4);
+  { id: 'buffet', name: 'Sideboard', cat: 'Kitchen', w: 3, h: 1, colors: cabColors(['#8a6844', '#4a4f57', '#c9b896']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 4, 4, W - 8, H - 8, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 5, H - 9, W - 10, 5, 1.5, cc.door, cc.doorWood);
+      g.strokeStyle = HP.shade(cc.door, 0.65); g.lineWidth = 1.5;
+      for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(W * i / 3, 6); g.lineTo(W * i / 3, H - 5); g.stroke(); }
+      g.fillStyle = cc.hw.hex;
+      for (let i = 0; i < 3; i++) g.fillRect(W * (i + 0.5) / 3 - 5, H - 7, 10, 2.5);
       g.fillStyle = '#fff';
       g.beginPath(); g.arc(W * 0.5, H * 0.25, 4, 0, 7); g.fill();                // bowl decor
     } },
-  { id: 'winecab', name: 'Wine Cabinet', cat: 'Kitchen', w: 1, h: 1, colors: ['#6f543c', '#3a3f47', '#8a6844'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 5, 4, W - 10, H - 8, c);
+  { id: 'winecab', name: 'Wine Cabinet', cat: 'Kitchen', w: 1, h: 1, colors: cabColors(['#6f543c', '#3a3f47', '#8a6844']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 5, 4, W - 10, H - 8, 3, cc.box, cc.boxWood);
       g.fillStyle = '#3a2e22';
       for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++)
         g.beginPath(), g.arc(W * (0.32 + i * 0.36), H * (0.3 + j * 0.36), W * 0.11, 0, 7), g.fill();
@@ -2045,10 +2097,11 @@ HP.CATALOG = [
       g.strokeStyle = HP.shade(c, 0.8); g.lineWidth = 2;
       P().RR(g, 9, 11, W - 18, H - 22, 3); g.stroke();
     } },
-  { id: 'linen', name: 'Linen Cabinet', cat: 'Bathroom', w: 1, h: 1, colors: ['#e8ecf0', '#8a6844', '#8b93a0'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 5, 4, W - 10, H - 8, c);
+  { id: 'linen', name: 'Linen Cabinet', cat: 'Bathroom', w: 1, h: 1, colors: cabColors(['#e8ecf0', '#8a6844', '#8b93a0']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 5, 4, W - 10, H - 8, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 6, H - 8, W - 12, 4, 1, cc.door, cc.doorWood);
       const tc = ['#a8c8d8', '#e8d8c8', '#d8e8d8'];
       tc.forEach((t, i) => {                                                     // folded towels
         g.fillStyle = t;
@@ -2709,15 +2762,16 @@ HP.CATALOG = [
         g.beginPath(); g.moveTo(x, H * 0.15); g.lineTo(x, H * 0.62); g.stroke();
       });
     } },
-  { id: 'china', name: 'China Cabinet', cat: 'Kitchen', w: 3, h: 1, colors: ['#8a6844', '#4a4f57', '#d6c9b2'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.wood(g, 3, 3, W - 6, H - 6, c);
-      p.box(g, 7, 7, W - 14, H - 14, 2, p.lg(g, 7, 7, W - 14, H - 14, '#dcebf4', '#9cb8cc')); // glass
-      g.strokeStyle = HP.shade(c, 0.6); g.lineWidth = 1;
-      for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(7 + i * (W - 14) / 3, 7); g.lineTo(7 + i * (W - 14) / 3, H - 7); g.stroke(); }
+  { id: 'china', name: 'China Cabinet', cat: 'Kitchen', w: 3, h: 1, colors: cabColors(['#8a6844', '#4a4f57', '#d6c9b2']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 3, 3, W - 6, H - 6, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 4, H - 8, W - 8, 5, 1.5, cc.door, cc.doorWood);
+      p.box(g, 7, 7, W - 14, H - 15, 2, p.lg(g, 7, 7, W - 14, H - 15, '#dcebf4', '#9cb8cc')); // glass
+      g.strokeStyle = HP.shade(cc.box, 0.6); g.lineWidth = 1;
+      for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(7 + i * (W - 14) / 3, 7); g.lineTo(7 + i * (W - 14) / 3, H - 8); g.stroke(); }
       g.fillStyle = '#eef3f6';
-      for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(W * (0.16 + i * 0.22), H * 0.55, 4, 0, 7); g.fill(); } // plates
+      for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(W * (0.16 + i * 0.22), H * 0.52, 4, 0, 7); g.fill(); } // plates
     } },
 
   /* ---------------- KIDS extras ---------------- */
@@ -3603,12 +3657,12 @@ HP.CATALOG = [
     } },
 
   /* ---------------- KITCHEN extras 3 ---------------- */
-  { id: 'barcounter', name: 'Bar Counter', cat: 'Kitchen', w: 3, h: 1, colors: ['#6f543c', '#3a3f47', '#8b6a4a'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.box(g, 3, 5, W - 6, H * 0.55, 3, p.lg(g, 3, 5, W - 6, H * 0.55, '#3a3028', '#241e18')); // dark front
-      p.wood(g, 3, 3, W - 6, H * 0.5, c);                                          // top overhang
-      g.fillStyle = '#c9a44e';
+  { id: 'barcounter', name: 'Bar Counter', cat: 'Kitchen', w: 3, h: 1, colors: cabColors(['#6f543c', '#3a3f47', '#8b6a4a']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, 3, 5, W - 6, H * 0.55, 3, cc.door, cc.doorWood);
+      p.box(g, 3, 3, W - 6, H * 0.48, 3, p.lg(g, 3, 3, W - 6, H * 0.48, '#f1ede4', '#ded8cc')); // marble top
+      g.fillStyle = cc.hw.hex;
       for (let i = 0; i < 3; i++) g.fillRect(W * (0.2 + i * 0.28), H * 0.12, W * 0.08, H * 0.2); // taps
       g.fillStyle = '#dfe5ea';
       g.beginPath(); g.arc(W * 0.15, H * 0.3, 4, 0, 7); g.fill();
@@ -5571,16 +5625,16 @@ HP.CATALOG = [
       g.fillStyle = '#a03a3a'; g.fillRect(W * 0.55, H * 0.42, W * 0.2, H * 0.16); // book
       g.fillStyle = '#8fa4b0'; g.beginPath(); g.arc(W * 0.82, H * 0.5, 4, 0, 7); g.fill(); // wine glass
     } },
-  { id: 'mirrorcab', name: 'Mirror Cabinet', cat: 'Bathroom', brand: 'Aria', w: 1, h: 1, hangs: true, colors: ['#dfe5ea', '#c9ced4', '#8b939c'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.box(g, 8, 6, W - 16, H - 12, 4, c);
+  { id: 'mirrorcab', name: 'Mirror Cabinet', cat: 'Bathroom', brand: 'Aria', w: 1, h: 1, hangs: true, colors: cabColors(['#dfe5ea', '#c9ced4', '#8b939c']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab), c = cc.box;
+      drawCabRect(p, g, 8, 6, W - 16, H - 12, 4, c, cc.boxWood);
       g.fillStyle = p.lg(g, 12, 10, W - 24, H - 20, '#e8f2f8', '#a8c8d8');        // mirror
       g.fillRect(12, 10, W - 24, H - 20);
       g.strokeStyle = HP.shade(c, 0.6); g.lineWidth = 1.5; P().RR(g, 12, 10, W - 24, H - 20, 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2;                    // glare
       g.beginPath(); g.moveTo(16, H - 12); g.lineTo(W * 0.5, 12); g.stroke();
-      g.fillStyle = '#8b939c'; g.fillRect(W * 0.48, H * 0.48, 4, 4);              // knob
+      g.fillStyle = cc.hw.hex; g.fillRect(W * 0.48, H * 0.48, 4, 4);              // knob
     } },
 
   /* ---------------- HALLWAY ---------------- */
@@ -6011,20 +6065,21 @@ HP.CATALOG = [
         }
       });
     } },
-  { id: 'credenza', name: 'Credenza', cat: 'Living', brand: 'Nordvik', w: 3, h: 1, colors: ['#9a774f', '#3a3f47', '#d6c9b2', '#5d4a3a'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
+  { id: 'credenza', name: 'Credenza', cat: 'Living', brand: 'Nordvik', w: 3, h: 1, colors: cabColors(['#9a774f', '#3a3f47', '#d6c9b2', '#5d4a3a']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
       g.fillStyle = '#6b4f33';                                                    // tapered legs
       [[0.1, 0.85], [0.3, 0.85], [0.7, 0.85], [0.9, 0.85]].forEach(pt => {
         g.fillRect(W * pt[0] - 2, H * pt[1] - 4, 4, 6);
       });
-      p.wood(g, 4, 5, W - 8, H * 0.78, c);
-      g.strokeStyle = HP.shade(c, 0.6); g.lineWidth = 1.5;                        // door splits
+      drawCabRect(p, g, 4, 5, W - 8, H * 0.78, 3, cc.box, cc.boxWood);
+      drawCabRect(p, g, 5, H * 0.65, W - 10, H * 0.16, 1.5, cc.door, cc.doorWood);
+      g.strokeStyle = HP.shade(cc.door, 0.6); g.lineWidth = 1.5;                  // door splits
       for (let i = 1; i < 3; i++) {
         g.beginPath(); g.moveTo(4 + i * (W - 8) / 3, 7); g.lineTo(4 + i * (W - 8) / 3, H * 0.82); g.stroke();
       }
-      g.fillStyle = '#c9a44e';                                                    // pulls
-      for (let i = 0; i < 3; i++) g.fillRect(W * (0.24 + i * 0.28), H * 0.4, 6, 3);
+      g.fillStyle = cc.hw.hex;                                                    // pulls
+      for (let i = 0; i < 3; i++) g.fillRect(W * (0.24 + i * 0.28), H * 0.68, 6, 3);
       g.fillStyle = '#8fb8a0'; g.fillRect(W * 0.44, H * 0.1, W * 0.12, H * 0.25); // vase on top
     } },
   { id: 'cornershelf', name: 'Corner Shelf', cat: 'Living', brand: 'Nordvik', w: 1, h: 1, colors: ['#9a774f', '#3a3f47', '#e8e2d6'],
@@ -6078,13 +6133,13 @@ HP.CATALOG = [
       g.lineTo(W * 0.58, H * 0.18); g.lineTo(W * 0.09, H * 0.72); g.fill();        // glare
       p.box(g, W * 0.42, H * 0.78, W * 0.16, H * 0.1, 2, '#4a4f57');               // mount
     } },
-  { id: 'wallcab', name: 'Wall Cabinet', cat: 'Kitchen', brand: 'Nordvik', w: 2, h: 1, hangs: true, colors: ['#c8bfae', '#8a6844', '#6e5844', '#dfe5ea'],
-    draw(g, W, H, v) {
-      const p = P(), c = this.colors[v];
-      p.box(g, W * 0.04, H * 0.12, W * 0.92, H * 0.74, 3, c);                      // carcass
+  { id: 'wallcab', name: 'Wall Cabinet', cat: 'Kitchen', brand: 'Nordvik', w: 2, h: 1, hangs: true, colors: cabColors(['#c8bfae', '#8a6844', '#6e5844', '#dfe5ea']),
+    draw(g, W, H, v, mask, cab) {
+      const p = P(), cc = cabDrawCols(this, v, cab);
+      drawCabRect(p, g, W * 0.04, H * 0.12, W * 0.92, H * 0.74, 3, cc.box, cc.boxWood);
       for (const sx of [0.055, 0.525]) {
-        p.box(g, W * sx, H * 0.16, W * 0.42, H * 0.66, 2, p.lg(g, W * sx, H * 0.16, W * 0.42, H * 0.66, HP.shade(c, 1.1), HP.shade(c, 0.88)));
-        g.fillStyle = HP.shade(c, 0.55); g.fillRect(W * (sx + 0.36), H * 0.42, W * 0.035, H * 0.16);   // handles
+        drawCabRect(p, g, W * sx, H * 0.16, W * 0.42, H * 0.66, 2, cc.door, cc.doorWood);
+        g.fillStyle = cc.hw.hex; g.fillRect(W * (sx + 0.36), H * 0.42, W * 0.035, H * 0.16);
       }
     } },
   { id: 'wallshelf', name: 'Wall Shelves', cat: 'Living', brand: 'CasaModa', w: 1, h: 1, hangs: true, colors: ['#9a774f', '#6b4f33', '#e8e2d6', '#3a3f47'],

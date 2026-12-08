@@ -343,6 +343,178 @@ function treehouseControlsUI(container, def, activeV, curW, curH, onStyle, onSiz
   container.appendChild(szf);
 }
 
+function cabinetControlsUI(container, primary, targets, isPending, redrawFn) {
+  if (!HP.cabinetColors || !targets.length) return;
+  const cab = HP.cabinetColors(primary);
+  const apply = (mutator, skipUndo) => {
+    if (!isPending && !skipUndo && HP.pushUndo) HP.pushUndo();
+    for (const m of targets) mutator(m);
+    HP.markDirty();
+    if (!isPending) {
+      if (HP.saveState) HP.saveState();
+      if (HP.in3D && HP.request3DRebuild) HP.request3DRebuild(40, { furnitureChanged: true });
+    }
+    if (redrawFn) redrawFn();
+  };
+
+  // 1. Curated realistic cabinet finishes (woods + satin painted colors)
+  const presF = document.createElement('div'); presF.className = 'field';
+  presF.innerHTML = '<label>Cabinet Finish (Wood &amp; Paint)</label>';
+  const pGrid = document.createElement('div'); pGrid.className = 'swatches';
+  for (const pr of (HP.CABINET_PRESETS || [])) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    const active = cab.box.toLowerCase() === pr.col.toLowerCase() && cab.door.toLowerCase() === pr.col.toLowerCase()
+      && cab.boxWood === pr.wood && cab.doorWood === pr.wood;
+    b.className = 'sw' + (active ? ' active' : '');
+    b.style.background = pr.col;
+    b.title = pr.name + (pr.wood ? ' (Wood)' : ' (Satin Paint)');
+    b.setAttribute('aria-label', pr.name);
+    const lbl = document.createElement('i'); lbl.textContent = pr.name.split(' ').slice(-1)[0];
+    b.appendChild(lbl);
+    b.onclick = () => apply(m => {
+      m.boxCol = pr.col; m.doorCol = pr.col;
+      m.boxFinish = pr.wood ? 'wood' : 'paint';
+      m.doorFinish = pr.wood ? 'wood' : 'paint';
+    });
+    pGrid.appendChild(b);
+  }
+  presF.appendChild(pGrid);
+  container.appendChild(presF);
+
+  // 2. Two-tone door + wood combinations
+  const ttF = document.createElement('div'); ttF.className = 'field';
+  ttF.innerHTML = '<label>Two-Tone (Door / Wood Box)</label>';
+  const ttGrid = document.createElement('div'); ttGrid.className = 'swatches';
+  for (const tt of (HP.CABINET_TWOTONE || [])) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    const active = cab.box.toLowerCase() === tt.box.toLowerCase() && cab.door.toLowerCase() === tt.door.toLowerCase();
+    b.className = 'sw' + (active ? ' active' : '');
+    b.style.background = `linear-gradient(135deg, ${tt.box} 50%, ${tt.door} 50%)`;
+    b.title = tt.name;
+    b.setAttribute('aria-label', tt.name);
+    const lbl = document.createElement('i'); lbl.textContent = tt.name;
+    b.appendChild(lbl);
+    b.onclick = () => apply(m => {
+      m.boxCol = tt.box; m.doorCol = tt.door;
+      m.boxFinish = 'wood'; m.doorFinish = 'paint';
+    });
+    ttGrid.appendChild(b);
+  }
+  ttF.appendChild(ttGrid);
+  container.appendChild(ttF);
+
+  // 3. Independent Door Front & Cabinet Box (Wood) custom color pickers
+  const custF = document.createElement('div'); custF.className = 'field';
+  custF.innerHTML = '<label>Custom Door &amp; Wood Box</label>';
+  const custRow = document.createElement('div'); custRow.className = 'swatches';
+
+  const mkPicker = (title, colVal, isWoodVal, onColor, onToggleFinish) => {
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex'; wrap.style.flexDirection = 'column'; wrap.style.alignItems = 'center'; wrap.style.gap = '4px';
+    const sw = document.createElement('div');
+    sw.className = 'sw sw-custom active';
+    sw.style.background = colVal;
+    sw.title = title;
+    const inp = document.createElement('input');
+    inp.type = 'color';
+    inp.value = /^#[0-9a-f]{6}$/i.test(colVal) ? colVal : '#c8bfae';
+    inp.setAttribute('aria-label', title);
+    let undoPushed = false;
+    inp.oninput = () => {
+      if (!isPending && !undoPushed && HP.pushUndo) { HP.pushUndo(); undoPushed = true; }
+      sw.style.background = inp.value;
+      for (const m of targets) onColor(m, inp.value);
+      HP.markDirty();
+    };
+    inp.onchange = () => {
+      if (!isPending) {
+        if (HP.saveState) HP.saveState();
+        if (HP.in3D && HP.request3DRebuild) HP.request3DRebuild(40, { furnitureChanged: true });
+      }
+      undoPushed = false;
+      if (redrawFn) redrawFn();
+    };
+    const lb = document.createElement('i'); lb.textContent = title;
+    sw.appendChild(inp); sw.appendChild(lb);
+    wrap.appendChild(sw);
+
+    const fBtn = btn(isWoodVal ? 'Wood' : 'Paint', '', () => apply(m => onToggleFinish(m, !isWoodVal)));
+    fBtn.style.padding = '3px 8px'; fBtn.style.fontSize = '10.5px'; fBtn.style.minBlockSize = '24px';
+    fBtn.title = 'Toggle Wood Grain vs Smooth Satin Paint';
+    wrap.appendChild(fBtn);
+    return wrap;
+  };
+
+  custRow.appendChild(mkPicker('Door', cab.door, cab.doorWood,
+    (m, val) => { m.doorCol = val; delete m.doorFinish; },
+    (m, w) => { m.doorCol = cab.door; m.doorFinish = w ? 'wood' : 'paint'; }));
+  custRow.appendChild(mkPicker('Wood/Box', cab.box, cab.boxWood,
+    (m, val) => { m.boxCol = val; delete m.boxFinish; },
+    (m, w) => { m.boxCol = cab.box; m.boxFinish = w ? 'wood' : 'paint'; }));
+
+  if (cab.box.toLowerCase() !== cab.door.toLowerCase() || cab.boxWood !== cab.doorWood) {
+    const syncB = btn('Match', '', () => apply(m => {
+      m.boxCol = cab.door;
+      m.boxFinish = cab.doorWood ? 'wood' : 'paint';
+    }));
+    syncB.style.fontSize = '11px';
+    syncB.title = 'Match Cabinet Box to Door Front';
+    custRow.appendChild(syncB);
+  }
+  custF.appendChild(custRow);
+  container.appendChild(custF);
+
+  // 4. Hardware finish
+  const hwF = document.createElement('div'); hwF.className = 'field';
+  hwF.innerHTML = '<label>Hardware Finish</label>';
+  const hwSeg = document.createElement('div'); hwSeg.className = 'seg';
+  for (const [hk, hv] of Object.entries(HP.CABINET_HARDWARE || {})) {
+    const hb = document.createElement('button');
+    hb.type = 'button';
+    hb.className = 'seg-btn' + (cab.hwKey === hk ? ' on' : '');
+    hb.textContent = hv.label;
+    hb.onclick = () => apply(m => { m.hw = hk; });
+    hwSeg.appendChild(hb);
+  }
+  hwF.appendChild(hwSeg);
+  container.appendChild(hwF);
+
+  // 5. Wall Cabinet Mount Height (3D)
+  const wallTargets = targets.filter(m => /^wallcab$/i.test(m.type || (m.def && m.def.id) || ''));
+  if (wallTargets.length && HP.wallCabLayout) {
+    const wcPrimary = wallTargets[0];
+    const lay = HP.wallCabLayout(wcPrimary);
+    const botPx = Math.round(lay.yCab - lay.hCab / 2);
+    const topPx = Math.round(lay.yCab + lay.hCab / 2);
+    const wcF = document.createElement('div'); wcF.className = 'field';
+    wcF.innerHTML = `<label>Wall Cabinet Height in 3D (${botPx}–${topPx}px / 74px wall)</label>`;
+    const wcSeg = document.createElement('div'); wcSeg.className = 'seg';
+    for (const [mk, mv] of Object.entries(HP.WALLCAB_MOUNTS || {})) {
+      const mb = document.createElement('button');
+      mb.type = 'button';
+      mb.className = 'seg-btn' + (lay.key === mk ? ' on' : '');
+      mb.textContent = mv.label;
+      mb.onclick = () => apply(m => { if (/^wallcab$/i.test(m.type || (m.def && m.def.id) || '')) { m.cabMount = mk; m.mountOff = 0; } });
+      wcSeg.appendChild(mb);
+    }
+    wcF.appendChild(wcSeg);
+    const nudgeRow = document.createElement('div'); nudgeRow.className = 'size-row';
+    const sp = document.createElement('span'); sp.className = 'sv';
+    sp.textContent = lay.off ? (lay.off > 0 ? `+${lay.off}px` : `${lay.off}px`) : 'Fine';
+    nudgeRow.appendChild(btn('− Lower', '', () => apply(m => {
+      if (/^wallcab$/i.test(m.type || (m.def && m.def.id) || '')) m.mountOff = Math.max(-16, (m.mountOff || 0) - 2);
+    })));
+    nudgeRow.appendChild(sp);
+    nudgeRow.appendChild(btn('+ Raise', '', () => apply(m => {
+      if (/^wallcab$/i.test(m.type || (m.def && m.def.id) || '')) m.mountOff = Math.min(8, (m.mountOff || 0) + 2);
+    })));
+    wcF.appendChild(nudgeRow);
+    container.appendChild(wcF);
+  }
+}
+
 function placingUI() {
   const top = $('#insp-top'), p = HP.pending;
   top.innerHTML = '';
@@ -360,7 +532,10 @@ function placingUI() {
   if (p.def.colors.length > 1) row.appendChild(btn('Next Style', '', () => { HP.cycleVariant(); placingUI(); }));
   row.appendChild(btn(ic('close') + 'Cancel', 'danger', () => HP.cancelPending()));
   s.appendChild(row);
-  if (p.def.colors.length > 1) {
+  if (HP.isCabinet && HP.isCabinet(p.def.id)) {
+    const primary = Object.assign({ type: p.def.id }, p);
+    cabinetControlsUI(s, primary, [p], true, placingUI);
+  } else if (p.def.colors.length > 1) {
     const sw = document.createElement('div'); sw.className = 'swatches';
     p.def.colors.forEach((c, vi) => {
       const b = document.createElement('button');
@@ -431,6 +606,10 @@ function itemUI(it) {
       });
       alField.appendChild(alRow);
       s.appendChild(alField);
+    }
+    const cabMembers = HP.isCabinet ? setMembers.filter(m => HP.isCabinet(m)) : [];
+    if (cabMembers.length) {
+      cabinetControlsUI(s, cabMembers[0], cabMembers, false, () => itemUI(it));
     }
     const counts = {};
     for (const m of setMembers) {
@@ -574,7 +753,9 @@ function itemUI(it) {
   }
   sizeF.appendChild(sr);
   s.appendChild(sizeF);
-  if (def.colors.length > 1) {
+  if (HP.isCabinet && HP.isCabinet(it)) {
+    cabinetControlsUI(s, it, HP.groupOf(it), false, () => itemUI(it));
+  } else if (def.colors.length > 1) {
     const cf = document.createElement('div'); cf.className = 'field';
     cf.innerHTML = '<label>Colour Variant</label>';
     const sw = document.createElement('div'); sw.className = 'swatches';

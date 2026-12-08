@@ -677,7 +677,7 @@ HP.rotateActive = function () {
       }
       HP.pushUndoSnap(snap);
     }
-    HP.saveState(); HP.markDirty(); HP.refreshContext();
+    HP.saveState(); HP.markDirty(); if (HP.refreshContext) HP.refreshContext(); HP.refreshContext();
     return;
   }
   const it = HP.selected, oldRot = it.rot, ox = it.x, oy = it.y, snap = HP.snap();
@@ -694,7 +694,7 @@ HP.rotateActive = function () {
     if (HP.itemDef(it.type).hangs) it.hang = HP.hangSide(it.type, it.x, it.y, it.rot);
     if (/^garagedoor/i.test(it.type)) HP.invalidateRegions();
   }
-  HP.saveState(); HP.markDirty(); HP.refreshContext();
+  HP.saveState(); HP.markDirty(); if (HP.refreshContext) HP.refreshContext(); HP.refreshContext();
 };
 
 HP.duplicateSelected = function () {
@@ -723,6 +723,7 @@ HP.duplicateSelected = function () {
   for (const m of members) {
     const copy = { id: HP.nextId++, type: m.type, x: m.x + dx, y: m.y + dy, rot: m.rot, v: m.v, oid: HP.oid };
     if (m.w) { copy.w = m.w; copy.h = m.h; }
+    if (HP.copyItemProps) HP.copyItemProps(m, copy);
     if (HP.itemDef(m.type).hangs) copy.hang = HP.hangSide(copy.type, copy.x, copy.y, copy.rot);
     if (gid) copy.g = gid;
     if (HP.initLightState) HP.initLightState(copy);
@@ -766,7 +767,7 @@ HP.resizeItem = function (it, dw, dh) {
     }
   }
   HP.pushUndoSnap(snap);
-  HP.saveState(); HP.markDirty(); HP.refreshContext();
+  HP.saveState(); HP.markDirty(); if (HP.refreshContext) HP.refreshContext(); HP.refreshContext();
 };
 
 HP.deleteSelected = function () {
@@ -778,18 +779,20 @@ HP.deleteSelected = function () {
   if (HP.pruneSwitchLinks) HP.pruneSwitchLinks(removedIds, null, members);
   HP.selected = null; HP.selectedSet = []; HP.linkPick = null;
   if (members.some(m => /^garagedoor/i.test(m.type))) HP.invalidateRegions();
-  HP.saveState(); HP.markDirty(); HP.refreshContext();
+  HP.saveState(); HP.markDirty(); if (HP.refreshContext) HP.refreshContext(); HP.refreshContext();
 };
 
 HP.cycleVariant = function () {
   const target = HP.pending || HP.selected; if (!target) return;
-  if (HP.pending) { HP.pending.v = (HP.pending.v + 1) % HP.pending.def.colors.length; HP.markDirty(); return; }
+  const clearCab = m => { delete m.boxCol; delete m.doorCol; delete m.boxFinish; delete m.doorFinish; };
+  if (HP.pending) { clearCab(HP.pending); HP.pending.v = (HP.pending.v + 1) % HP.pending.def.colors.length; HP.markDirty(); return; }
   HP.pushUndo();
   for (const m of HP.groupOf(HP.selected)) {       // recolour the whole connected piece
     const def = HP.itemDef(m.type);
+    clearCab(m);
     m.v = ((m.v || 0) + 1) % def.colors.length;
   }
-  HP.saveState(); HP.markDirty();
+  HP.saveState(); HP.markDirty(); if (HP.refreshContext) HP.refreshContext();
 };
 
 HP.cancelPending = function () {
@@ -826,7 +829,7 @@ HP.nudgeSelected = function (dx, dy) {
   HP.pushUndoSnap(HP.snap());
   for (const m of members) if (stepFix(m)) m.hang = HP.hangSide(m.type, m.x, m.y, m.rot, sz(m));
   if (members.some(m => /^garagedoor/i.test(m.type))) HP.invalidateRegions();
-  HP.saveState(); HP.markDirty(); HP.refreshContext();
+  HP.saveState(); HP.markDirty(); if (HP.refreshContext) HP.refreshContext(); HP.refreshContext();
   return true;
 };
 
@@ -839,10 +842,14 @@ HP.copySelected = function () {
     const f = HP.footprint(m);
     bx0 = Math.min(bx0, f.x); by0 = Math.min(by0, f.y);
   }
-  HP._clipboard = members.map(m => ({
-    type: m.type, rot: m.rot || 0, v: m.v || 0, w: m.w, h: m.h,
-    rx: m.x - bx0, ry: m.y - by0, g: m.g || 0
-  }));
+  HP._clipboard = members.map(m => {
+    const clip = {
+      type: m.type, rot: m.rot || 0, v: m.v || 0, w: m.w, h: m.h,
+      rx: m.x - bx0, ry: m.y - by0, g: m.g || 0
+    };
+    if (HP.copyItemProps) HP.copyItemProps(m, clip);
+    return clip;
+  });
   HP.status('Copied ' + members.length + (members.length === 1 ? ' item' : ' items') + ' — press Ctrl+V to paste');
   return true;
 };
@@ -887,6 +894,7 @@ HP.pasteSelected = function () {
       rot: src.rot, v: src.v, oid: HP.oid
     };
     if (src.w) { copy.w = src.w; copy.h = src.h; }
+    if (HP.copyItemProps) HP.copyItemProps(src, copy);
     if (HP.itemDef(copy.type).hangs) copy.hang = HP.hangSide(copy.type, copy.x, copy.y, copy.rot);
     if (src.g || items.length > 1) {
       const key = src.g || 0;
@@ -901,7 +909,7 @@ HP.pasteSelected = function () {
   HP.selected = created[0] || null;
   HP.selectedRoom = null; HP.selectedWall = null; HP.selectedFeature = null;
   if (created.some(m => /^garagedoor/i.test(m.type))) HP.invalidateRegions();
-  HP.saveState(); HP.markDirty(); HP.refreshContext();
+  HP.saveState(); HP.markDirty(); if (HP.refreshContext) HP.refreshContext(); HP.refreshContext();
   HP.status('Pasted ' + created.length + (created.length === 1 ? ' item' : ' items'));
   return true;
 };
@@ -965,7 +973,7 @@ HP.alignSelected = function (mode) {
   }
   HP.pushUndoSnap(HP.snap());
   for (const m of members) if (HP.itemDef(m.type).hangs) m.hang = HP.hangSide(m.type, m.x, m.y, m.rot, sz(m));
-  HP.saveState(); HP.markDirty(); HP.refreshContext();
+  HP.saveState(); HP.markDirty(); if (HP.refreshContext) HP.refreshContext(); HP.refreshContext();
   HP.status('Aligned ' + members.length + ' items');
   return true;
 };

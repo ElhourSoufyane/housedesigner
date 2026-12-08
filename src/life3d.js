@@ -535,10 +535,13 @@ function addShoeCabinet(cx, cz, rot, w, dep, h, color, it, baseY) {
   g.rotation.y = -rot * Math.PI / 2;
   group.add(g);
 
-  const cabCol = color || '#8a6844';
-  const woodMat = HP.graphics3d ? HP.graphics3d.material('wood', cabCol) : std(cabCol, { roughness: 0.65 });
-  const flutedMat = HP.graphics3d ? HP.graphics3d.material('wood', HP.shade(cabCol, 0.88)) : std(HP.shade(cabCol, 0.88), { roughness: 0.7 });
-  const brassMat = std('#c9a44e', { roughness: 0.22, metalness: 0.9 });
+  const cab = (HP.cabinetColors && it) ? HP.cabinetColors(it) : {
+    door: color || '#8a6844', doorWood: true, hw: { hex: '#c9a44e', metalness: 0.82, roughness: 0.24 }
+  };
+  const cabCol = cab.door;
+  const woodMat = cabMat(cabCol, cab.doorWood);
+  const flutedMat = cabMat(HP.shade(cabCol, 0.90), cab.doorWood);
+  const brassMat = std(cab.hw.hex, { roughness: cab.hw.roughness, metalness: cab.hw.metalness });
   const darkMat = std('#181b1e', { roughness: 0.9 });
 
   const slimDep = Math.max(6, dep * 0.48);
@@ -664,17 +667,12 @@ function resolveItemColor(it, def, fallback) {
     fallback || '#c8bfae';
 }
 
-const _woodMatCache = new Map();
-function woodTexMat(col) {
+function cabMat(col, isWood) {
   const k = col || '#c8bfae';
-  if (_woodMatCache.has(k)) return _woodMatCache.get(k);
   const G = HP.graphics3d;
-  const base = G && G.material ? G.material('wood', '#c3a383') : null;
-  const tinted = new THREE.Color('#c3a383').multiply(new THREE.Color(k));
-  const m = base ? base.clone() : new THREE.MeshStandardMaterial({ roughness: 0.58 });
-  m.color.copy(tinted);
-  _woodMatCache.set(k, m);
-  return m;
+  const kind = isWood ? 'cab_wood' : 'cab_paint';
+  if (G && G.material) return G.material(kind, k);
+  return std(k, { roughness: isWood ? 0.48 : 0.40 });
 }
 
 function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
@@ -685,11 +683,15 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
   g.rotation.y = rotRad;
   group.add(g);
 
-  const woodMat = woodTexMat(col || '#c8bfae');
-  const woodAltMat = woodTexMat(HP.shade(col || '#c8bfae', 1.04));
-  const brassMat = std('#c9a44e', { metalness: 0.78, roughness: 0.25 });
-  const metalMat = std('#c5ccd2', { metalness: 0.75, roughness: 0.28 });
-  const darkMetal = std('#3a3f47', { metalness: 0.7, roughness: 0.35 });
+  const cab = (HP.cabinetColors && it && HP.isCabinet && HP.isCabinet(it)) ? HP.cabinetColors(it) : null;
+  const doorCol = cab ? cab.door : (col || '#c8bfae');
+  const doorWood = cab ? cab.doorWood : (HP.isWoodHex ? HP.isWoodHex(doorCol) : false);
+  const woodMat = cabMat(doorCol, doorWood);
+  const woodAltMat = woodMat;
+  const hwMat = cab ? std(cab.hw.hex, { metalness: cab.hw.metalness, roughness: cab.hw.roughness }) : null;
+  const brassMat = hwMat || std('#c9a44e', { metalness: 0.78, roughness: 0.25 });
+  const metalMat = hwMat || std('#c5ccd2', { metalness: 0.75, roughness: 0.28 });
+  const darkMetal = hwMat || std('#3a3f47', { metalness: 0.7, roughness: 0.35 });
   const darkMat = std('#1a1d20', { roughness: 0.7 });
   const glassMat = std('#1a2632', { roughness: 0.15, metalness: 0.25, transparent: true, opacity: 0.76 });
   const clearGlassMat = std('#92bbc0', { roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.55 });
@@ -827,24 +829,27 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
   if (kind === 'wallcab') {
     const numDoors = Math.max(2, Math.round(w / 24));
     const doorW = (w - (numDoors - 1) * 0.4) / numDoors;
-    const Y_CAB = 51;
+    const wlay = HP.wallCabLayout ? HP.wallCabLayout(it) : { yCab: 62, hCab: 22 };
+    const Y_CAB = wlay.yCab;
+    const H_CAB = wlay.hCab;
+    const doorH = H_CAB - 0.2;
     for (let di = 0; di < numDoors; di++) {
       const dx = -w / 2 + di * (doorW + 0.4);
       const isRight = (di % 2 === 1) || (di === numDoors - 1 && di > 0);
       const hingeX = isRight ? dx + doorW : dx;
       const dir = isRight ? -1 : 1;
-      const { p } = addHingedDoor(hingeX, Y_CAB - 0.4, 9.6, doorW - 0.3, 21.2, 0.7, dir, woodAltMat, null, null, numDoors === 2 ? (isRight ? 'right cabinet door' : 'left cabinet door') : 'cabinet door');
+      const { p } = addHingedDoor(hingeX, Y_CAB, 9.6, doorW - 0.3, doorH, 0.7, dir, woodMat, null, null, numDoors === 2 ? (isRight ? 'right cabinet door' : 'left cabinet door') : 'cabinet door');
       const lip = box(doorW - 0.8, 0.35, 0.45, metalMat);
-      lip.position.set(dir * (doorW - 0.3) / 2, -10.8, 0);
+      lip.position.set(dir * (doorW - 0.3) / 2, -(doorH / 2 + 0.1), 0);
       // Sleek vertical handle near lower inner edge of each wall cabinet door
       const handle = box(0.55, 5.0, 0.65, metalMat);
-      handle.position.set(dir * (doorW - 0.3) * 0.84, -4.8, 0.72);
+      handle.position.set(dir * (doorW - 0.3) * 0.84, -doorH * 0.24, 0.72);
       p.add(lip, handle);
       const bayX = dx + doorW / 2;
       const pl = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(3.2, doorW * 0.26), Math.min(3.2, doorW * 0.26), 1.8, 12), ceramicMat);
-      pl.position.set(bayX, Y_CAB - 7.8, 4.8);
+      pl.position.set(bayX, Y_CAB - H_CAB * 0.39, 4.8);
       const bowl = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(2.4, doorW * 0.2), Math.min(1.6, doorW * 0.14), 1.6, 12), ceramicMat);
-      bowl.position.set(bayX, Y_CAB + 1.2, 4.8);
+      bowl.position.set(bayX, Y_CAB + H_CAB * 0.06, 4.8);
       g.add(pl, bowl);
     }
   } else if (kind === 'mirrorcab') {
@@ -1044,7 +1049,7 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
     tw.position.set(0, h * 0.29 + 1.3, 0);
     g.add(tw);
   } else if (kind === 'filecab') {
-    const fcMat = std(col || '#64748b', { metalness: 0.65, roughness: 0.35 });
+    const fcMat = cabMat(doorCol || '#64748b', doorWood);
     for (let r = 0; r < 2; r++) {
       const dy = 0.30 + r * 0.44;
       addDrawer(0, dy * h, dep * 0.44, w * 0.84, h * 0.40, 0.75, fcMat, metalMat, 9.0, 'file drawer', addFoldersInside);
@@ -1420,7 +1425,9 @@ L.build = function (g, entries) {
         const def = HP.itemDef ? HP.itemDef(it.type) : null;
         const unrotW = Math.max(4, (hang === 'w' || hang === 'e' ? f.h : f.w) * C() - 3);
         const col = resolveItemColor(it, def, '#c8bfae');
-        addOpenable(mx, mz, rot, unrotW, 10, 20, col, it, bY, /mirrorcab/.test(t) ? 'mirrorcab' : 'wallcab');
+        const isMirror = /mirrorcab/.test(t);
+        const wcH = isMirror ? 20 : (HP.wallCabLayout ? HP.wallCabLayout(it).hCab : 22);
+        addOpenable(mx, mz, rot, unrotW, 10, wcH, col, it, bY, isMirror ? 'mirrorcab' : 'wallcab');
       }
       else {
         const def = HP.itemDef ? HP.itemDef(it.type) : null;

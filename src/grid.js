@@ -1,7 +1,7 @@
 /* grid.js — core constants, shared state, coordinate math */
 window.HP = {};
 
-HP.VERSION = 'v1.3.114';
+HP.VERSION = 'v1.3.115';
 HP.GRID_W = 64;          // cells wide  (32 m)
 HP.GRID_H = 44;          // cells tall  (22 m)
 HP.CELL   = 28;          // world px per cell (1 cell = 0.5 m)
@@ -938,6 +938,124 @@ HP.pruneSwitchLinks = function (removedIds, lvl, removedItems) {
       }
     }
   }
+};
+
+/* ---------- cabinet finishes, two-tone door/box & wallcab height ---------- */
+HP.CABINET_IDS = new Set([
+  'wallcab', 'counter', 'counter3', 'island', 'ksink', 'pantry', 'barcounter', 'kitcart',
+  'wardrobe', 'wardrobeBig', 'dresser', 'nightstand', 'buffet', 'credenza',
+  'china', 'winecab', 'linen', 'filecab', 'shoecab', 'vanity', 'mirrorcab'
+]);
+HP.isCabinet = function (itOrType) {
+  const t = typeof itOrType === 'string' ? itOrType : (itOrType && itOrType.type);
+  return !!(t && HP.CABINET_IDS.has(t));
+};
+
+HP.CABINET_PRESETS = [
+  { id: 'warmwhite',  name: 'Warm White',      col: '#f3efe6', wood: false },
+  { id: 'cream',      name: 'Alabaster Cream', col: '#e6dccb', wood: false },
+  { id: 'greige',     name: 'Warm Greige',     col: '#c4bcb0', wood: false },
+  { id: 'whiteoak',   name: 'White Oak',       col: '#d6be9b', wood: true },
+  { id: 'naturaloak', name: 'Natural Oak',     col: '#b88f64', wood: true },
+  { id: 'honeyteak',  name: 'Honey Teak',      col: '#9e6d42', wood: true },
+  { id: 'walnut',     name: 'Walnut',          col: '#6b4933', wood: true },
+  { id: 'espresso',   name: 'Espresso',        col: '#3d2a21', wood: true },
+  { id: 'sage',       name: 'Sage Green',      col: '#7b8e77', wood: false },
+  { id: 'olive',      name: 'Forest Olive',    col: '#465848', wood: false },
+  { id: 'navy',       name: 'Navy Blue',       col: '#25374d', wood: false },
+  { id: 'slate',      name: 'Slate Grey',      col: '#78828e', wood: false },
+  { id: 'charcoal',   name: 'Matte Charcoal',  col: '#2e333a', wood: false },
+];
+
+HP.CABINET_TWOTONE = [
+  { name: 'Sage / Oak',     box: '#d6be9b', door: '#7b8e77' },
+  { name: 'White / Walnut', box: '#6b4933', door: '#f3efe6' },
+  { name: 'Navy / Oak',     box: '#d6be9b', door: '#25374d' },
+  { name: 'Cream / Oak',    box: '#b88f64', door: '#e6dccb' },
+];
+
+HP.CABINET_HARDWARE = {
+  nickel: { label: 'Nickel', hex: '#c5ccd2', metalness: 0.78, roughness: 0.26 },
+  black:  { label: 'Black',  hex: '#22262c', metalness: 0.45, roughness: 0.45 },
+  brass:  { label: 'Brass',  hex: '#c9a44e', metalness: 0.82, roughness: 0.24 },
+};
+
+const KNOWN_WOOD_HEX = new Set([
+  '#d6be9b', '#b88f64', '#9e6d42', '#6b4933', '#3d2a21',
+  '#8a6844', '#9a774f', '#6e5844', '#6f543c', '#5b4a3a',
+  '#5d4a3a', '#78350f', '#8b6a4a', '#a4805c', '#7a5b3f', '#a08055'
+]);
+const KNOWN_PAINT_HEX = new Set([
+  '#f3efe6', '#e6dccb', '#c4bcb0', '#c8bfae', '#dfe5ea', '#e8ecf0',
+  '#d6c9b2', '#c9b896', '#8b93a0', '#78828e', '#7c858c', '#8b939c', '#c9ced4', '#454a52',
+  '#4a4f57', '#5b5f6b', '#3a3f47', '#2e333a', '#7b8e77', '#5d6a5a',
+  '#465848', '#25374d', '#7a6a8c', '#b090a0', '#a8a294', '#a06558'
+]);
+
+HP.isWoodHex = function (hex) {
+  if (!hex || typeof hex !== 'string') return false;
+  const norm = hex.trim().toLowerCase();
+  if (KNOWN_WOOD_HEX.has(norm)) return true;
+  if (KNOWN_PAINT_HEX.has(norm)) return false;
+  const m = /^#([0-9a-f]{6})$/i.exec(norm);
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const l = (max + min) / 2;
+  if (d < 0.06 || l > 0.84 || l < 0.10) return false;
+  const s = d / (1 - Math.abs(2 * l - 1));
+  if (s < 0.20) return false;
+  let h = 0;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  return h >= 14 && h <= 46;
+};
+
+HP.defaultCabinetHw = function (type) {
+  if (/^(wardrobe|wardrobebig|dresser|nightstand|buffet|credenza|linen|shoecab|vanity|barcounter)$/i.test(type || '')) return 'brass';
+  if (/^pantry$/i.test(type || '')) return 'black';
+  return 'nickel';
+};
+
+HP.cabinetColors = function (it, def) {
+  const d = def || (it && HP.itemDef && HP.itemDef(it.type)) || {};
+  const cols = d.colors || ['#c8bfae'];
+  const idx = (it && it.v) || 0;
+  const base = (it && it.colors && it.colors[0]) || cols[idx % cols.length] || '#c8bfae';
+  const box = (it && it.boxCol) || base;
+  const door = (it && it.doorCol) || base;
+  const boxWood = it && it.boxFinish ? it.boxFinish === 'wood' : HP.isWoodHex(box);
+  const doorWood = it && it.doorFinish ? it.doorFinish === 'wood' : HP.isWoodHex(door);
+  const hwKey = (it && it.hw && HP.CABINET_HARDWARE[it.hw]) ? it.hw : HP.defaultCabinetHw(it && it.type);
+  const hw = HP.CABINET_HARDWARE[hwKey] || HP.CABINET_HARDWARE.nickel;
+  return { box, door, boxWood, doorWood, hwKey, hw };
+};
+
+HP.WALLCAB_MOUNTS = {
+  low:      { label: 'Low',     yCab: 51, hCab: 20 },
+  standard: { label: 'Mid',     yCab: 55, hCab: 20 },
+  high:     { label: 'High',    yCab: 59, hCab: 20 },
+  ceiling:  { label: 'Ceiling', yCab: 62, hCab: 22 },
+};
+
+HP.wallCabLayout = function (it) {
+  const key = (it && it.cabMount && HP.WALLCAB_MOUNTS[it.cabMount]) ? it.cabMount : 'ceiling';
+  const preset = HP.WALLCAB_MOUNTS[key];
+  const off = (it && typeof it.mountOff === 'number') ? it.mountOff : 0;
+  const hCab = preset.hCab;
+  const yCab = Math.max(30 + hCab / 2, Math.min(73.4 - hCab / 2, preset.yCab + off));
+  return { key, hCab, yCab, off };
+};
+
+HP.copyItemProps = function (src, dst) {
+  if (!src || !dst) return dst;
+  for (const k of ['boxCol', 'doorCol', 'boxFinish', 'doorFinish', 'hw', 'cabMount', 'mountOff']) {
+    if (src[k] !== undefined) dst[k] = src[k];
+  }
+  return dst;
 };
 
 HP.invalidateRegions = () => {

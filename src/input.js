@@ -180,6 +180,7 @@ HP.initInput = function () {
           if (HP.pending.w && HP.pending.w !== HP.pending.def.w) it.w = HP.pending.w;
           if (HP.pending.h && HP.pending.h !== HP.pending.def.h) it.h = HP.pending.h;
           if (HP.pending.def.hangs) it.hang = HP.hangSide(it.type, it.x, it.y, it.rot);
+          if (HP.copyItemProps) HP.copyItemProps(HP.pending, it);
           if (HP.initLightState) HP.initLightState(it);
           HP.cur().furniture.push(it);
           HP.autoConnect(it);                        // modular pieces join what they touch

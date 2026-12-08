@@ -120,17 +120,20 @@ HP.P = {
 };
 
 /* ---------- sprite cache ---------- */
-HP.getSprite = function (type, v, w, h, mask) {
+HP.getSprite = function (type, v, w, h, mask, cab) {
   const def = HP.itemDef(type);
   const iw = w || def.w, ih = h || def.h;         // resized items render at their own size
-  const key = type + ':' + v + ':' + iw + 'x' + ih + (mask ? ':' + mask : '');
+  const cabKey = cab
+    ? (':' + cab.box + ':' + cab.door + ':' + (cab.boxWood ? 1 : 0) + ':' + (cab.doorWood ? 1 : 0) + ':' + cab.hwKey)
+    : '';
+  const key = type + ':' + v + ':' + iw + 'x' + ih + (mask ? ':' + mask : '') + cabKey;
   if (cache[key]) return cache[key];
   const c = document.createElement('canvas');
   c.width = iw * HP.PPC + HP.PAD * 2;
   c.height = ih * HP.PPC + HP.PAD * 2;
   const g = c.getContext('2d');
   g.translate(HP.PAD, HP.PAD);
-  def.draw.call(def, g, iw * HP.PPC, ih * HP.PPC, v || 0, mask || 0);
+  def.draw.call(def, g, iw * HP.PPC, ih * HP.PPC, v || 0, mask || 0, cab || null);
   cachePut(key, c);
   return c;
 };
@@ -192,7 +195,8 @@ HP.drawItem = function (g, item, ghostOk) {
   const f = HP.footprint(item);
   const def = HP.itemDef(item.type);
   const mask = def.joins ? HP._joinMask(item) : 0;
-  const spr = HP.getSprite(item.type, item.v, item.w, item.h, mask);
+  const cab = (HP.isCabinet && HP.isCabinet(item) && HP.cabinetColors) ? HP.cabinetColors(item, def) : null;
+  const spr = HP.getSprite(item.type, item.v, item.w, item.h, mask, cab);
   const k = HP.CELL / HP.PPC;                     // world-px per sprite-px
   let cx = (f.x + f.w / 2) * HP.CELL, cy = (f.y + f.h / 2) * HP.CELL;
   if (def.hangs) {                                // wall-hung: flush onto the wall edge

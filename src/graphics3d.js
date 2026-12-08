@@ -638,6 +638,22 @@ function texture(kind) {
       ctx.fillStyle = 'rgba(255,255,255,0.07)';
       ctx.fillRect(px, 0, 1.0, size);
     }
+  } else if (kind === 'cab_wood') {
+    // Neutral-base architectural cabinet wood grain (preserves exact swatch hue when tinted)
+    ctx.fillStyle = '#f5f4f2';
+    ctx.fillRect(0, 0, size, size);
+    const planks = 6, pW = size / planks;
+    for (let p = 0; p < planks; p++) {
+      const px = p * pW;
+      ctx.fillStyle = p % 2 === 0 ? 'rgba(0,0,0,0.015)' : 'rgba(255,255,255,0.025)';
+      ctx.fillRect(px, 0, pW, size);
+      for (let g = 0; g < 36; g++) {
+        ctx.fillStyle = rand() > 0.45 ? 'rgba(20,16,12,0.065)' : 'rgba(255,255,255,0.05)';
+        ctx.fillRect(px + rand() * pW, 0, 1.0 + rand() * 1.4, size);
+      }
+      ctx.fillStyle = 'rgba(20,16,12,0.08)';
+      ctx.fillRect(px + pW - 0.8, 0, 0.8, size);
+    }
   } else if (kind === 'tile') {
     // Architectural square ceramic floor tiles
     ctx.fillStyle = '#b6b0a4'; // Grout bed
@@ -1360,10 +1376,10 @@ G.material = function (kind, color) {
   const smooth = /metal|glass|water|ceramic|marble/.test(kind);
   const m = new THREE.MeshStandardMaterial({
     color: color || 0xffffff,
-    roughness: kind === 'glass' ? 0.04 : (kind === 'marble' ? 0.14 : (smooth ? 0.22 : (kind === 'concrete' ? 0.88 : (kind === 'dirt' ? 0.94 : (kind === 'gravel' ? 0.86 : (kind === 'stone' ? 0.76 : (kind === 'brick' || kind === 'brick_white' ? 0.90 : (kind === 'wood' || kind === 'shiplap' ? 0.58 : 0.82)))))))),
-    metalness: kind === 'metal' ? 0.55 : (kind === 'glass' ? 0.12 : (kind === 'marble' ? 0.05 : 0)),
-    map: kind === 'glass' ? null : texture(kind === 'art' ? 'art' : kind === 'water' ? 'water' :
-      kind === 'wood' ? 'wood' : kind === 'fabric' ? 'fabric' :
+    roughness: kind === 'glass' ? 0.04 : (kind === 'marble' ? 0.14 : (kind === 'cab_paint' ? 0.40 : (kind === 'cab_wood' ? 0.48 : (smooth ? 0.22 : (kind === 'concrete' ? 0.88 : (kind === 'dirt' ? 0.94 : (kind === 'gravel' ? 0.86 : (kind === 'stone' ? 0.76 : (kind === 'brick' || kind === 'brick_white' ? 0.90 : (kind === 'wood' || kind === 'shiplap' ? 0.58 : 0.82)))))))))),
+    metalness: kind === 'metal' ? 0.55 : (kind === 'glass' ? 0.12 : (kind === 'marble' ? 0.05 : (kind === 'cab_paint' ? 0.02 : 0))),
+    map: (kind === 'glass' || kind === 'cab_paint') ? null : texture(kind === 'art' ? 'art' : kind === 'water' ? 'water' :
+      kind === 'wood' ? 'wood' : kind === 'cab_wood' ? 'cab_wood' : kind === 'fabric' ? 'fabric' :
       kind === 'grass' ? 'grass' : kind === 'tile' ? 'tile' :
       kind === 'concrete' ? 'concrete' : kind === 'marble' ? 'marble' :
       kind === 'shiplap' ? 'shiplap' : kind === 'brick_white' ? 'brick_white' :
@@ -1371,7 +1387,7 @@ G.material = function (kind, color) {
       kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : kind === 'foliage' ? 'foliage' : kind === 'leaf_cards' ? 'leaf_cards' : kind === 'sprig_card' ? 'sprig_card' : kind === 'petal' ? 'petal' : 'plaster'),
   });
   /* sky IBL is a fill, not a second sun — keeps shadows readable      */
-  m.envMapIntensity = kind === 'glass' ? 1.4 : (smooth ? 0.95 : (kind === 'stone' || kind === 'gravel' ? 0.60 : (kind === 'dirt' ? 0.35 : (kind === 'concrete' ? 0.55 : (kind === 'brick' || kind === 'brick_white' ? 0.45 : 0.5)))));
+  m.envMapIntensity = kind === 'glass' ? 1.4 : (smooth ? 0.95 : (kind === 'cab_paint' ? 0.55 : (kind === 'cab_wood' ? 0.50 : (kind === 'stone' || kind === 'gravel' ? 0.60 : (kind === 'dirt' ? 0.35 : (kind === 'concrete' ? 0.55 : (kind === 'brick' || kind === 'brick_white' ? 0.45 : 0.5)))))));
   m.userData.envBase = m.envMapIntensity;
   if (kind === 'leaf_cards' || kind === 'sprig_card') {
     m.side = THREE.DoubleSide;
@@ -1390,10 +1406,10 @@ G.material = function (kind, color) {
     m.userData.envBase = m.envMapIntensity;
   }
   const isMasonry = kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'tile';
-  if (isMasonry || (!G.touch && (kind === 'wood' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage'))) {
-    m.bumpMap = bumpTexture(kind === 'brick_white' ? 'brick' : kind);
-    m.bumpScale = kind === 'foliage' ? 0.28 : (kind === 'grass' ? 0.12 : (kind === 'gravel' ? 0.26 : (kind === 'dirt' ? 0.24 : (kind === 'stone' ? 0.22 : (kind === 'marble' ? 0.18 : (kind === 'fabric' ? 0.028 : (kind === 'concrete' ? 0.06 : (kind === 'shiplap' ? 0.22 : (kind === 'brick' || kind === 'brick_white' ? 0.10 : (kind === 'wood' ? 0.10 : 0.25))))))))));
-    if (kind === 'grass' || kind === 'dirt' || kind === 'gravel' || kind === 'fabric' || kind === 'foliage' || kind === 'shiplap' || kind === 'wood' || kind === 'concrete' || kind === 'marble') m.userData.noPom = true;
+  if (isMasonry || (!G.touch && (kind === 'wood' || kind === 'cab_wood' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage'))) {
+    m.bumpMap = bumpTexture(kind === 'brick_white' ? 'brick' : (kind === 'cab_wood' ? 'wood' : kind));
+    m.bumpScale = kind === 'foliage' ? 0.28 : (kind === 'grass' ? 0.12 : (kind === 'gravel' ? 0.26 : (kind === 'dirt' ? 0.24 : (kind === 'stone' ? 0.22 : (kind === 'marble' ? 0.18 : (kind === 'fabric' ? 0.028 : (kind === 'concrete' ? 0.06 : (kind === 'shiplap' ? 0.22 : (kind === 'brick' || kind === 'brick_white' ? 0.10 : (kind === 'wood' ? 0.10 : (kind === 'cab_wood' ? 0.05 : 0.25)))))))))));
+    if (kind === 'grass' || kind === 'dirt' || kind === 'gravel' || kind === 'fabric' || kind === 'foliage' || kind === 'shiplap' || kind === 'wood' || kind === 'cab_wood' || kind === 'concrete' || kind === 'marble') m.userData.noPom = true;
   }
   if (kind === 'glass') {
     m.transparent = true; m.opacity = 0.26; m.depthWrite = false;

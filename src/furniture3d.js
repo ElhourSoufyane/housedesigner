@@ -1015,7 +1015,7 @@ F.builder = function (group) {
     return { C, rAt, rsz };
   }
   let index, width, depth, height, fp, small, curLvlIdx = 0;
-  const base = { wood: '#c3a383', fabric: '#e4ded1', metal: '#8b918c',
+  const base = { wood: '#c3a383', cab_wood: '#ffffff', cab_paint: '#ffffff', fabric: '#e4ded1', metal: '#8b918c',
     ceramic: '#f1eee5', foliage: '#ffffff', leaf_cards: '#ffffff', sprig_card: '#ffffff', petal: '#ffffff', dark: '#343c3d', glass: '#92bbc0',
     water: '#b6e0db', stone: '#bdb5a5', soil: '#5c4839', art: '#ffffff', glow: '#fff1d6',
     led_red: '#dc2626', led_white: '#f8fafc',
@@ -1314,11 +1314,11 @@ F.builder = function (group) {
       box('wood', x, top / 2, z, thick || 0.07, top, thick || 0.07);
   }
   function cabinet(color) {
-    box('wood', 0, 0.48, 0, 0.94, 0.88, 0.9, color);
+    box(boxK, 0, 0.48, 0, 0.94, 0.88, 0.9, boxCol);
     box('ceramic', 0, 0.94, 0, 0.98, 0.07, 0.94, '#fafaf8');
     for (const x of [-0.23, 0.23]) {
-      box('wood', x, 0.49, 0.458, 0.445, 0.81, 0.025, color);
-      box('metal', x > 0 ? x - 0.14 : x + 0.14, 0.58, 0.482, 0.025, 0.13, 0.025, null, true);
+      box(doorK, x, 0.49, 0.458, 0.445, 0.81, 0.025, doorCol);
+      box('metal', x > 0 ? x - 0.14 : x + 0.14, 0.58, 0.482, 0.025, 0.13, 0.025, hwCol, true);
     }
     box('dark', 0, 0.035, 0, 0.78, 0.07, 0.72);
   }
@@ -1745,6 +1745,12 @@ F.builder = function (group) {
       root.compose(pos, q, new THREE.Vector3(1, 1, 1));
       const t = it.type.toLowerCase();
       const color = (it.colors && it.colors[0]) || def.colors[(it.v || 0) % def.colors.length] || '#c6b59c';
+      const cab = (HP.isCabinet && HP.isCabinet(it) && HP.cabinetColors) ? HP.cabinetColors(it, def) : null;
+      const boxK = cab ? (cab.boxWood ? 'cab_wood' : 'cab_paint') : 'wood';
+      const doorK = cab ? (cab.doorWood ? 'cab_wood' : 'cab_paint') : 'wood';
+      const boxCol = cab ? cab.box : color;
+      const doorCol = cab ? cab.door : color;
+      const hwCol = cab ? cab.hw.hex : '#c9a44e';
       if (def.hangs) {
         /* mount flush on the wall face at a realistic height.
            model space: +z faces the room, x runs along the wall,
@@ -1778,11 +1784,11 @@ F.builder = function (group) {
           }
         } else if (/mirrorcab|medicine/.test(t)) {
           // Hollow Medicine Cabinet Carcass (interactive hinged mirror door in life3d)
-          box('ceramic', 0, 40, 0.45, W, 20, 0.7, HP.shade(color, 0.88));       // back wall
-          box('ceramic', -W / 2 + 0.5, 40, 1.7, 1.0, 20, 2.8, color);            // left wall
-          box('ceramic', W / 2 - 0.5, 40, 1.7, 1.0, 20, 2.8, color);             // right wall
-          box('ceramic', 0, 49.5, 1.7, W, 1.0, 2.8, color);                      // top
-          box('ceramic', 0, 30.5, 1.7, W, 1.0, 2.8, color);                      // bottom
+          box(boxK, 0, 40, 0.45, W, 20, 0.7, HP.shade(boxCol, 0.88));       // back wall
+          box(boxK, -W / 2 + 0.5, 40, 1.7, 1.0, 20, 2.8, boxCol);            // left wall
+          box(boxK, W / 2 - 0.5, 40, 1.7, 1.0, 20, 2.8, boxCol);             // right wall
+          box(boxK, 0, 49.5, 1.7, W, 1.0, 2.8, boxCol);                      // top
+          box(boxK, 0, 30.5, 1.7, W, 1.0, 2.8, boxCol);                      // bottom
           box('glass', 0, 40, 1.65, W - 2.2, 0.45, 2.1, '#d8eef4');              // middle glass shelf
         } else if (/floormirror|mirror/.test(t)) {
           // Architectural Full-Length Mirror: open-center perimeter mitered frame, bright silver reflector plate, specular glazing
@@ -1850,27 +1856,28 @@ F.builder = function (group) {
           box('metal', -21.8, 26, 1.2, 0.4, 4.2, 3.2, '#64748b', true);              // left metal end-cap
           box('metal', 21.8, 26, 1.2, 0.4, 4.2, 3.2, '#64748b', true);               // right metal end-cap
         } else if (/wallcab|uppercab/.test(t)) {
-          // Hollow Upper Kitchen Wall Cabinet Carcass + LED Strip (mounted higher at y=51; interactive doors in life3d)
-          const H_CAB = 20;
+          // Hollow Upper Kitchen Wall Cabinet Carcass + LED Strip (configurable height; interactive doors in life3d)
+          const wlay = HP.wallCabLayout ? HP.wallCabLayout(it) : { hCab: 22, yCab: 62 };
+          const H_CAB = wlay.hCab;
           const D_CAB = 10;
-          const Y_CAB = 51;
+          const Y_CAB = wlay.yCab;
           const CW = W - 0.8;
-          const intCol = HP.shade(color, 0.82);
-          box('wood', 0, Y_CAB, 0.6, CW, H_CAB - 0.8, 0.8, HP.shade(color, 0.78));               // back wall
-          box('wood', -CW / 2 + 0.45, Y_CAB, 4.9, 0.9, H_CAB - 0.8, D_CAB - 1.2, color);        // left wall
-          box('wood', CW / 2 - 0.45, Y_CAB, 4.9, 0.9, H_CAB - 0.8, D_CAB - 1.2, color);         // right wall
-          box('wood', 0, Y_CAB - 9.15, 4.9, CW - 1.4, 0.9, D_CAB - 1.2, intCol);                // bottom board
-          box('wood', 0, Y_CAB + 9.15, 4.9, CW - 1.4, 0.9, D_CAB - 1.2, intCol);                // top board
-          box('wood', 0, Y_CAB, 4.7, CW - 1.8, 0.65, D_CAB - 1.8, HP.shade(color, 0.95));       // middle shelf
+          const intCol = HP.shade(boxCol, 0.84);
+          box(boxK, 0, Y_CAB, 0.6, CW, H_CAB - 0.8, 0.8, HP.shade(boxCol, 0.80));                 // back wall
+          box(boxK, -CW / 2 + 0.45, Y_CAB, 4.9, 0.9, H_CAB - 0.8, D_CAB - 1.2, boxCol);          // left wall
+          box(boxK, CW / 2 - 0.45, Y_CAB, 4.9, 0.9, H_CAB - 0.8, D_CAB - 1.2, boxCol);           // right wall
+          box(boxK, 0, Y_CAB - (H_CAB / 2 - 0.85), 4.9, CW - 1.4, 0.9, D_CAB - 1.2, intCol);     // bottom board
+          box(boxK, 0, Y_CAB + (H_CAB / 2 - 0.85), 4.9, CW - 1.4, 0.9, D_CAB - 1.2, intCol);     // top board
+          box(boxK, 0, Y_CAB, 4.7, CW - 1.8, 0.65, D_CAB - 1.8, HP.shade(boxCol, 0.94));         // middle shelf
           const numCabBays = Math.max(2, Math.round(W / 24));
           for (let di = 1; di < numCabBays; di++) {
             const dx = -W / 2 + di * (W / numCabBays);
-            box('wood', dx, Y_CAB, 4.9, 0.7, H_CAB - 2.4, D_CAB - 1.4, intCol);
+            box(boxK, dx, Y_CAB, 4.9, 0.7, H_CAB - 2.4, D_CAB - 1.4, intCol);
           }
           box('dark', 0, Y_CAB + H_CAB / 2 + 0.3, 4.5, W, 0.6, D_CAB, '#181b20');
           // Integrated Flush Diffused LED Task Strip Channel
-          box('metal', 0, Y_CAB - 10.4, 5.0, W - 2.0, 0.4, 2.8, '#475569');
-          box('glow', 0, Y_CAB - 10.7, 5.0, W - 2.8, 0.3, 2.2, '#fff2d1');
+          box('metal', 0, Y_CAB - H_CAB / 2 - 0.4, 5.0, W - 2.0, 0.4, 2.8, '#475569');
+          box('glow', 0, Y_CAB - H_CAB / 2 - 0.7, 5.0, W - 2.8, 0.3, 2.2, '#fff2d1');
         } else if (/wallshelf/.test(t)) {
           for (let i = 0; i < 3; i++) {
             box('wood', 0, 26 + i * 12, 3.5, W, 1.2, 7, color);         // boards
@@ -2407,39 +2414,39 @@ F.builder = function (group) {
       } else if (/wardrobebig/i.test(t)) {
         // Luxury 4-Cell XL Wardrobe Armoire (Hollow carcass + hanging rod + shelf; interactive doors in life3d)
         box('dark', 0, 0.03, 0, 0.94, 0.06, 0.84, '#15171a');
-        box('wood', 0, 0.51, -0.41, 0.96, 0.88, 0.06, HP.shade(color, 0.78)); // back wall
-        box('wood', -0.46, 0.51, 0, 0.04, 0.88, 0.88, color);                  // left wall
-        box('wood', 0.46, 0.51, 0, 0.04, 0.88, 0.88, color);                   // right wall
-        box('wood', 0, 0.09, 0, 0.92, 0.04, 0.86, HP.shade(color, 0.85));      // bottom
-        box('wood', 0, 0.78, 0, 0.90, 0.03, 0.80, HP.shade(color, 0.92));      // upper shelf
-        box('wood', 0, 0.51, 0, 0.03, 0.84, 0.80, HP.shade(color, 0.82));      // center divider
-        cylX('metal', 0, 0.71, 0, 0.88, 0.02, 0.02, '#c9a44e', true);          // hanging rod
-        box('wood', 0, 0.97, 0, 0.98, 0.04, 0.90, HP.shade(color, 1.12));      // top crown molding
+        box(boxK, 0, 0.51, -0.41, 0.96, 0.88, 0.06, HP.shade(boxCol, 0.80));   // back wall
+        box(boxK, -0.46, 0.51, 0, 0.04, 0.88, 0.88, boxCol);                    // left wall
+        box(boxK, 0.46, 0.51, 0, 0.04, 0.88, 0.88, boxCol);                     // right wall
+        box(boxK, 0, 0.09, 0, 0.92, 0.04, 0.86, HP.shade(boxCol, 0.86));        // bottom
+        box(boxK, 0, 0.78, 0, 0.90, 0.03, 0.80, HP.shade(boxCol, 0.92));        // upper shelf
+        box(boxK, 0, 0.51, 0, 0.03, 0.84, 0.80, HP.shade(boxCol, 0.84));        // center divider
+        cylX('metal', 0, 0.71, 0, 0.88, 0.02, 0.02, hwCol, true);               // hanging rod
+        box(boxK, 0, 0.97, 0, 0.98, 0.04, 0.90, HP.shade(boxCol, 1.05));        // top crown molding
 
       } else if (/^vanity$/i.test(t)) {
-        // Modern Luxury Makeup Vanity (Fluted walnut drawers, illuminated circular Hollywood mirror, matching stool)
-        // 1. Splayed architectural steel legs with brass feet
+        // Modern Luxury Makeup Vanity (Fluted drawers, illuminated circular Hollywood mirror, matching stool)
+        // 1. Splayed architectural steel legs with hardware feet
         for (const [lx, lz] of [[-0.42, 0.32], [0.42, 0.32], [-0.42, -0.32], [0.42, -0.32]]) {
           cyl('dark', lx, 0.20, lz, 0.035, 0.40, 0.035, '#181b1e');
-          cyl('metal', lx, 0.02, lz, 0.040, 0.04, 0.040, '#c9a44e', true);
+          cyl('metal', lx, 0.02, lz, 0.040, 0.04, 0.040, hwCol, true);
         }
         // Dual drawer pedestals with center kneehole space
         for (const side of [-0.30, 0.30]) {
-          box('wood', side, 0.34, 0, 0.32, 0.22, 0.84, color);
-          box('wood', side, 0.34, 0.43, 0.28, 0.18, 0.02, HP.shade(color, 1.05));
-          box('metal', side, 0.34, 0.445, 0.12, 0.015, 0.015, '#c9a44e', true);
+          box(boxK, side, 0.34, 0, 0.32, 0.22, 0.84, boxCol);
+          box(doorK, side, 0.34, 0.43, 0.28, 0.18, 0.02, doorCol);
+          box('metal', side, 0.34, 0.445, 0.12, 0.015, 0.015, hwCol, true);
         }
         // Honed white quartz vanity tabletop (y=0.46)
         box('ceramic', 0, 0.47, 0, 0.96, 0.04, 0.88, '#fafaf8');
 
         // 2. Large Circular Illuminated Hollywood Mirror (y=0.74, diameter=0.48, stands vertical facing +Z)
-        cylZ('metal', 0, 0.74, -0.36, 0.48, 0.48, 0.02, '#c9a44e', true); // brass rim frame
-        cylZ('glass', 0, 0.74, -0.35, 0.44, 0.44, 0.01, '#d8eef4');       // mirror face
-        cylZ('glow', 0, 0.74, -0.345, 0.42, 0.42, 0.005, '#fff4dc');      // soft warm backlight halo
+        cylZ('metal', 0, 0.74, -0.36, 0.48, 0.48, 0.02, hwCol, true);           // mirror rim frame
+        cylZ('glass', 0, 0.74, -0.35, 0.44, 0.44, 0.01, '#d8eef4');             // mirror face
+        cylZ('glow', 0, 0.74, -0.345, 0.42, 0.42, 0.005, '#fff4dc');            // soft warm backlight halo
 
         // 3. Vanity accessories on desk: perfume bottle + jewelry tray
         cyl('glass', 0.32, 0.52, 0.10, 0.04, 0.06, 0.04, '#e0f0f5');
-        box('metal', -0.30, 0.495, 0.10, 0.14, 0.01, 0.18, '#c9a44e', true);
+        box('metal', -0.30, 0.495, 0.10, 0.14, 0.01, 0.18, hwCol, true);
 
       } else if (/^bedbench$/i.test(t)) {
         // Luxury Upholstered End-of-Bed Bench (Channeled bouclé cushion, brass sled base)
@@ -2655,16 +2662,16 @@ F.builder = function (group) {
       } else if (/^linen$/i.test(t)) {
         // Tall Modern Bathroom Linen Cabinet (Hollow lower compartment + open upper cubbies; interactive door in life3d)
         box('dark', 0, 0.03, 0, 0.90, 0.06, 0.84, '#15171a');
-        box('wood', 0, 0.51, -0.41, 0.94, 0.88, 0.06, HP.shade(color, 0.78)); // back wall
-        box('wood', -0.44, 0.51, 0, 0.06, 0.88, 0.88, color);                  // left wall
-        box('wood', 0.44, 0.51, 0, 0.06, 0.88, 0.88, color);                   // right wall
-        box('wood', 0, 0.09, 0, 0.88, 0.04, 0.84, HP.shade(color, 0.85));      // bottom
-        box('wood', 0, 0.48, 0, 0.88, 0.03, 0.84, HP.shade(color, 0.92));      // divider shelf
-        box('wood', 0, 0.28, 0, 0.84, 0.025, 0.78, HP.shade(color, 0.92));     // lower shelf
-        box('wood', 0, 0.97, 0, 0.96, 0.04, 0.90, HP.shade(color, 1.10));
+        box(boxK, 0, 0.51, -0.41, 0.94, 0.88, 0.06, HP.shade(boxCol, 0.80)); // back wall
+        box(boxK, -0.44, 0.51, 0, 0.06, 0.88, 0.88, boxCol);                  // left wall
+        box(boxK, 0.44, 0.51, 0, 0.06, 0.88, 0.88, boxCol);                   // right wall
+        box(boxK, 0, 0.09, 0, 0.88, 0.04, 0.84, HP.shade(boxCol, 0.86));      // bottom
+        box(boxK, 0, 0.48, 0, 0.88, 0.03, 0.84, HP.shade(boxCol, 0.92));      // divider shelf
+        box(boxK, 0, 0.28, 0, 0.84, 0.025, 0.78, HP.shade(boxCol, 0.92));     // lower shelf
+        box(boxK, 0, 0.97, 0, 0.96, 0.04, 0.90, HP.shade(boxCol, 1.05));
         // Upper open cubbies with rolled & folded fluffy towels
         for (const ty of [0.58, 0.78]) {
-          box('wood', 0, ty - 0.02, 0.02, 0.88, 0.025, 0.84, HP.shade(color, 1.05));
+          box(boxK, 0, ty - 0.02, 0.02, 0.88, 0.025, 0.84, HP.shade(boxCol, 1.02));
           box('fabric', 0, ty + 0.05, 0.04, 0.68, 0.08, 0.60, '#f2ede4');
           box('fabric', 0, ty + 0.12, 0.04, 0.64, 0.06, 0.56, '#c4ded8');
         }
@@ -3030,15 +3037,16 @@ F.builder = function (group) {
         cyl('dark', -0.36, 1.07, 0.11, 0.008, 0.07, 0.008, '#1e293b');
 
       } else if (/^filecab$/i.test(t)) {
-        // Modern 2-Drawer Commercial Steel Filing Cabinet (Hollow carcass; interactive drawers in life3d)
-        const fcCol = color || '#64748b';
+        // Modern 2-Drawer Filing Cabinet (Hollow carcass; interactive drawers in life3d)
+        const fcCol = boxCol || '#64748b';
+        const fcK = cab && cab.boxWood ? 'cab_wood' : 'cab_paint';
         box('dark', 0, 0.03, 0, 0.88, 0.06, 0.84, '#15171a');
-        box('metal', 0, 0.51, -0.41, 0.92, 0.88, 0.06, HP.shade(fcCol, 0.85), true);
-        box('metal', -0.43, 0.51, 0, 0.06, 0.88, 0.88, fcCol, true);
-        box('metal', 0.43, 0.51, 0, 0.06, 0.88, 0.88, fcCol, true);
-        box('metal', 0, 0.09, 0, 0.88, 0.04, 0.84, fcCol, true);
-        box('metal', 0, 0.51, 0, 0.86, 0.03, 0.80, '#334155', true);
-        box('metal', 0, 0.97, 0, 0.94, 0.04, 0.90, '#475569', true);
+        box(fcK, 0, 0.51, -0.41, 0.92, 0.88, 0.06, HP.shade(fcCol, 0.85));
+        box(fcK, -0.43, 0.51, 0, 0.06, 0.88, 0.88, fcCol);
+        box(fcK, 0.43, 0.51, 0, 0.06, 0.88, 0.88, fcCol);
+        box(fcK, 0, 0.09, 0, 0.88, 0.04, 0.84, fcCol);
+        box(fcK, 0, 0.51, 0, 0.86, 0.03, 0.80, HP.shade(fcCol, 0.78));
+        box(fcK, 0, 0.97, 0, 0.94, 0.04, 0.90, HP.shade(fcCol, 0.92));
 
       } else if (/^whiteboard$/i.test(t)) {
         // Mobile Presentation Magnetic Whiteboard on Lockable Caster Stand (44px tall)
@@ -8285,42 +8293,33 @@ F.builder = function (group) {
         box('metal', 0.22, 0.72, 0.435, 0.08, 0.015, 0.015, '#c9a44e', true);
 
       } else if (/^shoecab$/i.test(t)) {
-        // Modern Slim Fluted Entryway Shoe Storage Cabinet with Brass Stilt Legs & Catchall Tray (2x1 footprint)
-        // Authentic slim depth (~0.52 cell depth = 26cm)
-        const cabCol = color || '#8a6844';
+        // Modern Slim Fluted Entryway Shoe Storage Cabinet with Stilt Legs & Catchall Tray (2x1 footprint)
+        const cabCol = boxCol || '#8a6844';
 
         // 1. Sleek tapered metal stilt legs (elevated off the floor by y=0 to 0.16)
         for (const [lx, lz] of [[-0.42, 0.20], [0.42, 0.20], [-0.42, -0.20], [0.42, -0.20]]) {
-          cyl('metal', lx, 0.08, lz, 0.025, 0.16, 0.025, '#c9a44e', true);    // brushed brass stilt leg
+          cyl('metal', lx, 0.08, lz, 0.025, 0.16, 0.025, hwCol, true);        // hardware stilt leg
           cyl('dark', lx, 0.015, lz, 0.03, 0.03, 0.03, '#1e2124');             // black foot glide
         }
         // Under-cabinet support stretcher frame
         box('dark', 0, 0.155, 0, 0.86, 0.02, 0.44, '#181b1e');
 
         // 2. Hollow carcass with open front for tilt-out compartments
-        // Left & right gable walls
-        box('wood', -0.44, 0.535, 0, 0.04, 0.73, 0.48, cabCol);
-        box('wood', 0.44, 0.535, 0, 0.04, 0.73, 0.48, cabCol);
-        // Bottom base panel
-        box('wood', 0, 0.175, 0, 0.86, 0.03, 0.48, cabCol);
-        // Top under-rail
-        box('wood', 0, 0.895, 0, 0.86, 0.03, 0.48, cabCol);
-        // Finished back panel
-        box('wood', 0, 0.535, -0.225, 0.86, 0.73, 0.03, HP.shade(cabCol, 0.85));
-        // Center vertical divider
-        box('wood', 0, 0.535, 0, 0.035, 0.73, 0.46, cabCol);
-        // Middle horizontal shelf divider
-        box('wood', 0, 0.53, 0, 0.86, 0.03, 0.44, HP.shade(cabCol, 0.9));
-        // Interior dark cavity backing
+        box(boxK, -0.44, 0.535, 0, 0.04, 0.73, 0.48, cabCol);
+        box(boxK, 0.44, 0.535, 0, 0.04, 0.73, 0.48, cabCol);
+        box(boxK, 0, 0.175, 0, 0.86, 0.03, 0.48, cabCol);
+        box(boxK, 0, 0.895, 0, 0.86, 0.03, 0.48, cabCol);
+        box(boxK, 0, 0.535, -0.225, 0.86, 0.73, 0.03, HP.shade(cabCol, 0.85));
+        box(boxK, 0, 0.535, 0, 0.035, 0.73, 0.46, cabCol);
+        box(boxK, 0, 0.53, 0, 0.86, 0.03, 0.44, HP.shade(cabCol, 0.9));
         box('dark', 0, 0.535, -0.205, 0.84, 0.70, 0.02, '#141619');
 
-        // 3. Beveled top console surface (natural wood slab with slight perimeter overhang)
-        box('wood', 0, 0.925, 0, 0.94, 0.035, 0.52, HP.shade(cabCol, 1.15));
+        // 3. Beveled top console surface
+        box(boxK, 0, 0.925, 0, 0.94, 0.035, 0.52, HP.shade(cabCol, 1.04));
 
         // 5. Entryway console styling: minimalist ceramic key catchall dish + succulent pot
-        // Ceramic catchall tray
         box('ceramic', -0.24, 0.95, 0, 0.24, 0.018, 0.24, '#f8fafc');
-        box('metal', -0.24, 0.963, 0, 0.08, 0.008, 0.03, '#c9a44e', true);   // brass house key
+        box('metal', -0.24, 0.963, 0, 0.08, 0.008, 0.03, hwCol, true);        // house key
         // Ceramic pot with miniature green succulent
         cyl('ceramic', 0.26, 0.965, 0, 0.09, 0.05, 0.09, '#f1f5f9');
         round('fabric', 0.26, 1.005, 0, 0.08, 0.055, 0.08, '#4d7c0f');        // succulent foliage
@@ -8617,15 +8616,15 @@ F.builder = function (group) {
         round('fabric', 0.24, 0.95, 0, 0.08, 0.10, 0.08, '#ec4899');           // pink tulip
 
       } else if (/^credenza$/i.test(t)) {
-        // 3-Door Scandinavian Walnut Credenza Sideboard (Hollow carcass + shelf; interactive doors in life3d)
-        const cCol = color || '#78350f';
+        // 3-Door Scandinavian Credenza Sideboard (Hollow carcass + shelf; interactive doors in life3d)
+        const cCol = boxCol || '#78350f';
         box('dark', 0, 0.04, 0, 0.94, 0.08, 0.84, '#15171a');
-        box('wood', 0, 0.50, -0.40, 0.96, 0.86, 0.06, HP.shade(cCol, 0.78));
-        box('wood', -0.46, 0.50, 0, 0.04, 0.86, 0.86, cCol);
-        box('wood', 0.46, 0.50, 0, 0.04, 0.86, 0.86, cCol);
-        box('wood', 0, 0.10, 0, 0.92, 0.05, 0.82, HP.shade(cCol, 0.85));
-        box('wood', 0, 0.90, 0, 0.96, 0.06, 0.86, cCol);
-        box('wood', 0, 0.50, 0, 0.90, 0.03, 0.76, HP.shade(cCol, 0.92));
+        box(boxK, 0, 0.50, -0.40, 0.96, 0.86, 0.06, HP.shade(cCol, 0.80));
+        box(boxK, -0.46, 0.50, 0, 0.04, 0.86, 0.86, cCol);
+        box(boxK, 0.46, 0.50, 0, 0.04, 0.86, 0.86, cCol);
+        box(boxK, 0, 0.10, 0, 0.92, 0.05, 0.82, HP.shade(cCol, 0.86));
+        box(boxK, 0, 0.90, 0, 0.96, 0.06, 0.86, cCol);
+        box(boxK, 0, 0.50, 0, 0.90, 0.03, 0.76, HP.shade(cCol, 0.92));
 
       } else if (/^cornershelf$/i.test(t)) {
         // Scandinavian 5-Tier Quarter-Round Corner Etagere Shelving Unit (1x1 footprint, height 28px)
@@ -9753,65 +9752,61 @@ F.builder = function (group) {
         box('fabric', 0, 0.37, -0.16, 0.32, 0.11, 0.12, HP.shade(color, 1.15));
 
       } else if (/^nightstand$|bedside/i.test(t)) {
-        // Modern Bedside Nightstand (1x1 footprint, soft-close drawer with brass pull, lower open shelf, designer ceramic table lamp)
-        // 1. Splayed dark steel legs with brass glides
+        // Modern Bedside Nightstand (1x1 footprint, soft-close drawer, lower open shelf, designer ceramic table lamp)
         for (const [lx, lz] of [[-0.36, 0.34], [0.36, 0.34], [-0.36, -0.34], [0.36, -0.34]]) {
           cyl('dark', lx, 0.12, lz, 0.035, 0.24, 0.035, '#181b1e');
-          cyl('metal', lx, 0.015, lz, 0.040, 0.03, 0.040, '#c9a44e', true);
+          cyl('metal', lx, 0.015, lz, 0.040, 0.03, 0.040, hwCol, true);
         }
-        // Main hollow cabinet carcass in natural oak/walnut (y=0.24 to 0.90)
-        box('wood', 0, 0.58, -0.39, 0.88, 0.66, 0.06, HP.shade(color, 0.78)); // back wall
-        box('wood', -0.41, 0.58, 0, 0.06, 0.66, 0.84, color);                  // left wall
-        box('wood', 0.41, 0.58, 0, 0.06, 0.66, 0.84, color);                   // right wall
-        box('wood', 0, 0.27, 0, 0.84, 0.04, 0.84, HP.shade(color, 0.88));      // bottom floor
-        box('wood', 0, 0.58, 0, 0.82, 0.03, 0.80, HP.shade(color, 0.90));      // shelf separating drawer & cubby
-        box('wood', 0, 0.88, 0, 0.84, 0.04, 0.84, color);                      // top under-rail
-        box('dark', 0, 0.915, 0, 0.86, 0.02, 0.82, '#181b1e');           // recessed top reveal
-        box('wood', 0, 0.94, 0, 0.90, 0.04, 0.86, HP.shade(color, 1.06)); // solid wood top slab
+        // Main hollow cabinet carcass (y=0.24 to 0.90)
+        box(boxK, 0, 0.58, -0.39, 0.88, 0.66, 0.06, HP.shade(boxCol, 0.80)); // back wall
+        box(boxK, -0.41, 0.58, 0, 0.06, 0.66, 0.84, boxCol);                  // left wall
+        box(boxK, 0.41, 0.58, 0, 0.06, 0.66, 0.84, boxCol);                   // right wall
+        box(boxK, 0, 0.27, 0, 0.84, 0.04, 0.84, HP.shade(boxCol, 0.88));      // bottom floor
+        box(boxK, 0, 0.58, 0, 0.82, 0.03, 0.80, HP.shade(boxCol, 0.90));      // shelf separating drawer & cubby
+        box(boxK, 0, 0.88, 0, 0.84, 0.04, 0.84, boxCol);                      // top under-rail
+        box('dark', 0, 0.915, 0, 0.86, 0.02, 0.82, '#181b1e');                 // recessed top reveal
+        box(boxK, 0, 0.94, 0, 0.90, 0.04, 0.86, HP.shade(boxCol, 1.04));      // top slab
 
         // Lower open display cubby with hardcover book
-        box('fabric', 0, 0.32, 0.06, 0.34, 0.05, 0.42, '#9c5a3c');        // accent book
+        box('fabric', 0, 0.32, 0.06, 0.34, 0.05, 0.42, '#9c5a3c');             // accent book
 
         // Tabletop designer modern ceramic lamp
-        cyl('ceramic', 0, 1.01, 0, 0.16, 0.12, 0.16, '#fafaf8');           // ceramic lamp base
-        cyl('metal', 0, 1.08, 0, 0.02, 0.06, 0.02, '#c9a44e', true);       // brass stem
-        cyl('fabric', 0, 1.18, 0, 0.26, 0.18, 0.26, '#f4eee4');            // linen lampshade
-        cyl('glow', 0, 1.15, 0, 0.04, 0.06, 0.04, '#ffe0a0');              // warm LED bulb glow
+        cyl('ceramic', 0, 1.01, 0, 0.16, 0.12, 0.16, '#fafaf8');               // ceramic lamp base
+        cyl('metal', 0, 1.08, 0, 0.02, 0.06, 0.02, hwCol, true);               // hardware stem
+        cyl('fabric', 0, 1.18, 0, 0.26, 0.18, 0.26, '#f4eee4');                // linen lampshade
+        cyl('glow', 0, 1.15, 0, 0.04, 0.06, 0.04, '#ffe0a0');                  // warm LED bulb glow
 
       } else if (/^dresser$|chest.*drawers/i.test(t)) {
-        // Modern 6-Drawer Double Dresser (3x1 footprint, 2 columns of 3 fluted drawers, brass edge pulls, vanity display tray, 25px height)
-        // 1. Splayed architectural dark metal base frame with brass feet
+        // Modern 6-Drawer Double Dresser (3x1 footprint, 25px height)
         for (const [lx, lz] of [[-0.44, 0.34], [0.44, 0.34], [-0.44, -0.34], [0.44, -0.34], [0, 0.34], [0, -0.34]]) {
           cyl('dark', lx, 0.06, lz, 0.03, 0.12, 0.03, '#181b1e');
-          cyl('metal', lx, 0.015, lz, 0.035, 0.03, 0.035, '#c9a44e', true);
+          cyl('metal', lx, 0.015, lz, 0.035, 0.03, 0.035, hwCol, true);
         }
-        // Main hollow dresser carcass in natural oak/walnut (y=0.12 to 0.94)
-        box('wood', 0, 0.54, -0.40, 0.94, 0.80, 0.06, HP.shade(color, 0.78)); // back wall
-        box('wood', -0.45, 0.54, 0, 0.04, 0.80, 0.86, color);                  // left wall
-        box('wood', 0.45, 0.54, 0, 0.04, 0.80, 0.86, color);                   // right wall
-        box('wood', 0, 0.54, 0, 0.03, 0.78, 0.82, HP.shade(color, 0.84));      // center column divider
-        box('wood', 0, 0.14, 0, 0.92, 0.04, 0.84, HP.shade(color, 0.88));      // bottom board
+        // Main hollow dresser carcass (y=0.12 to 0.94)
+        box(boxK, 0, 0.54, -0.40, 0.94, 0.80, 0.06, HP.shade(boxCol, 0.80)); // back wall
+        box(boxK, -0.45, 0.54, 0, 0.04, 0.80, 0.86, boxCol);                  // left wall
+        box(boxK, 0.45, 0.54, 0, 0.04, 0.80, 0.86, boxCol);                   // right wall
+        box(boxK, 0, 0.54, 0, 0.03, 0.78, 0.82, HP.shade(boxCol, 0.86));      // center column divider
+        box(boxK, 0, 0.14, 0, 0.92, 0.04, 0.84, HP.shade(boxCol, 0.88));      // bottom board
         box('dark', 0, 0.945, 0, 0.92, 0.02, 0.84, '#181b1e');
-        box('wood', 0, 0.97, 0, 0.96, 0.04, 0.88, HP.shade(color, 1.08)); // beveled top slab
+        box(boxK, 0, 0.97, 0, 0.96, 0.04, 0.88, HP.shade(boxCol, 1.05));      // beveled top slab
 
         // Curated Vanity Display on Dresser Top: Honed marble tray + ceramic perfume vase
-        box('ceramic', 0.18, 1.005, 0, 0.24, 0.018, 0.34, '#fafaf8');      // marble vanity tray
-        box('metal', 0.18, 1.015, 0, 0.25, 0.012, 0.35, '#c9a44e', true);  // brass tray rim
-        cyl('ceramic', -0.22, 1.06, 0, 0.06, 0.12, 0.06, '#e8e2d8');        // ceramic sculptural vase
+        box('ceramic', 0.18, 1.005, 0, 0.24, 0.018, 0.34, '#fafaf8');          // marble vanity tray
+        box('metal', 0.18, 1.015, 0, 0.25, 0.012, 0.35, hwCol, true);          // tray rim
+        cyl('ceramic', -0.22, 1.06, 0, 0.06, 0.12, 0.06, '#e8e2d8');           // ceramic sculptural vase
 
       } else if (/^wardrobe$|^armoire$/i.test(t)) {
-        // Luxury Modern Armoire Wardrobe (3x1 footprint, 50px tall, 3 shaker panel doors, brass vertical bar pulls, shadow reveal toe-kick)
-        // 1. Recessed dark shadow plinth (y=0 to 0.06)
+        // Luxury Modern Armoire Wardrobe (3x1 footprint, 50px tall)
         box('dark', 0, 0.03, 0, 0.92, 0.06, 0.84, '#15171a');
-        // Main hollow wardrobe carcass (y=0.06 to 0.96)
-        box('wood', 0, 0.51, -0.41, 0.96, 0.88, 0.06, HP.shade(color, 0.78)); // back wall
-        box('wood', -0.46, 0.51, 0, 0.04, 0.88, 0.88, color);                  // left wall
-        box('wood', 0.46, 0.51, 0, 0.04, 0.88, 0.88, color);                   // right wall
-        box('wood', 0, 0.09, 0, 0.92, 0.04, 0.86, HP.shade(color, 0.85));      // bottom
-        box('wood', 0, 0.78, 0, 0.90, 0.03, 0.80, HP.shade(color, 0.92));      // upper shelf
-        box('wood', 0.155, 0.51, 0, 0.025, 0.84, 0.80, HP.shade(color, 0.84)); // bay divider
-        cylX('metal', -0.15, 0.71, 0, 0.56, 0.02, 0.02, '#c9a44e', true);      // hanging rod
-        box('wood', 0, 0.97, 0, 0.98, 0.04, 0.90, HP.shade(color, 1.12)); // top architectural crown molding
+        box(boxK, 0, 0.51, -0.41, 0.96, 0.88, 0.06, HP.shade(boxCol, 0.80)); // back wall
+        box(boxK, -0.46, 0.51, 0, 0.04, 0.88, 0.88, boxCol);                  // left wall
+        box(boxK, 0.46, 0.51, 0, 0.04, 0.88, 0.88, boxCol);                   // right wall
+        box(boxK, 0, 0.09, 0, 0.92, 0.04, 0.86, HP.shade(boxCol, 0.86));      // bottom
+        box(boxK, 0, 0.78, 0, 0.90, 0.03, 0.80, HP.shade(boxCol, 0.92));      // upper shelf
+        box(boxK, 0.155, 0.51, 0, 0.025, 0.84, 0.80, HP.shade(boxCol, 0.84)); // bay divider
+        cylX('metal', -0.15, 0.71, 0, 0.56, 0.02, 0.02, hwCol, true);          // hanging rod
+        box(boxK, 0, 0.97, 0, 0.98, 0.04, 0.90, HP.shade(boxCol, 1.05));      // top crown molding
 
       } else if (/bed|bunk|crib|futon/.test(t) && !/flower/.test(t)) {
         box('wood', 0, 0.2, 0, 0.96, 0.29, 0.96);
@@ -11038,13 +11033,12 @@ F.builder = function (group) {
         }
       } else if (/^ksink$|kitchen.*sink/.test(t)) {
         // High-Detail Modern Minimal Kitchen Sink Cabinet with Deep Undermount Porcelain Basin
-        // Dimensions: width = 53px (2 cells), depth = 25px (1 cell), height = 25px
         box('dark', 0, 0.035, 0.04, 0.96, 0.07, 0.88, '#181b1e');
         // Hollow cabinet body for sink cavity
-        box('wood', 0, 0.09, 0.03, 0.94, 0.05, 0.88, HP.shade(color, 0.7));
-        box('wood', 0, 0.48, -0.39, 0.94, 0.74, 0.04, HP.shade(color, 0.7));
-        box('wood', -0.46, 0.48, 0.03, 0.04, 0.74, 0.88, HP.shade(color, 0.8));
-        box('wood', 0.46, 0.48, 0.03, 0.04, 0.74, 0.88, HP.shade(color, 0.8));
+        box(boxK, 0, 0.09, 0.03, 0.94, 0.05, 0.88, HP.shade(boxCol, 0.82));
+        box(boxK, 0, 0.48, -0.39, 0.94, 0.74, 0.04, HP.shade(boxCol, 0.80));
+        box(boxK, -0.46, 0.48, 0.03, 0.04, 0.74, 0.88, boxCol);
+        box(boxK, 0.46, 0.48, 0.03, 0.04, 0.74, 0.88, boxCol);
 
         // Quartz countertop with undermount cutout flush end-to-end with adjacent cabinets
         box('ceramic', -0.395, 0.964, 0, 0.21, 0.072, 0.98, '#fafaf8');        // left rim
@@ -11052,9 +11046,9 @@ F.builder = function (group) {
         box('ceramic', 0, 0.964, -0.395, 0.58, 0.072, 0.19, '#fafaf8');        // back deck
         box('ceramic', 0, 0.964, 0.415, 0.58, 0.072, 0.15, '#fafaf8');         // front rim
 
-        // Cabinet Front: top false panel (interactive lower doors in life3d)
+        // Cabinet Front: top false panel (matches interactive door color & finish in life3d)
         box('dark', 0, 0.885, 0.455, 0.94, 0.03, 0.03, '#202328');
-        box('wood', 0, 0.77, 0.46, 0.94, 0.20, 0.025, color);
+        box(doorK, 0, 0.77, 0.46, 0.94, 0.20, 0.025, doorCol);
 
         // Deep rectangular pristine white porcelain basin
         box('ceramic', 0, 0.38, 0.02, 0.56, 0.04, 0.60, '#ffffff');            // basin floor
@@ -11221,18 +11215,18 @@ F.builder = function (group) {
         // 3. Recessed Base Plinth & Cabinet Body (Hollow Sink Cavity - NO WOOD INTRUSION!)
         box('dark', 0, 0.035, 0.04, 0.90, 0.07, 0.82, '#181b1e');             // dark recessed plinth
         // Right cabinet body (hollow 3-drawer bay under prep slab; interactive drawers in life3d)
-        box('wood', 0.23, 0.09, 0.03, 0.46, 0.05, 0.82, HP.shade(color, 0.7));
-        box('wood', 0.23, 0.48, -0.39, 0.46, 0.74, 0.04, HP.shade(color, 0.7));
-        box('wood', 0.45, 0.48, 0.03, 0.02, 0.74, 0.82, HP.shade(color, 0.8));
+        box(boxK, 0.23, 0.09, 0.03, 0.46, 0.05, 0.82, HP.shade(boxCol, 0.82));
+        box(boxK, 0.23, 0.48, -0.39, 0.46, 0.74, 0.04, HP.shade(boxCol, 0.80));
+        box(boxK, 0.45, 0.48, 0.03, 0.02, 0.74, 0.82, boxCol);
         // Left cabinet body (open cavity for sink, walls only)
-        box('wood', -0.18, 0.09, 0.03, 0.46, 0.05, 0.82, HP.shade(color, 0.7)); // low cabinet floor shelf
-        box('wood', -0.18, 0.48, -0.39, 0.46, 0.74, 0.04, HP.shade(color, 0.7));// back cabinet wall
-        box('wood', 0.00, 0.48, 0.03, 0.03, 0.74, 0.82, HP.shade(color, 0.8));   // internal divider wall
-        box('wood', -0.45, 0.48, 0.03, 0.02, 0.74, 0.82, HP.shade(color, 0.8)); // left internal wall
+        box(boxK, -0.18, 0.09, 0.03, 0.46, 0.05, 0.82, HP.shade(boxCol, 0.82)); // low cabinet floor shelf
+        box(boxK, -0.18, 0.48, -0.39, 0.46, 0.74, 0.04, HP.shade(boxCol, 0.80)); // back cabinet wall
+        box(boxK, 0.00, 0.48, 0.03, 0.03, 0.74, 0.82, HP.shade(boxCol, 0.86));   // internal divider wall
+        box(boxK, -0.45, 0.48, 0.03, 0.02, 0.74, 0.82, boxCol);                  // left internal wall
 
-        // 4. Cabinet Fronts: top false panel + reveal (interactive sink doors & drawers in life3d)
+        // 4. Cabinet Fronts: top false panel + reveal (matches interactive sink doors & drawers in life3d)
         box('dark', 0, 0.885, 0.452, 0.92, 0.03, 0.02, '#202328');            // top shadow reveal gap
-        box('wood', -0.23, 0.77, 0.46, 0.455, 0.20, 0.025, color);
+        box(doorK, -0.23, 0.77, 0.46, 0.455, 0.20, 0.025, doorCol);
 
         // 5. Deep Rectangular Pristine White Porcelain Basin
         // Basin floor sits deep at y=0.38 (depth = 14.5px ~ 22cm), completely white porcelain
@@ -11292,24 +11286,24 @@ F.builder = function (group) {
         for (const [lx, lz] of [[-0.42, 0.38], [0.42, 0.38], [-0.42, -0.38], [0.42, -0.38]])
           box('dark', lx, 0.08, lz, 0.03, 0.16, 0.03, '#1c1f24');
         box('dark', 0, 0.14, 0, 0.86, 0.04, 0.78, '#1c1f24');
-        box('wood', 0, 0.54, -0.42, 0.94, 0.76, 0.06, HP.shade(color, 0.78));
-        box('wood', -0.45, 0.54, 0, 0.04, 0.76, 0.90, color);
-        box('wood', 0.45, 0.54, 0, 0.04, 0.76, 0.90, color);
-        box('wood', 0, 0.18, 0, 0.90, 0.04, 0.86, HP.shade(color, 0.85));
-        box('wood', 0, 0.54, 0, 0.88, 0.03, 0.78, HP.shade(color, 0.92));
-        box('wood', 0, 0.54, 0, 0.03, 0.72, 0.82, HP.shade(color, 0.84));
+        box(boxK, 0, 0.54, -0.42, 0.94, 0.76, 0.06, HP.shade(boxCol, 0.80));
+        box(boxK, -0.45, 0.54, 0, 0.04, 0.76, 0.90, boxCol);
+        box(boxK, 0.45, 0.54, 0, 0.04, 0.76, 0.90, boxCol);
+        box(boxK, 0, 0.18, 0, 0.90, 0.04, 0.86, HP.shade(boxCol, 0.86));
+        box(boxK, 0, 0.54, 0, 0.88, 0.03, 0.78, HP.shade(boxCol, 0.92));
+        box(boxK, 0, 0.54, 0, 0.03, 0.72, 0.82, HP.shade(boxCol, 0.84));
         box('ceramic', 0, 0.94, 0, 0.96, 0.06, 0.94, '#fafaf8');
       } else if (/^winecab$|wine.*cooler|wine.*cabinet/.test(t)) {
-        // Modern Undercounter Wine Chiller (Hollow dark interior + bottle racks; interactive glass door in life3d)
+        // Modern Undercounter Wine Cabinet (Outer cabinet box matches finish + dark interior & bottle racks; interactive glass door in life3d)
         box('dark', 0, 0.03, 0, 0.94, 0.06, 0.88, '#141619');
-        box('dark', 0, 0.50, -0.42, 0.94, 0.90, 0.08, '#1a1d20');
-        box('dark', -0.44, 0.50, -0.02, 0.06, 0.90, 0.90, '#1a1d20');
-        box('dark', 0.44, 0.50, -0.02, 0.06, 0.90, 0.90, '#1a1d20');
-        box('dark', 0, 0.93, -0.02, 0.94, 0.04, 0.90, '#1a1d20');
-        box('dark', 0, 0.08, -0.02, 0.94, 0.04, 0.90, '#1a1d20');
+        box(boxK, 0, 0.50, -0.42, 0.94, 0.90, 0.08, HP.shade(boxCol, 0.72));
+        box(boxK, -0.44, 0.50, -0.02, 0.06, 0.90, 0.90, boxCol);
+        box(boxK, 0.44, 0.50, -0.02, 0.06, 0.90, 0.90, boxCol);
+        box(boxK, 0, 0.93, -0.02, 0.94, 0.04, 0.90, boxCol);
+        box('dark', 0, 0.08, -0.02, 0.86, 0.04, 0.84, '#1a1d20');
         box('glow', 0, 0.90, 0.25, 0.76, 0.02, 0.04, '#4fc3f7');
         for (const y of [0.76, 0.58, 0.40, 0.22]) {
-          box('wood', 0, y, 0.06, 0.80, 0.025, 0.70, '#c89a66');
+          box('cab_wood', 0, y, 0.06, 0.80, 0.025, 0.70, '#c89a66');
           cyl('dark', -0.20, y + 0.03, 0.15, 0.16, 0.06, 0.16, '#182e1b');
           cyl('metal', -0.20, y + 0.03, 0.36, 0.08, 0.06, 0.08, '#c9a44e');
           cyl('dark', 0.20, y + 0.03, 0.15, 0.16, 0.06, 0.16, '#2e1818');
@@ -11318,130 +11312,129 @@ F.builder = function (group) {
       } else if (/^china$|china.*cabinet|vitrine/.test(t)) {
         // Modern China & Vitrine Display Cabinet (Hollow lower & upper bays; interactive doors & drawers in life3d)
         box('dark', 0, 0.025, 0.02, 0.92, 0.05, 0.88, '#14171a');
-        box('wood', 0, 0.18, -0.42, 0.94, 0.26, 0.06, HP.shade(color, 0.78));
-        box('wood', -0.45, 0.18, 0, 0.04, 0.26, 0.90, color);
-        box('wood', 0.45, 0.18, 0, 0.04, 0.26, 0.90, color);
-        box('wood', 0, 0.30, 0, 0.94, 0.03, 0.90, color);
-        box('wood', 0, 0.07, 0, 0.94, 0.03, 0.90, color);
-        box('dark', -0.45, 0.65, 0, 0.04, 0.68, 0.88, '#181b1e');
-        box('dark', 0.45, 0.65, 0, 0.04, 0.68, 0.88, '#181b1e');
-        box('dark', 0, 0.985, 0, 0.94, 0.03, 0.88, '#181b1e');
-        box('wood', 0, 0.65, -0.43, 0.90, 0.68, 0.03, HP.shade(color, 0.8));
+        box(boxK, 0, 0.18, -0.42, 0.94, 0.26, 0.06, HP.shade(boxCol, 0.80));
+        box(boxK, -0.45, 0.18, 0, 0.04, 0.26, 0.90, boxCol);
+        box(boxK, 0.45, 0.18, 0, 0.04, 0.26, 0.90, boxCol);
+        box(boxK, 0, 0.30, 0, 0.94, 0.03, 0.90, boxCol);
+        box(boxK, 0, 0.07, 0, 0.94, 0.03, 0.90, boxCol);
+        box(boxK, -0.45, 0.65, 0, 0.04, 0.68, 0.88, HP.shade(boxCol, 0.92));
+        box(boxK, 0.45, 0.65, 0, 0.04, 0.68, 0.88, HP.shade(boxCol, 0.92));
+        box(boxK, 0, 0.985, 0, 0.94, 0.03, 0.88, boxCol);
+        box(boxK, 0, 0.65, -0.43, 0.90, 0.68, 0.03, HP.shade(boxCol, 0.82));
         for (const y of [0.48, 0.65, 0.82])
           box('glass', 0, y, 0, 0.88, 0.015, 0.80, '#92bbc0');
         box('glow', 0, 0.97, 0, 0.70, 0.015, 0.20, '#fff4d6');
       } else if (/^barcounter$|bar.*counter/.test(t)) {
-        // Style A: Luxury Walnut Fluted Bar Counter with Calacatta Marble Waterfall & Brushed Brass Footrest Rail
-        const walnut = color && color !== '#c3a383' ? color : '#6e4c33';
+        // Luxury Bar Counter with Calacatta Marble Waterfall & Hardware Footrest Rail
+        const walnut = boxCol || '#6e4c33';
 
         // 1. Recessed Plinth Base & Solid Structural Carcass
         box('dark', 0, 0.035, 0, 0.92, 0.07, 0.84, '#15171a');
         box('glow', 0, 0.035, 0.22, 0.88, 0.025, 0.02, '#ffe0a8'); // warm golden LED toe-kick glow
-        box('wood', 0, 0.464, -0.04, 0.90, 0.78, 0.76, HP.shade(walnut, 0.82));
+        box(boxK, 0, 0.464, -0.04, 0.90, 0.78, 0.76, HP.shade(walnut, 0.84));
 
         // 2. Thick Calacatta Marble Waterfall Serving Top with Deep Guest Overhang
         box('ceramic', 0, 0.964, 0.02, 1.0, 0.072, 0.92, '#fafaf8');
         box('ceramic', -0.475, 0.464, 0.02, 0.05, 0.928, 0.92, '#fafaf8');
         box('ceramic', 0.475, 0.464, 0.02, 0.05, 0.928, 0.92, '#fafaf8');
-        box('glow', 0, 0.915, 0.32, 0.88, 0.02, 0.02, '#ffe2a0'); // integrated LED cove light under guest overhang
+        box('glow', 0, 0.915, 0.32, 0.88, 0.02, 0.02, '#ffe2a0');
 
-        // 3. Guest-Facing Warm Walnut 3D Fluted Timber Facade (16 individual vertical relief slats with shadow depth)
-        box('wood', 0, 0.48, 0.23, 0.90, 0.86, 0.03, walnut);
+        // 3. Guest-Facing Fluted Timber/Lacquer Facade
+        box(boxK, 0, 0.48, 0.23, 0.90, 0.86, 0.03, walnut);
         for (let i = 0; i < 16; i++) {
           const fx = -0.40 + i * (0.80 / 15);
-          box('wood', fx, 0.48, 0.255, 0.026, 0.86, 0.025, HP.shade(walnut, 1.14));
+          box(doorK, fx, 0.48, 0.255, 0.026, 0.86, 0.025, HP.shade(doorCol, 1.08));
         }
 
-        // 4. Style A Brushed Brass Tubular Footrest Assembly (True circular cross-section, return brackets + floor stanchions)
-        box('metal', 0, 0.16, 0.38, 0.84, 0.086, 0.096, '#d4af37');             // brushed brass tubular rail
+        // 4. Tubular Footrest Assembly
+        box('metal', 0, 0.16, 0.38, 0.84, 0.086, 0.096, hwCol);
         for (const bx of [-0.38, 0, 0.38]) {
-          box('metal', bx, 0.16, 0.31, 0.03, 0.086, 0.14, '#c9a44e');      // support bracket into carcass
-          cyl('metal', bx, 0.08, 0.38, 0.03, 0.16, 0.09, '#c9a44e');       // vertical cylindrical stanchion post
-          cyl('metal', bx, 0.015, 0.38, 0.05, 0.03, 0.15, '#c9a44e');      // cast floor flange disc
+          box('metal', bx, 0.16, 0.31, 0.03, 0.086, 0.14, hwCol);
+          cyl('metal', bx, 0.08, 0.38, 0.03, 0.16, 0.09, hwCol);
+          cyl('metal', bx, 0.015, 0.38, 0.05, 0.03, 0.15, hwCol);
         }
-        box('metal', -0.42, 0.16, 0.32, 0.03, 0.086, 0.12, '#c9a44e');     // left 90° return bracket
-        box('metal', 0.42, 0.16, 0.32, 0.03, 0.086, 0.12, '#c9a44e');      // right 90° return bracket
+        box('metal', -0.42, 0.16, 0.32, 0.03, 0.086, 0.12, hwCol);
+        box('metal', 0.42, 0.16, 0.32, 0.03, 0.086, 0.12, hwCol);
 
-        // 5. Bartender Service Station (Rear Side): stainless worktop, speed rail with liquor bottles, undercounter cabinet
-        box('metal', 0, 0.78, -0.28, 0.88, 0.04, 0.38, '#a2abb3');              // stainless prep surface
-        box('metal', 0, 0.72, -0.44, 0.88, 0.12, 0.06, '#8b949c');              // bottle speed rail
+        // 5. Bartender Service Station (Rear Side)
+        box('metal', 0, 0.78, -0.28, 0.88, 0.04, 0.38, '#a2abb3');
+        box('metal', 0, 0.72, -0.44, 0.88, 0.12, 0.06, '#8b949c');
         const bcolors = ['#1c3822', '#4a2511', '#281734', '#3d2514', '#152e2a'];
         const bpos = [-0.34, -0.17, 0, 0.17, 0.34];
         for (let i = 0; i < 5; i++) {
-          cyl('dark', bpos[i], 0.84, -0.44, 0.045, 0.16, 0.135, bcolors[i]);     // glass bottle body
-          cyl('metal', bpos[i], 0.94, -0.44, 0.02, 0.04, 0.06, '#d4af37');       // brass foil capsule
+          cyl('dark', bpos[i], 0.84, -0.44, 0.045, 0.16, 0.135, bcolors[i]);
+          cyl('metal', bpos[i], 0.94, -0.44, 0.02, 0.04, 0.06, hwCol);
         }
-        // Stemware hanging rack under prep counter with true circular goblets
         for (const gx of [-0.26, -0.10, 0.10, 0.26]) {
-          box('metal', gx, 0.73, -0.16, 0.012, 0.04, 0.14, '#c9a44e');
+          box('metal', gx, 0.73, -0.16, 0.012, 0.04, 0.14, hwCol);
           cyl('glass', gx, 0.66, -0.16, 0.043, 0.08, 0.13, '#92bbc0');
         }
-        // Undercounter walnut storage cabinets with brushed brass edge pulls
-        box('wood', -0.22, 0.36, -0.28, 0.42, 0.52, 0.025, HP.shade(walnut, 0.92));
-        box('wood', 0.22, 0.36, -0.28, 0.42, 0.52, 0.025, HP.shade(walnut, 0.92));
-        box('metal', -0.05, 0.46, -0.265, 0.015, 0.12, 0.015, '#c9a44e');
-        box('metal', 0.05, 0.46, -0.265, 0.015, 0.12, 0.015, '#c9a44e');
+        // Undercounter storage cabinets with edge pulls
+        box(doorK, -0.22, 0.36, -0.28, 0.42, 0.52, 0.025, doorCol);
+        box(doorK, 0.22, 0.36, -0.28, 0.42, 0.52, 0.025, doorCol);
+        box('metal', -0.05, 0.46, -0.265, 0.015, 0.12, 0.015, hwCol);
+        box('metal', 0.05, 0.46, -0.265, 0.015, 0.12, 0.015, hwCol);
       } else if (/counter3|counterlong/.test(t)) {
         // Modern Minimal Counter Long (Dynamic multi-bay hollow carcass; interactive drawers & split doors in life3d)
-        const intCol = HP.shade(color, 0.82);
+        const intCol = HP.shade(boxCol, 0.86);
         const nBays = Math.max(3, Math.round(width / 26));
         const bayW = 0.96 / nBays;
         box('dark', 0, 0.035, 0.04, 0.98, 0.07, 0.88, '#1e2226');
-        box('wood', 0, 0.48, -0.43, 0.98, 0.82, 0.06, HP.shade(color, 0.78)); // back wall
-        box('wood', -0.47, 0.48, 0, 0.04, 0.82, 0.92, color);                  // left wall
-        box('wood', 0.47, 0.48, 0, 0.04, 0.82, 0.92, color);                   // right wall
-        box('wood', 0, 0.09, 0, 0.94, 0.04, 0.88, intCol);                     // bottom floor
+        box(boxK, 0, 0.48, -0.43, 0.98, 0.82, 0.06, HP.shade(boxCol, 0.80));   // back wall
+        box(boxK, -0.47, 0.48, 0, 0.04, 0.82, 0.92, boxCol);                    // left wall
+        box(boxK, 0.47, 0.48, 0, 0.04, 0.82, 0.92, boxCol);                     // right wall
+        box(boxK, 0, 0.09, 0, 0.94, 0.04, 0.88, intCol);                        // bottom floor
         for (let b = 1; b < nBays; b++) {
-          box('wood', -0.48 + b * bayW, 0.48, 0, 0.025, 0.80, 0.88, intCol);   // bay divider
+          box(boxK, -0.48 + b * bayW, 0.48, 0, 0.025, 0.80, 0.88, intCol);     // bay divider
         }
         const cabW = 0.94 - bayW;
-        box('wood', bayW / 2, 0.48, 0, cabW, 0.03, 0.80, HP.shade(color, 0.92)); // lower cabinet shelf
+        box(boxK, bayW / 2, 0.48, 0, cabW, 0.03, 0.80, HP.shade(boxCol, 0.92)); // lower cabinet shelf
         box('ceramic', 0, 0.935, 0.01, 0.995, 0.07, 0.98, '#fafaf8');
         box('dark', 0, 0.885, 0.455, 0.98, 0.03, 0.03, '#22252a');
       } else if (/counter/.test(t)) {
         // Modern Minimal Counter (Dynamic multi-bay hollow carcass; interactive drawers & split doors in life3d)
-        const intCol = HP.shade(color, 0.82);
+        const intCol = HP.shade(boxCol, 0.86);
         const nBays = Math.max(2, Math.round(width / 26));
         const bayW = 0.94 / nBays;
         box('dark', 0, 0.035, 0.04, 0.96, 0.07, 0.88, '#1e2226');
-        box('wood', 0, 0.48, -0.43, 0.96, 0.82, 0.06, HP.shade(color, 0.78)); // back wall
-        box('wood', -0.46, 0.48, 0, 0.04, 0.82, 0.92, color);                  // left wall
-        box('wood', 0.46, 0.48, 0, 0.04, 0.82, 0.92, color);                   // right wall
-        box('wood', 0, 0.09, 0, 0.92, 0.04, 0.88, intCol);                     // bottom floor
+        box(boxK, 0, 0.48, -0.43, 0.96, 0.82, 0.06, HP.shade(boxCol, 0.80));   // back wall
+        box(boxK, -0.46, 0.48, 0, 0.04, 0.82, 0.92, boxCol);                    // left wall
+        box(boxK, 0.46, 0.48, 0, 0.04, 0.82, 0.92, boxCol);                     // right wall
+        box(boxK, 0, 0.09, 0, 0.92, 0.04, 0.88, intCol);                        // bottom floor
         for (let b = 1; b < nBays; b++) {
-          box('wood', -0.47 + b * bayW, 0.48, 0, 0.025, 0.80, 0.88, intCol);   // bay divider
+          box(boxK, -0.47 + b * bayW, 0.48, 0, 0.025, 0.80, 0.88, intCol);     // bay divider
         }
-        box('wood', 0, 0.62, 0, 0.90, 0.03, 0.84, intCol);                     // drawer divider shelf
-        box('wood', 0, 0.35, 0, 0.88, 0.03, 0.80, HP.shade(color, 0.92));      // lower cabinet shelf
+        box(boxK, 0, 0.62, 0, 0.90, 0.03, 0.84, intCol);                        // drawer divider shelf
+        box(boxK, 0, 0.35, 0, 0.88, 0.03, 0.80, HP.shade(boxCol, 0.92));        // lower cabinet shelf
         box('ceramic', 0, 0.935, 0.01, 0.99, 0.07, 0.98, '#fafaf8');
         box('dark', 0, 0.885, 0.455, 0.96, 0.03, 0.03, '#22252a');
       } else if (/pantry/.test(t)) {
         // Tall Modern Pantry Cabinet (True hollow carcass + 4 interior shelves; interactive double doors in life3d)
-        const intCol = HP.shade(color, 0.85);
+        const intCol = HP.shade(boxCol, 0.86);
         box('dark', 0, 0.025, 0.02, 0.96, 0.05, 0.9, '#1a1d20');
-        box('wood', 0, 0.51, -0.43, 0.96, 0.92, 0.06, HP.shade(color, 0.78)); // back wall
-        box('wood', -0.46, 0.51, -0.02, 0.04, 0.92, 0.92, color);              // left wall
-        box('wood', 0.46, 0.51, -0.02, 0.04, 0.92, 0.92, color);               // right wall
-        box('wood', 0, 0.07, -0.02, 0.92, 0.04, 0.88, intCol);                 // bottom floor
+        box(boxK, 0, 0.51, -0.43, 0.96, 0.92, 0.06, HP.shade(boxCol, 0.80));   // back wall
+        box(boxK, -0.46, 0.51, -0.02, 0.04, 0.92, 0.92, boxCol);                // left wall
+        box(boxK, 0.46, 0.51, -0.02, 0.04, 0.92, 0.92, boxCol);                 // right wall
+        box(boxK, 0, 0.07, -0.02, 0.92, 0.04, 0.88, intCol);                    // bottom floor
         for (const sy of [0.24, 0.44, 0.64, 0.82]) {
-          box('wood', 0, sy, -0.02, 0.88, 0.025, 0.82, HP.shade(color, 0.94)); // pantry shelves
+          box(boxK, 0, sy, -0.02, 0.88, 0.025, 0.82, HP.shade(boxCol, 0.94));   // pantry shelves
         }
-        box('wood', 0, 0.985, 0, 0.98, 0.03, 0.94, HP.shade(color, 0.92));
+        box(boxK, 0, 0.985, 0, 0.98, 0.03, 0.94, HP.shade(boxCol, 0.96));
       } else if (/kitcart|kitchencart/.test(t)) {
-        // Mobile Kitchen Cart (solid butcher block + legs with casters + towel rail)
+        // Mobile Kitchen Cart (butcher block + legs with casters + towel rail)
         for (const cx of [-0.40, 0.40]) for (const cz of [-0.36, 0.36]) {
           box('metal', cx, 0.06, cz, 0.04, 0.06, 0.04, '#3a3f47');
           cyl('dark', cx, 0.03, cz, 0.06, 0.03, 0.06, '#181a1d');
           box('metal', cx, 0.50, cz, 0.05, 0.88, 0.05, '#454b52');
         }
-        box('wood', 0, 0.94, 0, 0.96, 0.10, 0.96, '#b88d5c');
-        box('wood', 0, 0.83, 0.36, 0.72, 0.11, 0.04, color);
-        box('metal', 0, 0.83, 0.39, 0.22, 0.02, 0.02, '#c5ccd2', true);
-        box('wood', 0, 0.55, 0, 0.82, 0.03, 0.76, color);
+        box('cab_wood', 0, 0.94, 0, 0.96, 0.10, 0.96, '#c69a68');
+        box(doorK, 0, 0.83, 0.36, 0.72, 0.11, 0.04, doorCol);
+        box('metal', 0, 0.83, 0.39, 0.22, 0.02, 0.02, hwCol, true);
+        box(boxK, 0, 0.55, 0, 0.82, 0.03, 0.76, boxCol);
         for (let i = -3; i <= 3; i++)
-          box('wood', i * 0.11, 0.57, 0, 0.03, 0.02, 0.72, HP.shade(color, 0.9));
-        box('wood', 0, 0.22, 0, 0.82, 0.03, 0.76, color);
-        cyl('metal', 0.50, 0.88, 0, 0.025, 0.76, 0.025, '#cdd4da', true);
+          box(boxK, i * 0.11, 0.57, 0, 0.03, 0.02, 0.72, HP.shade(boxCol, 0.9));
+        box(boxK, 0, 0.22, 0, 0.82, 0.03, 0.76, boxCol);
+        cyl('metal', 0.50, 0.88, 0, 0.025, 0.76, 0.025, hwCol, true);
         box('metal', 0.45, 0.88, -0.32, 0.08, 0.025, 0.025, '#8a949e', true);
         box('metal', 0.45, 0.88, 0.32, 0.08, 0.025, 0.025, '#8a949e', true);
         box('fabric', 0.51, 0.76, 0.05, 0.02, 0.22, 0.32, '#f4efe6', true);
