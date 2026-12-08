@@ -1581,16 +1581,19 @@ function buildDoorFrame(a, s0, s1, parentGroup) {
     rightSpShape.closePath();
 
     if (sa === sb) {
-      const lSpGeo = toOrientedExtrudeGeo(leftSpShape, wThick, isH);
-      lSpGeo.translate(isH ? midU : wMid, 0, isH ? wMid : midU);
-      spandrelGeos.push(lSpGeo);
+      if (!(wallMat && wallMat.transparent)) {
+        const lSpGeo = toOrientedExtrudeGeo(leftSpShape, wThick, isH);
+        lSpGeo.translate(isH ? midU : wMid, 0, isH ? wMid : midU);
+        spandrelGeos.push(lSpGeo);
 
-      const rSpGeo = toOrientedExtrudeGeo(rightSpShape, wThick, isH);
-      rSpGeo.translate(isH ? midU : wMid, 0, isH ? wMid : midU);
-      spandrelGeos.push(rSpGeo);
+        const rSpGeo = toOrientedExtrudeGeo(rightSpShape, wThick, isH);
+        rSpGeo.translate(isH ? midU : wMid, 0, isH ? wMid : midU);
+        spandrelGeos.push(rSpGeo);
+      }
     } else {
       const halfT = wThick / 2;
       for (const [off, mat] of [[-wThick / 4, wallMatA], [wThick / 4, wallMatB]]) {
+        if (mat && mat.transparent) continue;
         const geos = [];
         for (const sh of [leftSpShape, rightSpShape]) {
           const sg2 = toOrientedExtrudeGeo(sh, halfT, isH);
@@ -3180,18 +3183,9 @@ W3.buildLevel = function () {
       if (!parts || !parts.length) continue;
       const mat = getWallMat(st);
       if (st === 'glass') {
-        const channelParts = [];
         const panes = [];
         for (const p of parts) {
-          let y0 = p.y0, y1 = p.y1;
-          if (y0 <= bY + 2) {
-            if (HP.graphics3d) channelParts.push(boxPart({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: bY, y1: bY + 1.8 }, '#1e2023'));
-            y0 = Math.max(y0, bY + 1.8);
-          }
-          if (y1 >= bY + WALL_H - 2) {
-            if (HP.graphics3d) channelParts.push(boxPart({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: bY + WALL_H - 1.8, y1: bY + WALL_H }, '#1e2023'));
-            y1 = Math.min(y1, bY + WALL_H - 1.8);
-          }
+          const y0 = p.y0, y1 = p.y1;
           if (y1 <= y0 + 0.1) continue;
           let x0 = p.x0, x1 = p.x1, z0 = p.z0, z1 = p.z1;
           const dx = x1 - x0, dz = z1 - z0;
@@ -3220,10 +3214,6 @@ W3.buildLevel = function () {
         if (glassParts.length) {
           V.instanced(sg, unitBox(), mat, glassParts, { cast: false, receive: false, lvlIdx: lIdx, isWall: true });
         }
-        if (channelParts.length && HP.graphics3d) {
-          const frameMat = HP.graphics3d.material('metal', '#1e2023');
-          V.instanced(sg, unitBox(), frameMat, channelParts, { cast: true, receive: true, lvlIdx: lIdx, isWall: true });
-        }
         continue;
       }
       V.instanced(sg, unitBox(), mat, parts, { cast: st !== 'glass', receive: true, lvlIdx: lIdx, isWall: true });
@@ -3243,10 +3233,11 @@ W3.buildLevel = function () {
           const hR = curLvl.walls && curLvl.walls['h,' + b.vx + ',' + b.vy];
           const vT = curLvl.walls && curLvl.walls['v,' + b.vx + ',' + (b.vy - 1)];
           const vB = curLvl.walls && curLvl.walls['v,' + b.vx + ',' + b.vy];
-          if ((nw || ne) && !vT) rails.push({ x0: b.x0, x1: b.x1, z0: b.z0 - 0.25, z1: b.z0 + 0.01, y0: bY, y1: bY + 2.2 });
-          if ((sw || se) && !vB) rails.push({ x0: b.x0, x1: b.x1, z0: b.z1 - 0.01, z1: b.z1 + 0.25, y0: bY, y1: bY + 2.2 });
-          if ((nw || sw) && !hL) rails.push({ x0: b.x0 - 0.25, x1: b.x0 + 0.01, z0: b.z0, z1: b.z1, y0: bY, y1: bY + 2.2 });
-          if ((ne || se) && !hR) rails.push({ x0: b.x1 - 0.01, x1: b.x1 + 0.25, z0: b.z0, z1: b.z1, y0: bY, y1: bY + 2.2 });
+          const isWGlass = w => w && (w.sa === 'glass' || w.sb === 'glass' || w.style === 'glass' || w._resolvedStyle === 'glass');
+          if ((nw || ne) && !vT && !isWGlass(hL) && !isWGlass(hR)) rails.push({ x0: b.x0, x1: b.x1, z0: b.z0 - 0.25, z1: b.z0 + 0.01, y0: bY, y1: bY + 2.2 });
+          if ((sw || se) && !vB && !isWGlass(hL) && !isWGlass(hR)) rails.push({ x0: b.x0, x1: b.x1, z0: b.z1 - 0.01, z1: b.z1 + 0.25, y0: bY, y1: bY + 2.2 });
+          if ((nw || sw) && !hL && !isWGlass(vT) && !isWGlass(vB)) rails.push({ x0: b.x0 - 0.25, x1: b.x0 + 0.01, z0: b.z0, z1: b.z1, y0: bY, y1: bY + 2.2 });
+          if ((ne || se) && !hR && !isWGlass(vT) && !isWGlass(vB)) rails.push({ x0: b.x1 - 0.01, x1: b.x1 + 0.25, z0: b.z0, z1: b.z1, y0: bY, y1: bY + 2.2 });
           continue;
         }
         const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
