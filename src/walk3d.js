@@ -1014,10 +1014,10 @@ function nearestThing() {
     }
   }
 
-  // 1. Switchable gadgets (switches, TV, fireplace, clocks; openables fallback when not directly hit)
+  // 1. Switchable gadgets (switches, TV, fireplace, clocks; openables only via proximity on touch)
   for (const g2 of (HP.life3d ? HP.life3d.interactables : [])) {
     const isOp = g2.kind === 'openable' || g2.kind === 'shoecab';
-    if (isOp && best && (best.kind === 'openable' || best.kind === 'shoecab')) continue;
+    if (isOp && !touch) continue;
     const gy = g2.y !== undefined ? g2.y : (groundAt(g2.x, g2.z) + 16);
     considerCandidate(g2.x, gy, g2.z, 60, () => g2, null, isOp);
   }
