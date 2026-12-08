@@ -986,15 +986,17 @@ function nearestThing() {
     for (const r of HP.life3d.openableRoots) {
       if (!r || !r.parent) continue;
       const dx = r.parent.position.x - eyeX, dz = r.parent.position.z - eyeZ;
-      if (dx * dx + dz * dz < 110 * 110) nearbyRoots.push(r);
+      if (dx * dx + dz * dz < 240 * 240) nearbyRoots.push(r);
     }
     if (nearbyRoots.length) {
       const rc = nearestThing._rc || (nearestThing._rc = new THREE.Raycaster());
       const ro = nearestThing._ro || (nearestThing._ro = new THREE.Vector3());
       const rd = nearestThing._rd || (nearestThing._rd = new THREE.Vector3());
+      const ndc = nearestThing._ndc || (nearestThing._ndc = new THREE.Vector2(0, 0));
       rc.near = 0.5;
       rc.far = 62;
-      rc.set(ro.set(eyeX, eyeY, eyeZ), rd.set(fx, fy, fz));
+      if (HP.world3d && HP.world3d.camera) rc.setFromCamera(ndc, HP.world3d.camera);
+      else rc.set(ro.set(eyeX, eyeY, eyeZ), rd.set(fx, fy, fz));
       const hits = rc.intersectObjects(nearbyRoots, true);
       for (const hit of hits) {
         let cur = hit.object;
@@ -1014,10 +1016,10 @@ function nearestThing() {
     }
   }
 
-  // 1. Switchable gadgets (switches, TV, fireplace, clocks; openables only via proximity on touch)
+  // 1. Switchable gadgets (switches, TV, fireplace, clocks; openables only via proximity on touch without pointer lock)
   for (const g2 of (HP.life3d ? HP.life3d.interactables : [])) {
     const isOp = g2.kind === 'openable' || g2.kind === 'shoecab';
-    if (isOp && !touch) continue;
+    if (isOp && (locked || !touch)) continue;
     const gy = g2.y !== undefined ? g2.y : (groundAt(g2.x, g2.z) + 16);
     considerCandidate(g2.x, gy, g2.z, 60, () => g2, null, isOp);
   }
