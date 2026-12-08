@@ -16,6 +16,7 @@ const ORDER = ['low', 'medium', 'high'];
 const textures = new Map(), materials = new Map();
 const liteOf = new WeakMap(), fullOf = new WeakMap();
 const wallOccApplied = new WeakSet();
+const pomUniform = { value: 0 };
 const defaultCacheKey = THREE.Material && THREE.Material.prototype && THREE.Material.prototype.customProgramCacheKey;
 function chainCacheKey(prevKey, tag) {
   return function () {
@@ -244,6 +245,7 @@ G.init = function (r, onResize) {
 function apply(next) {
   const prev = G.current;
   tier = next; G.current = presets[tier]; G.tier = tier; G.mode = mode;
+  pomUniform.value = (!G.touch && !G.current.lite) ? (tier === 'high' ? 1.0 : 0.75) : 0.0;
   const maxDpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
   const targetDpr = G.touch && G.current.mobileDpr ? G.current.mobileDpr : G.current.dpr;
   renderer.setPixelRatio(Math.min(maxDpr, targetDpr));
@@ -1604,16 +1606,19 @@ G.setNight = n => eachPBR(m => {
   if (l) { l.emissive.copy(m.emissive); l.emissiveIntensity = m.emissiveIntensity; }
 });
 // World-space UVs keep grain and plaster the same scale on long wall instances.
-G.worldUV = function (mat, scale) {
+G.worldUV = function (mat, scale, opts) {
   G.withWallOcclusion(mat);
   const sVal = Number(scale) || 1;
+  const isOrganic = !!(opts && opts.organic) || !!(mat && mat.userData && mat.userData.organicTile);
   mat.userData.worldScale = sVal;
+  if (isOrganic) mat.userData.organicTile = true;
   const prevCompile = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey;
   mat.onBeforeCompile = function (shader, r) {
     if (prevCompile) prevCompile.call(this, shader, r);
     const ws = (this && this.userData && this.userData.worldScale) || sVal;
     shader.uniforms.uWorldScale = { value: ws };
+    shader.uniforms.uPomEnabled = pomUniform;
     shader.vertexShader = 'varying vec3 vSurfaceP; varying vec3 vSurfaceN;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', `
       #include <worldpos_vertex>
@@ -1626,19 +1631,64 @@ G.worldUV = function (mat, scale) {
       vSurfaceP = (modelMatrix * surfaceP).xyz;
       vSurfaceN = normalize(mat3(modelMatrix) * surfaceN);
     `);
-    shader.fragmentShader = 'varying vec3 vSurfaceP; varying vec3 vSurfaceN;\nuniform float uWorldScale;\n' + shader.fragmentShader;
+    const organicHelpers = isOrganic ? `
+      float orgHash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+      float orgNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(orgHash(i), orgHash(i + vec2(1.0, 0.0)), u.x),
+          mix(orgHash(i + vec2(0.0, 1.0)), orgHash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+      vec2 orgTileUV(vec2 uv, vec2 cell, float layerId) {
+        float h1 = orgHash(cell + vec2(layerId * 17.3, layerId * 31.7));
+        float h2 = orgHash(cell * 1.37 + vec2(5.2 + layerId * 11.1, 9.8));
+        float rot = floor(h1 * 4.0);
+        vec2 c = uv - 0.5;
+        vec2 r = c;
+        if (rot > 2.5) r = vec2(-c.y, c.x);
+        else if (rot > 1.5) r = vec2(-c.x, -c.y);
+        else if (rot > 0.5) r = vec2(c.y, -c.x);
+        return r + 0.5 + vec2(h1 * 0.43, h2 * 0.43);
+      }
+      vec4 sampleOrganicMap(sampler2D tex, vec2 uv) {
+        vec2 uv00 = uv;
+        vec2 uv10 = uv + vec2(0.5, 0.0);
+        vec2 uv01 = uv + vec2(0.0, 0.5);
+        vec2 uv11 = uv + vec2(0.5, 0.5);
+        vec2 f = fract(uv);
+        float sx = sin(3.14159265 * f.x); sx *= sx;
+        float cx = 1.0 - sx;
+        float sy = sin(3.14159265 * f.y); sy *= sy;
+        float cy = 1.0 - sy;
+        float w00 = sx * sy; w00 *= w00;
+        float w10 = cx * sy; w10 *= w10;
+        float w01 = sx * cy; w01 *= w01;
+        float w11 = cx * cy; w11 *= w11;
+        float wSum = max(w00 + w10 + w01 + w11, 0.0001);
+        vec4 s00 = texture2D(tex, orgTileUV(fract(uv00), floor(uv00), 1.0));
+        vec4 s10 = texture2D(tex, orgTileUV(fract(uv10), floor(uv10), 2.0));
+        vec4 s01 = texture2D(tex, orgTileUV(fract(uv01), floor(uv01), 3.0));
+        vec4 s11 = texture2D(tex, orgTileUV(fract(uv11), floor(uv11), 4.0));
+        return (s00 * w00 + s10 * w10 + s01 * w01 + s11 * w11) / wSum;
+      }
+    ` : '';
+    shader.fragmentShader = 'varying vec3 vSurfaceP; varying vec3 vSurfaceN;\nuniform float uWorldScale;\nuniform float uPomEnabled;\nvec2 gBaseUV = vec2(0.0);\nvec2 gPomUV = vec2(0.0);\n' + organicHelpers + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <bumpmap_pars_fragment>', `
       #ifdef USE_BUMPMAP
         uniform sampler2D bumpMap;
         uniform float bumpScale;
         vec2 dHdxy_fwd() {
-          vec3 n = abs(vSurfaceN);
-          vec2 uv = (n.y > n.x && n.y > n.z ? vSurfaceP.xz : (n.x > n.z ? vSurfaceP.zy : vSurfaceP.xy)) / max(uWorldScale, 0.001);
-          vec2 dSTdx = dFdx(uv);
-          vec2 dSTdy = dFdy(uv);
-          float Hll = bumpScale * texture2D(bumpMap, uv).x;
-          float dBx = bumpScale * texture2D(bumpMap, uv + dSTdx).x - Hll;
-          float dBy = bumpScale * texture2D(bumpMap, uv + dSTdy).x - Hll;
+          vec2 dSTdx = dFdx(gBaseUV);
+          vec2 dSTdy = dFdy(gBaseUV);
+          float Hll = bumpScale * texture2D(bumpMap, gPomUV).x;
+          float dBx = bumpScale * texture2D(bumpMap, gPomUV + dSTdx).x - Hll;
+          float dBy = bumpScale * texture2D(bumpMap, gPomUV + dSTdy).x - Hll;
           return vec2(dBx, dBy);
         }
         vec3 perturbNormalArb(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDirection) {
@@ -1654,15 +1704,71 @@ G.worldUV = function (mat, scale) {
       #endif
     `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      vec3 wN = abs(vSurfaceN);
+      vec3 wV = normalize(cameraPosition - vSurfaceP);
+      vec2 wProj;
+      vec2 wView2;
+      float wVAxis;
+      if (wN.y > wN.x && wN.y > wN.z) {
+        wProj = vSurfaceP.xz;
+        wView2 = wV.xz;
+        wVAxis = abs(wV.y);
+      } else if (wN.x > wN.z) {
+        wProj = vSurfaceP.zy;
+        wView2 = wV.zy;
+        wVAxis = abs(wV.x);
+      } else {
+        wProj = vSurfaceP.xy;
+        wView2 = wV.xy;
+        wVAxis = abs(wV.z);
+      }
+      gBaseUV = wProj / max(uWorldScale, 0.001);
+      gPomUV = gBaseUV;
+      #ifdef USE_BUMPMAP
+        float distFade = clamp(1.0 - (length(cameraPosition - vSurfaceP) - 160.0) / 180.0, 0.0, 1.0);
+        float pomDepth = clamp(bumpScale * 0.16, 0.0, 0.045) * uPomEnabled * distFade;
+        if (pomDepth > 0.0005) {
+          vec2 maxOffset = -(wView2 / max(wVAxis, 0.22)) * pomDepth;
+          float layerStep = 1.0 / 8.0;
+          vec2 deltaUV = maxOffset * layerStep;
+          float layerD = 0.0;
+          vec2 curUV = gBaseUV;
+          float curH = 1.0 - texture2D(bumpMap, curUV).x;
+          float prevD = 0.0;
+          float prevH = curH;
+          for (int i = 0; i < 8; i++) {
+            if (curH <= layerD) break;
+            prevD = layerD;
+            prevH = curH;
+            curUV += deltaUV;
+            layerD += layerStep;
+            curH = 1.0 - texture2D(bumpMap, curUV).x;
+          }
+          if (layerD > 0.0) {
+            float afterD = curH - layerD;
+            float beforeD = prevH - prevD;
+            float w = afterD / min(afterD - beforeD, -0.0001);
+            gPomUV = curUV - deltaUV * clamp(w, 0.0, 1.0);
+          } else {
+            gPomUV = curUV;
+          }
+        }
+      #endif
       #ifdef USE_MAP
-        vec3 n = abs(vSurfaceN);
-        vec2 uv = n.y > n.x && n.y > n.z ? vSurfaceP.xz :
-          (n.x > n.z ? vSurfaceP.zy : vSurfaceP.xy);
-        diffuseColor *= texture2D(map, uv / max(uWorldScale, 0.001));
+        diffuseColor *= ${isOrganic ? 'sampleOrganicMap(map, gPomUV)' : 'texture2D(map, gPomUV)'};
+      #endif${isOrganic ? `
+      float macroN = orgNoise(wProj / (max(uWorldScale, 0.001) * 3.5));
+      diffuseColor.rgb *= mix(vec3(0.93, 0.95, 0.91), vec3(1.06, 1.04, 0.97), macroN);` : ''}
+      #ifdef USE_BUMPMAP
+        if (uPomEnabled > 0.01 && distFade > 0.01) {
+          float pomH = texture2D(bumpMap, gPomUV).x;
+          float creviceAO = mix(0.84, 1.0, smoothstep(0.22, 0.72, pomH));
+          diffuseColor.rgb *= mix(1.0, creviceAO, distFade * uPomEnabled);
+        }
       #endif
     `);
   };
-  mat.customProgramCacheKey = chainCacheKey(prevKey, 'world-uv');
+  mat.customProgramCacheKey = chainCacheKey(prevKey, isOrganic ? 'world-uv-organic' : 'world-uv');
   return mat;
 };
 let floorStyle = '3d'; // '3d' (Architectural 3D Relief) | 'photo' (Photographic Slabs)
@@ -1790,7 +1896,8 @@ G.floorMaterial = function (id, opts) {
     terrazzo: 84, terracotta: 56, hextile: 112, cork: 56, gym: 56, foam: 56, bamboo: 56, mosaic: 42,
   };
   const scale = floorScales[id] || floorScales[family] || (/wood|fabric/.test(kind) ? HP.CELL * 2 : HP.CELL);
-  G.worldUV(m, scale);
+  const isOrganic = /^(grass|dirt|sand|gravel|mulch|pebble)$/.test(kind) || /^(grass|dirt|sand|gravel|mulch|pebble)/.test(family);
+  G.worldUV(m, scale, { organic: isOrganic });
   materials.set(key, m);
 
   // Calibrated PBR roughness for authentic real-life surface finishes

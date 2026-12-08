@@ -2907,7 +2907,7 @@ W3.buildLevel = function () {
       HP.GRID_W * C + 4000, HP.GRID_H * C + 4000).rotateX(-Math.PI / 2);
   }
   if (!W3._groundMat) {
-    W3._groundMat = HP.graphics3d ? HP.graphics3d.worldUV(HP.graphics3d.material('grass', '#689047').clone(), C * 3) :
+    W3._groundMat = HP.graphics3d ? HP.graphics3d.worldUV(HP.graphics3d.material('grass', '#689047').clone(), C * 3, { organic: true }) :
       new THREE.MeshLambertMaterial({ color: 0x689047 });
     W3._groundMat.userData.shared3d = true;
     if (HP.graphics3d) HP.graphics3d.track(W3._groundMat);
