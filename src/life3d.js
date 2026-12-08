@@ -459,13 +459,24 @@ function addLampBulb(cx, cy, cz, it, cfg) {
       }
     }
     mesh = g;
+  } else if (cfg && cfg.geo === 'updown') {
+    const g = new THREE.Group();
+    const dGeo = new THREE.CylinderGeometry(cfg.r || 1.2, cfg.r || 1.2, 0.35, 10);
+    const gm = glowMat(col);
+    const topD = new THREE.Mesh(dGeo, gm);
+    topD.position.y = (cfg.len || 11) / 2;
+    const botD = new THREE.Mesh(dGeo, gm);
+    botD.position.y = -(cfg.len || 11) / 2;
+    g.add(topD, botD);
+    g.position.set(cx, cy, cz);
+    mesh = g;
   } else {
     let geom;
     if (cfg && cfg.geo === 'cylinder') {
       // Sconce: slender vertical filament inside glass cylinder
       geom = new THREE.CylinderGeometry(cfg.r || 0.38, cfg.r || 0.38, cfg.len || 12, 8);
     } else if (cfg && cfg.geo === 'cylinderX') {
-      // Banker lamp: horizontal tubular bulb inside green shade
+      // Banker lamp / horizontal sconce: horizontal tubular bulb
       geom = new THREE.CylinderGeometry(cfg.r || 0.35, cfg.r || 0.35, cfg.len || 5, 8).rotateZ(Math.PI / 2);
       if (cfg.rot) geom.rotateY(-cfg.rot * Math.PI / 2);
     } else {
@@ -642,33 +653,66 @@ function addShoeCabinet(cx, cz, rot, w, dep, h, color, it, baseY) {
   });
 }
 
+function resolveItemColor(it, def, fallback) {
+  return (it && it.colors && it.colors[0]) ||
+    (def && def.colors && def.colors[(it && it.v ? it.v : 0) % def.colors.length]) ||
+    fallback || '#c8bfae';
+}
+
 function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
   if (!group) return;
   const g = new THREE.Group();
   g.position.set(cx, baseY || 0, cz);
-  g.rotation.y = -rot * Math.PI / 2;
+  const rotRad = -rot * Math.PI / 2;
+  g.rotation.y = rotRad;
   group.add(g);
 
   const woodMat = std(col || '#c8bfae', { roughness: 0.45 });
+  const woodAltMat = std(HP.shade(col || '#c8bfae', 1.04), { roughness: 0.45 });
+  const brassMat = std('#c9a44e', { metalness: 0.78, roughness: 0.25 });
   const metalMat = std('#c5ccd2', { metalness: 0.75, roughness: 0.28 });
   const darkMetal = std('#3a3f47', { metalness: 0.7, roughness: 0.35 });
   const darkMat = std('#1a1d20', { roughness: 0.7 });
-  const glassMat = std('#1a2632', { roughness: 0.15, metalness: 0.25, transparent: true, opacity: 0.78 });
+  const glassMat = std('#1a2632', { roughness: 0.15, metalness: 0.25, transparent: true, opacity: 0.76 });
+  const clearGlassMat = std('#92bbc0', { roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.55 });
   const mirrorMat = std('#d8e6f0', { roughness: 0.08, metalness: 0.85 });
   const ceramicMat = std('#f8fafc', { roughness: 0.3 });
-  const shelfMat = std(HP.shade(col || '#c8bfae', 0.85), { roughness: 0.5 });
+  const drawerSideMat = std('#d8c7af', { roughness: 0.65 });
 
-  const parts = [];
-  const inners = [];
-  const isOpen0 = !!(it && it.open);
-  const addInner = () => {
-    const inn = new THREE.Group();
-    inn.visible = isOpen0;
-    g.add(inn);
-    inners.push(inn);
-    return inn;
+  const openMap = (it && it._openParts) ? it._openParts : (it ? (it._openParts = {}) : {});
+  let partIdx = 0;
+
+  const regPart = (partSpec, lx, ly, lz, partLabel, bayInners) => {
+    const idx = partIdx++;
+    const isOpen = !!(openMap[idx]);
+    if (isOpen) {
+      if (partSpec.axis === 'y') partSpec.pivot.rotation.y = partSpec.amount;
+      else if (partSpec.axis === 'x') partSpec.pivot.rotation.x = partSpec.amount;
+      else if (partSpec.axis === 'z') partSpec.pivot.position.z = partSpec.basePos + partSpec.amount;
+    }
+    const op = {
+      g,
+      parts: [partSpec],
+      inners: bayInners || null,
+      open: isOpen,
+      curOpen: isOpen ? 1 : 0,
+      label: partLabel,
+      it,
+      idx
+    };
+    openables.push(op);
+    const wp = new THREE.Vector3(lx, ly, lz).applyEuler(new THREE.Euler(0, rotRad, 0));
+    L.interactables.push({
+      x: cx + wp.x,
+      z: cz + wp.z,
+      y: (baseY || 0) + ly,
+      kind: 'openable',
+      ref: op
+    });
+    return op;
   };
-  const addHingedDoor = (hingeX, y, z, dw, dh, dt, dir, mat, handleMat, handleSide) => {
+
+  const addHingedDoor = (hingeX, y, z, dw, dh, dt, dir, mat, handleMat, handleSide, partLabel) => {
     const p = new THREE.Group();
     p.position.set(hingeX, y, z);
     g.add(p);
@@ -676,16 +720,17 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
     door.position.set(dir * dw / 2, 0, 0);
     p.add(door);
     if (handleMat) {
-      const hBar = box(Math.max(0.5, dw * 0.06), Math.min(dh * 0.45, 7.5), 0.7, handleMat);
-      hBar.position.set(dir * dw * (handleSide === 'near' ? 0.14 : 0.86), 0, dt / 2 + 0.45);
+      const hBar = box(Math.max(0.45, dw * 0.06), Math.min(dh * 0.42, 7.2), 0.65, handleMat);
+      hBar.position.set(dir * dw * (handleSide === 'near' ? 0.14 : 0.86), 0, dt / 2 + 0.42);
       p.add(hBar);
     }
     const maxAngle = dir > 0 ? -1.42 : 1.42;
-    if (isOpen0) p.rotation.y = maxAngle;
-    parts.push({ pivot: p, axis: 'y', amount: maxAngle });
-    return p;
+    const spec = { pivot: p, axis: 'y', amount: maxAngle };
+    if (partLabel !== null) regPart(spec, hingeX + dir * dw / 2, y, z + dt / 2 + 0.4, partLabel || 'cabinet door');
+    return { p, spec };
   };
-  const addDropDoor = (x, hingeY, z, dw, dh, dt, mat, handleMat, addGlass) => {
+
+  const addDropDoor = (x, hingeY, z, dw, dh, dt, mat, handleMat, addGlass, partLabel) => {
     const p = new THREE.Group();
     p.position.set(x, hingeY, z);
     g.add(p);
@@ -693,46 +738,69 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
     door.position.set(0, dh / 2, 0);
     p.add(door);
     if (addGlass) {
-      const gl = box(dw * 0.72, dh * 0.62, dt + 0.25, glassMat);
-      gl.position.set(0, dh * 0.5, 0.15);
+      const gl = box(dw * 0.72, dh * 0.62, dt + 0.2, glassMat);
+      gl.position.set(0, dh * 0.5, 0.12);
       p.add(gl);
     }
     if (handleMat) {
-      const hBar = box(dw * 0.74, 0.75, 0.9, handleMat);
-      hBar.position.set(0, dh * 0.86, dt / 2 + 0.55);
+      const hBar = box(dw * 0.74, 0.7, 0.85, handleMat);
+      hBar.position.set(0, dh * 0.86, dt / 2 + 0.5);
       p.add(hBar);
     }
     const maxAngle = 1.22;
-    if (isOpen0) p.rotation.x = maxAngle;
-    parts.push({ pivot: p, axis: 'x', amount: maxAngle });
-    return p;
+    const spec = { pivot: p, axis: 'x', amount: maxAngle };
+    if (partLabel !== null) regPart(spec, x, hingeY + dh / 2, z + dt / 2 + 0.4, partLabel || 'door');
+    return { p, spec };
   };
-  const addDrawer = (x, y, z, dw, dh, dt, mat, handleMat) => {
+
+  const addDrawer = (x, y, z, dw, dh, dt, mat, handleMat, slideDist, partLabel, addContents) => {
     const p = new THREE.Group();
     p.position.set(x, y, z);
     g.add(p);
     const front = box(dw, dh, dt, mat);
     p.add(front);
-    const tray = box(dw - 1.2, dh * 0.65, 8.0, darkMat);
-    tray.position.set(0, -dh * 0.12, -4.2);
-    p.add(tray);
+    // Real hollow 3D drawer box (left, right, back, bottom walls)
+    const boxD = Math.min(10, Math.max(5.5, dep * 0.42));
+    const bw = Math.max(2, dw - 1.2);
+    const bh = Math.max(1.2, dh * 0.68);
+    const bot = box(bw, 0.35, boxD, drawerSideMat);
+    bot.position.set(0, -dh * 0.32, -boxD / 2 - dt / 2);
+    const back = box(bw, bh, 0.35, drawerSideMat);
+    back.position.set(0, 0, -boxD - dt / 2);
+    const lSide = box(0.35, bh, boxD, drawerSideMat);
+    lSide.position.set(-bw / 2 + 0.18, 0, -boxD / 2 - dt / 2);
+    const rSide = box(0.35, bh, boxD, drawerSideMat);
+    rSide.position.set(bw / 2 - 0.18, 0, -boxD / 2 - dt / 2);
+    p.add(bot, back, lSide, rSide);
+    if (addContents) addContents(p, bw, bh, boxD, dt);
     if (handleMat) {
-      const hBar = box(dw * 0.55, 0.55, 0.7, handleMat);
-      hBar.position.set(0, dh * 0.22, dt / 2 + 0.4);
+      const hBar = box(dw * 0.52, 0.5, 0.65, handleMat);
+      hBar.position.set(0, dh * 0.22, dt / 2 + 0.38);
       p.add(hBar);
     }
-    const slideDist = 8.0;
-    if (isOpen0) p.position.z = z + slideDist;
-    parts.push({ pivot: p, axis: 'z', amount: slideDist, basePos: z });
-    return p;
+    const sd = slideDist || 8.0;
+    const spec = { pivot: p, axis: 'z', amount: sd, basePos: z };
+    regPart(spec, x, y, z + dt / 2 + 0.4, partLabel || 'drawer');
+    return { p, spec };
   };
 
-  let label = 'cabinet';
-  let frontZ = dep * 0.46;
+  const addCutleryInside = (p, bw, bh, boxD, dt) => {
+    for (let i = -1; i <= 1; i++) {
+      const u = box(0.55, 0.25, boxD * 0.62, metalMat);
+      u.position.set(i * Math.min(2.2, bw * 0.22), -bh * 0.28, -boxD * 0.5 - dt / 2);
+      p.add(u);
+    }
+  };
+  const addFoldersInside = (p, bw, bh, boxD, dt) => {
+    const fCols = ['#e2e8f0', '#93c5fd', '#fde68a', '#fca5a5'];
+    for (let i = 0; i < 4; i++) {
+      const f = box(bw * 0.85, bh * 0.65, 0.4, std(fCols[i], { roughness: 0.7 }));
+      f.position.set(0, -bh * 0.05, -boxD * (0.25 + i * 0.18) - dt / 2);
+      p.add(f);
+    }
+  };
 
   if (kind === 'wallcab') {
-    label = 'wall cabinet';
-    frontZ = 9.8;
     const numDoors = w >= 48 ? 3 : 2;
     const doorW = (w - (numDoors - 1) * 0.4) / numDoors;
     for (let di = 0; di < numDoors; di++) {
@@ -740,144 +808,217 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
       const isRight = di === numDoors - 1 && di > 0;
       const hingeX = isRight ? dx + doorW : dx;
       const dir = isRight ? -1 : 1;
-      const p = addHingedDoor(hingeX, 43.6, 9.8, doorW - 0.3, 21.2, 0.7, dir, woodMat, null);
-      const lip = box(doorW - 0.8, 0.35, 0.5, metalMat);
+      const { p } = addHingedDoor(hingeX, 43.6, 9.6, doorW - 0.3, 21.2, 0.7, dir, woodAltMat, null, null, numDoors === 2 ? (isRight ? 'right cabinet door' : 'left cabinet door') : 'cabinet door');
+      const lip = box(doorW - 0.8, 0.35, 0.45, metalMat);
       lip.position.set(dir * (doorW - 0.3) / 2, -10.8, 0);
       p.add(lip);
-    }
-    const inn = addInner();
-    const sh = box(w - 2.4, 0.7, 7.6, shelfMat);
-    sh.position.set(0, 43.5, 5.2);
-    inn.add(sh);
-    for (let i = -1; i <= 1; i++) {
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 2.0, 12), ceramicMat);
-      st.position.set(i * Math.min(8, w * 0.24), 45.0, 5.4);
-      inn.add(st);
+      const bayX = dx + doorW / 2;
+      const pl = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(3.2, doorW * 0.26), Math.min(3.2, doorW * 0.26), 1.8, 12), ceramicMat);
+      pl.position.set(bayX, 36.2, 4.8);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(2.4, doorW * 0.2), Math.min(1.6, doorW * 0.14), 1.6, 12), ceramicMat);
+      bowl.position.set(bayX, 45.2, 4.8);
+      g.add(pl, bowl);
     }
   } else if (kind === 'mirrorcab') {
-    label = 'medicine cabinet';
-    frontZ = 3.4;
-    addHingedDoor(-w / 2 + 0.6, 40, 3.4, w - 1.2, 18.5, 0.5, 1, mirrorMat, metalMat, 'far');
-    const inn = addInner();
-    const sh = box(w - 2.4, 0.5, 2.2, shelfMat);
-    sh.position.set(0, 39.5, 2.0);
-    inn.add(sh);
-    const bot = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 3.5, 10), ceramicMat);
-    bot.position.set(0, 41.6, 2.0);
-    inn.add(bot);
-  } else if (kind === 'counter' || kind === 'counter3') {
-    label = 'counter';
-    frontZ = dep * 0.465;
-    if (kind === 'counter3') {
-      addDrawer(-w * 0.325, h * 0.77, frontZ, w * 0.31, h * 0.18, 0.8, woodMat, metalMat);
-      addDrawer(-w * 0.325, h * 0.52, frontZ, w * 0.31, h * 0.26, 0.8, woodMat, metalMat);
-      addDrawer(-w * 0.325, h * 0.23, frontZ, w * 0.31, h * 0.26, 0.8, woodMat, metalMat);
-      addHingedDoor(-w * 0.155, h * 0.48, frontZ, w * 0.155, h * 0.77, 0.8, 1, woodMat, metalMat, 'far');
-      addHingedDoor(w * 0.155, h * 0.48, frontZ, w * 0.155, h * 0.77, 0.8, -1, woodMat, metalMat, 'far');
-      addHingedDoor(w * 0.165, h * 0.48, frontZ, w * 0.155, h * 0.77, 0.8, 1, woodMat, metalMat, 'far');
-      addHingedDoor(w * 0.48, h * 0.48, frontZ, w * 0.155, h * 0.77, 0.8, -1, woodMat, metalMat, 'far');
-    } else {
-      addDrawer(-w * 0.24, h * 0.75, frontZ, w * 0.465, h * 0.22, 0.8, woodMat, metalMat);
-      addDrawer(w * 0.24, h * 0.75, frontZ, w * 0.465, h * 0.22, 0.8, woodMat, metalMat);
-      addHingedDoor(-w * 0.47, h * 0.35, frontZ, w * 0.465, h * 0.51, 0.8, 1, woodMat, metalMat, 'far');
-      addHingedDoor(w * 0.47, h * 0.35, frontZ, w * 0.465, h * 0.51, 0.8, -1, woodMat, metalMat, 'far');
+    addHingedDoor(-w / 2 + 0.6, 40, 3.3, w - 1.2, 18.5, 0.5, 1, mirrorMat, metalMat, 'far', 'medicine cabinet');
+    for (const bx of [-w * 0.2, w * 0.2]) {
+      const bot = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 3.2, 10), ceramicMat);
+      bot.position.set(bx, 41.8, 1.8);
+      g.add(bot);
     }
-    const inn = addInner();
-    const sh = box(w * 0.86, 0.7, dep * 0.72, shelfMat);
-    sh.position.set(0, h * 0.35, 0);
-    inn.add(sh);
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.2, 3.2, 12), metalMat);
-    pot.position.set(w * 0.15, h * 0.35 + 2.0, 2);
-    inn.add(pot);
+  } else if (kind === 'counter' || kind === 'counter3') {
+    const fz = dep * 0.465;
+    if (kind === 'counter3') {
+      addDrawer(-w * 0.325, h * 0.77, fz, w * 0.31, h * 0.18, 0.75, woodMat, metalMat, 8.0, 'top drawer', addCutleryInside);
+      addDrawer(-w * 0.325, h * 0.52, fz, w * 0.31, h * 0.26, 0.75, woodMat, metalMat, 8.0, 'middle drawer');
+      addDrawer(-w * 0.325, h * 0.23, fz, w * 0.31, h * 0.26, 0.75, woodMat, metalMat, 8.0, 'bottom drawer');
+      addHingedDoor(-w * 0.155, h * 0.48, fz, w * 0.155, h * 0.77, 0.75, 1, woodMat, metalMat, 'far', 'cabinet door');
+      addHingedDoor(w * 0.155, h * 0.48, fz, w * 0.155, h * 0.77, 0.75, -1, woodMat, metalMat, 'far', 'cabinet door');
+      addHingedDoor(w * 0.165, h * 0.48, fz, w * 0.155, h * 0.77, 0.75, 1, woodMat, metalMat, 'far', 'cabinet door');
+      addHingedDoor(w * 0.48, h * 0.48, fz, w * 0.155, h * 0.77, 0.75, -1, woodMat, metalMat, 'far', 'cabinet door');
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.1, 3.2, 12), metalMat);
+      pot.position.set(0, h * 0.50 + 1.9, 0);
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.0, 2.2, 12), ceramicMat);
+      st.position.set(w * 0.32, h * 0.50 + 1.4, 0);
+      g.add(pot, st);
+    } else {
+      addDrawer(-w * 0.24, h * 0.75, fz, w * 0.465, h * 0.22, 0.75, woodMat, metalMat, 8.0, 'left drawer', addCutleryInside);
+      addDrawer(w * 0.24, h * 0.75, fz, w * 0.465, h * 0.22, 0.75, woodMat, metalMat, 8.0, 'right drawer', addCutleryInside);
+      addHingedDoor(-w * 0.47, h * 0.35, fz, w * 0.465, h * 0.51, 0.75, 1, woodMat, metalMat, 'far', 'left cabinet door');
+      addHingedDoor(w * 0.47, h * 0.35, fz, w * 0.465, h * 0.51, 0.75, -1, woodMat, metalMat, 'far', 'right cabinet door');
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.0, 3.0, 12), metalMat);
+      pot.position.set(-w * 0.24, h * 0.37 + 1.8, 0);
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 2.0, 12), ceramicMat);
+      st.position.set(w * 0.24, h * 0.37 + 1.3, 0);
+      g.add(pot, st);
+    }
+  } else if (kind === 'island') {
+    const fz = dep * 0.46;
+    addHingedDoor(-w * 0.455, h * 0.41, fz, w * 0.225, h * 0.48, 0.75, 1, woodMat, metalMat, 'far', 'sink cabinet door');
+    addHingedDoor(-w * 0.005, h * 0.41, fz, w * 0.225, h * 0.48, 0.75, -1, woodMat, metalMat, 'far', 'sink cabinet door');
+    addDrawer(w * 0.23, h * 0.77, fz, w * 0.455, h * 0.20, 0.75, woodMat, metalMat, 8.0, 'top drawer', addCutleryInside);
+    addDrawer(w * 0.23, h * 0.52, fz, w * 0.455, h * 0.26, 0.75, woodMat, metalMat, 8.0, 'middle drawer');
+    addDrawer(w * 0.23, h * 0.23, fz, w * 0.455, h * 0.26, 0.75, woodMat, metalMat, 8.0, 'bottom drawer');
+  } else if (kind === 'ksink') {
+    const fz = dep * 0.465;
+    addHingedDoor(-w * 0.465, h * 0.41, fz, w * 0.46, h * 0.48, 0.75, 1, woodMat, metalMat, 'far', 'left sink door');
+    addHingedDoor(w * 0.465, h * 0.41, fz, w * 0.46, h * 0.48, 0.75, -1, woodMat, metalMat, 'far', 'right sink door');
+    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 4.5, 10), std('#38bdf8', { roughness: 0.35 }));
+    bottle.position.set(w * 0.16, h * 0.12 + 2.2, 0);
+    g.add(bottle);
   } else if (kind === 'pantry') {
-    label = 'pantry';
-    frontZ = dep * 0.46;
-    addHingedDoor(-w * 0.47, h * 0.505, frontZ, w * 0.46, h * 0.90, 0.8, 1, woodMat, darkMetal, 'far');
-    addHingedDoor(w * 0.47, h * 0.505, frontZ, w * 0.46, h * 0.90, 0.8, -1, woodMat, darkMetal, 'far');
-    const inn = addInner();
-    for (const sy of [0.22, 0.44, 0.66, 0.84]) {
-      const sh = box(w * 0.88, 0.8, dep * 0.74, shelfMat);
-      sh.position.set(0, h * sy, 0);
-      inn.add(sh);
-      const bx = box(4.5, 4.0, 3.5, ceramicMat);
-      bx.position.set(-w * 0.2, h * sy + 2.4, 2);
-      inn.add(bx);
+    const fz = dep * 0.46;
+    addHingedDoor(-w * 0.47, h * 0.505, fz, w * 0.46, h * 0.90, 0.8, 1, woodMat, darkMetal, 'far', 'left pantry door');
+    addHingedDoor(w * 0.47, h * 0.505, fz, w * 0.46, h * 0.90, 0.8, -1, woodMat, darkMetal, 'far', 'right pantry door');
+    for (const sy of [0.24, 0.44, 0.64, 0.82]) {
+      const bx = box(4.2, 3.8, 3.2, ceramicMat);
+      bx.position.set(-w * 0.2, h * sy + 2.4, 0);
+      const jar = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 3.6, 10), std('#e07a4a', { roughness: 0.4 }));
+      jar.position.set(w * 0.18, h * sy + 2.3, 0);
+      g.add(bx, jar);
     }
   } else if (kind === 'fridge') {
-    label = 'fridge';
-    frontZ = dep * 0.345;
+    const fz = dep * 0.345;
     const fMat = std(col || '#c8bfae', { metalness: 0.65, roughness: 0.32 });
-    addHingedDoor(-w * 0.32, h * 0.795, frontZ, w * 0.64, h * 0.35, 0.9, 1, fMat, darkMetal, 'far');
-    addHingedDoor(-w * 0.32, h * 0.325, frontZ, w * 0.64, h * 0.53, 0.9, 1, fMat, darkMetal, 'far');
-    const inn = addInner();
+    addHingedDoor(-w * 0.32, h * 0.795, fz, w * 0.64, h * 0.35, 0.9, 1, fMat, darkMetal, 'far', 'freezer door');
+    addHingedDoor(-w * 0.32, h * 0.325, fz, w * 0.64, h * 0.53, 0.9, 1, fMat, darkMetal, 'far', 'fridge door');
     for (const sy of [0.24, 0.42, 0.72]) {
-      const sh = box(w * 0.56, 0.6, dep * 0.56, glassMat);
+      const sh = box(w * 0.52, 0.45, dep * 0.52, clearGlassMat);
       sh.position.set(0, h * sy, 0);
-      inn.add(sh);
+      const carton = box(2.4, 4.2, 2.4, std('#38bdf8', { roughness: 0.4 }));
+      carton.position.set(-w * 0.12, h * sy + 2.4, 0);
+      g.add(sh, carton);
     }
   } else if (kind === 'fridgeXL') {
-    label = 'fridge';
-    frontZ = dep * 0.355;
+    const fz = dep * 0.355;
     const fMat = std(col || '#c8bfae', { metalness: 0.65, roughness: 0.32 });
-    addHingedDoor(-w * 0.39, h * 0.685, frontZ, w * 0.385, h * 0.59, 0.9, 1, fMat, darkMetal, 'far');
-    addHingedDoor(w * 0.39, h * 0.685, frontZ, w * 0.385, h * 0.59, 0.9, -1, fMat, darkMetal, 'far');
-    addDrawer(0, h * 0.21, frontZ, w * 0.79, h * 0.30, 0.9, fMat, darkMetal);
-    const inn = addInner();
-    for (const sy of [0.48, 0.68, 0.84]) {
-      const sh = box(w * 0.70, 0.6, dep * 0.58, glassMat);
+    const lDoor = addHingedDoor(-w * 0.39, h * 0.685, fz, w * 0.385, h * 0.59, 0.9, 1, fMat, darkMetal, 'far', 'left fridge door');
+    const disp = box(w * 0.16, h * 0.20, 0.6, darkMat);
+    disp.position.set(w * 0.19, 0, 0.35);
+    lDoor.p.add(disp);
+    addHingedDoor(w * 0.39, h * 0.685, fz, w * 0.385, h * 0.59, 0.9, -1, fMat, darkMetal, 'far', 'right fridge door');
+    addDrawer(0, h * 0.21, fz, w * 0.79, h * 0.30, 0.9, fMat, darkMetal, 9.0, 'freezer drawer');
+    for (const sy of [0.50, 0.68, 0.84]) {
+      const sh = box(w * 0.66, 0.45, dep * 0.54, clearGlassMat);
       sh.position.set(0, h * sy, 0);
-      inn.add(sh);
+      const carton = box(2.4, 4.0, 2.4, std('#f59e0b', { roughness: 0.4 }));
+      carton.position.set(w * 0.14, h * sy + 2.3, 0);
+      g.add(sh, carton);
     }
   } else if (kind === 'stove') {
-    label = 'stove oven';
-    frontZ = dep * 0.47;
+    const fz = dep * 0.47;
     const sMat = std(col || '#c8bfae', { metalness: 0.6, roughness: 0.35 });
-    addDropDoor(0, h * 0.22, frontZ, w * 0.96, h * 0.52, 0.9, sMat, metalMat, true);
-    const inn = addInner();
-    const rack = box(w * 0.76, 0.4, dep * 0.68, metalMat);
+    addDropDoor(0, h * 0.22, fz, w * 0.96, h * 0.52, 0.9, sMat, metalMat, true, 'oven');
+    const rack = box(w * 0.76, 0.35, dep * 0.64, metalMat);
     rack.position.set(0, h * 0.44, 0);
-    inn.add(rack);
+    g.add(rack);
   } else if (kind === 'oven') {
-    label = 'wall oven';
-    frontZ = dep * 0.46;
+    const fz = dep * 0.46;
     const sMat = std(col || '#3a3f47', { metalness: 0.65, roughness: 0.32 });
-    addDropDoor(0, h * 0.51, frontZ, w * 0.92, h * 0.30, 0.9, sMat, metalMat, true);
-    addDropDoor(0, h * 0.13, frontZ, w * 0.92, h * 0.30, 0.9, sMat, metalMat, true);
-    const inn = addInner();
+    addDropDoor(0, h * 0.51, fz, w * 0.92, h * 0.30, 0.9, sMat, metalMat, true, 'upper oven');
+    addDropDoor(0, h * 0.13, fz, w * 0.92, h * 0.30, 0.9, sMat, metalMat, true, 'lower oven');
     for (const sy of [0.24, 0.62]) {
-      const rack = box(w * 0.76, 0.4, dep * 0.68, metalMat);
+      const rack = box(w * 0.76, 0.35, dep * 0.64, metalMat);
       rack.position.set(0, h * sy, 0);
-      inn.add(rack);
+      g.add(rack);
     }
   } else if (kind === 'dishwash') {
-    label = 'dishwasher';
-    frontZ = dep * 0.46;
+    const fz = dep * 0.46;
     const sMat = std(col || '#c8bfae', { metalness: 0.6, roughness: 0.35 });
-    addDropDoor(0, h * 0.08, frontZ, w * 0.95, h * 0.79, 0.9, sMat, metalMat, false);
-    const inn = addInner();
-    const rack = box(w * 0.78, 0.5, dep * 0.68, metalMat);
-    rack.position.set(0, h * 0.36, 4.0);
-    inn.add(rack);
+    const dDoor = addDropDoor(0, h * 0.08, fz, w * 0.95, h * 0.79, 0.9, sMat, metalMat, false, 'dishwasher');
+    const ctrl = box(w * 0.93, h * 0.09, 0.4, darkMat);
+    ctrl.position.set(0, h * 0.76, 0.4);
+    dDoor.p.add(ctrl);
+    const rack = box(w * 0.78, 0.4, dep * 0.64, metalMat);
+    rack.position.set(0, h * 0.36, 1.5);
+    g.add(rack);
     for (let i = -2; i <= 2; i++) {
-      const pl = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.4, 10), ceramicMat);
+      const pl = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.35, 10), ceramicMat);
       pl.rotation.z = Math.PI / 2;
-      pl.position.set(i * 3.0, h * 0.36 + 2.6, 4.0);
-      inn.add(pl);
+      pl.position.set(i * 2.8, h * 0.36 + 2.4, 1.5);
+      g.add(pl);
+    }
+  } else if (kind === 'microwave') {
+    const mW = w * 0.74, mH = h * 0.88, mD = dep * 0.54;
+    addHingedDoor(-mW * 0.46, mH * 0.52, mD * 0.5, mW * 0.66, mH * 0.82, 0.55, 1, glassMat, metalMat, 'far', 'microwave');
+  } else if (kind === 'wardrobe' || kind === 'wardrobeBig') {
+    const fz = dep * 0.45;
+    const n = kind === 'wardrobeBig' ? 4 : 3;
+    const dw = (w * 0.90) / n;
+    for (let d = 0; d < n; d++) {
+      const dx = (n === 4 ? (-0.36 + d * 0.24) : (-0.31 + d * 0.31)) * w;
+      const isRight = (n === 4) ? (d % 2 === 1) : (d === 2);
+      const hingeX = isRight ? dx + dw / 2 : dx - dw / 2;
+      const dir = isRight ? -1 : 1;
+      addHingedDoor(hingeX, h * 0.51, fz, dw * 0.95, h * 0.84, 0.8, dir, woodMat, brassMat, 'far', 'wardrobe door');
+      const shirt = box(dw * 0.55, h * 0.28, 1.6, std(['#3b82f6', '#e2e8f0', '#94a3b8', '#c47d52'][d % 4], { roughness: 0.75 }));
+      shirt.position.set(dx, h * 0.55, 0);
+      g.add(shirt);
+    }
+  } else if (kind === 'dresser') {
+    const fz = dep * 0.44;
+    for (const cIdx of [-0.23, 0.23]) {
+      for (let row = 0; row < 3; row++) {
+        const dy = 0.27 + row * 0.25;
+        addDrawer(cIdx * w, dy * h, fz, w * 0.42, h * 0.22, 0.75, woodAltMat, brassMat, 7.5, 'dresser drawer');
+      }
+    }
+  } else if (kind === 'nightstand') {
+    addDrawer(0, h * 0.74, dep * 0.43, w * 0.80, h * 0.28, 0.7, woodAltMat, brassMat, 6.5, 'nightstand drawer');
+  } else if (kind === 'buffet') {
+    const fz = dep * 0.46;
+    const cols = [-0.34, -0.11, 0.11, 0.34];
+    for (let i = 0; i < 4; i++) {
+      const dx = cols[i] * w;
+      const dw = w * 0.21;
+      const isRight = i % 2 === 1;
+      addHingedDoor(isRight ? dx + dw / 2 : dx - dw / 2, h * 0.54, fz, dw, h * 0.72, 0.75, isRight ? -1 : 1, woodAltMat, brassMat, 'far', 'sideboard door');
+    }
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 2.2, 12), ceramicMat);
+    st.position.set(0, h * 0.56 + 1.4, 0);
+    g.add(st);
+  } else if (kind === 'credenza') {
+    const fz = dep * 0.435;
+    for (let d = 0; d < 3; d++) {
+      const dx = (-0.31 + d * 0.31) * w;
+      const dw = w * 0.29;
+      const isRight = d === 2;
+      addHingedDoor(isRight ? dx + dw / 2 : dx - dw / 2, h * 0.50, fz, dw, h * 0.80, 0.75, isRight ? -1 : 1, woodMat, brassMat, 'far', 'credenza door');
+    }
+  } else if (kind === 'china') {
+    const fz = dep * 0.455;
+    for (const dx of [-0.28, 0, 0.28]) {
+      addDrawer(dx * w, h * 0.18, fz, w * 0.26, h * 0.23, 0.75, woodMat, metalMat, 7.0, 'china drawer');
+    }
+    addHingedDoor(-w * 0.44, h * 0.65, fz, w * 0.43, h * 0.64, 0.45, 1, clearGlassMat, metalMat, 'far', 'display cabinet door');
+    addHingedDoor(w * 0.44, h * 0.65, fz, w * 0.43, h * 0.64, 0.45, -1, clearGlassMat, metalMat, 'far', 'display cabinet door');
+  } else if (kind === 'winecab') {
+    addHingedDoor(-w * 0.46, h * 0.51, dep * 0.46, w * 0.92, h * 0.88, 0.7, 1, glassMat, metalMat, 'far', 'wine cooler');
+  } else if (kind === 'linen') {
+    addHingedDoor(-w * 0.44, h * 0.26, dep * 0.44, w * 0.88, h * 0.44, 0.75, 1, woodMat, brassMat, 'far', 'linen cabinet');
+    const tw = box(w * 0.56, 2.2, dep * 0.5, ceramicMat);
+    tw.position.set(0, h * 0.29 + 1.3, 0);
+    g.add(tw);
+  } else if (kind === 'filecab') {
+    const fcMat = std(col || '#64748b', { metalness: 0.65, roughness: 0.35 });
+    for (let r = 0; r < 2; r++) {
+      const dy = 0.30 + r * 0.44;
+      addDrawer(0, dy * h, dep * 0.44, w * 0.84, h * 0.40, 0.75, fcMat, metalMat, 9.0, 'file drawer', addFoldersInside);
+    }
+  } else if (kind === 'safe') {
+    const sfDoor = addHingedDoor(-w * 0.38, h * 0.52, dep * 0.43, w * 0.76, h * 0.80, 1.0, 1, std('#0f172a', { metalness: 0.7, roughness: 0.3 }), metalMat, 'far', 'safe');
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 0.6, 12), metalMat);
+    wheel.rotation.x = Math.PI / 2;
+    wheel.position.set(w * 0.48, 0, 0.8);
+    sfDoor.p.add(wheel);
+    for (let i = -1; i <= 1; i++) {
+      const gold = box(3.2, 1.4, 5.2, brassMat);
+      gold.position.set(i * 4.2, h * 0.54 + 0.9, 0);
+      g.add(gold);
     }
   }
 
   cullAdd(g, cx, cz, Math.max(w, dep) * 0.5, baseY, 1.2);
-  const op = { g, parts, inners, open: isOpen0, curOpen: isOpen0 ? 1 : 0, label, it };
-  openables.push(op);
-
-  const fwd = new THREE.Vector3(0, 0, frontZ + 6).applyEuler(new THREE.Euler(0, -rot * Math.PI / 2, 0));
-  L.interactables.push({
-    x: cx + fwd.x,
-    z: cz + fwd.z,
-    y: (baseY || 0) + (kind === 'wallcab' || kind === 'mirrorcab' ? 40 : h * 0.5),
-    kind: 'openable',
-    ref: op
-  });
 }
 
 /* ---------- creatures ---------- */
@@ -1232,8 +1373,8 @@ L.build = function (g, entries) {
       else if (/wallswitch/.test(t)) addWallSwitch(mx, mz, rot, it, bY);
       else if (/wallcab|mirrorcab/.test(t)) {
         const def = HP.itemDef ? HP.itemDef(it.type) : null;
-        const unrotW = Math.max(3, (it.w || (def && def.w) || 1) * C() - 3);
-        const col = (it.colors && it.colors[0]) || (def && def.colors && def.colors[0]) || '#c8bfae';
+        const unrotW = Math.max(4, (hang === 'w' || hang === 'e' ? f.h : f.w) * C() - 3);
+        const col = resolveItemColor(it, def, '#c8bfae');
         addOpenable(mx, mz, rot, unrotW, 10, 20, col, it, bY, /mirrorcab/.test(t) ? 'mirrorcab' : 'wallcab');
       }
       else {
@@ -1277,17 +1418,38 @@ L.build = function (g, entries) {
       const col = (it.colors && it.colors[0]) || (def && def.colors && def.colors[0]) || '#8a6844';
       addShoeCabinet(cx, cz, it.rot || 0, unrotW, unrotDep, e.h || 32, col, it, bY);
     }
-    else if (/^(counter3|counter|pantry|fridgexl|fridge|stove|oven|dishwash)$/i.test(t)) {
+    else if (/^(counter3|counter|island|ksink|pantry|fridgexl|fridge|stove|oven|dishwash|microwave|wardrobebig|wardrobe|dresser|nightstand|buffet|credenza|china|winecab|linen|filecab|safe)$/i.test(t)) {
       const def = HP.itemDef ? HP.itemDef(it.type) : null;
       let cw = Math.max(3, (it.w || (def && def.w) || 2) * C() - 3);
       let cd = Math.max(3, (it.h || (def && def.h) || 1) * C() - 3);
       let mx = cx, mz = cz;
-      if (HP.geom3d && HP.geom3d.floorClearance) {
+      if (!def?.onTop && HP.geom3d && HP.geom3d.floorClearance) {
         const cl = HP.geom3d.floorClearance(f, lvlWalls, geomEnv, cw, cd, it.rot || 0);
         mx += cl.dx; mz += cl.dz; cw = cl.w; cd = cl.d;
       }
-      const col = (it.colors && it.colors[0]) || (def && def.colors && def.colors[0]) || '#c8bfae';
-      const kind = /counter3/i.test(t) ? 'counter3' : /counter/i.test(t) ? 'counter' : /pantry/i.test(t) ? 'pantry' : /fridgexl/i.test(t) ? 'fridgeXL' : /fridge/i.test(t) ? 'fridge' : /oven/i.test(t) ? 'oven' : /stove/i.test(t) ? 'stove' : 'dishwash';
+      const col = resolveItemColor(it, def, '#c8bfae');
+      const kind = /counter3/i.test(t) ? 'counter3'
+        : /counter/i.test(t) ? 'counter'
+        : /island/i.test(t) ? 'island'
+        : /ksink/i.test(t) ? 'ksink'
+        : /pantry/i.test(t) ? 'pantry'
+        : /fridgexl/i.test(t) ? 'fridgeXL'
+        : /fridge/i.test(t) ? 'fridge'
+        : /^oven$/i.test(t) ? 'oven'
+        : /stove/i.test(t) ? 'stove'
+        : /dishwash/i.test(t) ? 'dishwash'
+        : /microwave/i.test(t) ? 'microwave'
+        : /wardrobebig/i.test(t) ? 'wardrobeBig'
+        : /wardrobe/i.test(t) ? 'wardrobe'
+        : /dresser/i.test(t) ? 'dresser'
+        : /nightstand/i.test(t) ? 'nightstand'
+        : /buffet/i.test(t) ? 'buffet'
+        : /credenza/i.test(t) ? 'credenza'
+        : /china/i.test(t) ? 'china'
+        : /winecab/i.test(t) ? 'winecab'
+        : /linen/i.test(t) ? 'linen'
+        : /filecab/i.test(t) ? 'filecab'
+        : 'safe';
       addOpenable(mx, mz, it.rot || 0, cw, cd, e.h || 25, col, it, bY, kind);
     }
     else if ((HP.isCeilingLight && HP.isCeilingLight(it)) || /lamp|torch|candle|lantern|light/i.test(t)) {
@@ -1470,9 +1632,18 @@ L.label = function (g2) {
 };
 L.toggle = function (g2) {
   const r = g2.ref;
-  if (g2.kind === 'shoecab' || g2.kind === 'openable') {
+  if (g2.kind === 'shoecab') {
     r.open = !r.open;
     if (r.it) r.it.open = r.open;
+    if (HP.sound3d && HP.sound3d.door) HP.sound3d.door(r.open);
+    return;
+  }
+  if (g2.kind === 'openable') {
+    r.open = !r.open;
+    if (r.it) {
+      if (!r.it._openParts) r.it._openParts = {};
+      r.it._openParts[r.idx] = r.open;
+    }
     if (HP.sound3d && HP.sound3d.door) HP.sound3d.door(r.open);
     return;
   }

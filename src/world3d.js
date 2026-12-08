@@ -3749,14 +3749,15 @@ HP.getLampLightTransform = function (it, def, f, C, lvlWalls, geomEnv) {
     const IN = (HP.geom3d && HP.geom3d.wallInset) ? HP.geom3d.wallInset(hang, f, lvlWalls, geomEnv) : 7.0;
     let x = (f.x + f.w / 2) * C;
     let z = (f.y + f.h / 2) * C;
+    const hangRot = hang === 'n' ? 0 : hang === 's' ? 2 : hang === 'w' ? 3 : 1;
     let forward = 2.2; // matches sconce glass cylinder & filament center in furniture3d
     let ly = 38, geo = 'cylinder', r = 0.38, len = 12.0;
-    if (/sconcebar/i.test(t)) { forward = 1.8; ly = 38; len = 10.0; }
-    else if (/sconceshade/i.test(t)) { forward = 3.8; ly = 36; geo = 'sphere'; r = 1.4; }
-    else if (/sconcearm/i.test(t)) { forward = 6.5; ly = 35; geo = 'sphere'; r = 1.4; }
-    else if (/sconcepic/i.test(t)) { forward = 4.6; ly = 45; geo = 'sphere'; r = 1.0; }
-    else if (/sconcecyl/i.test(t)) { forward = 2.4; ly = 38; geo = 'sphere'; r = 1.2; }
-    else if (/sconcelantern/i.test(t)) { forward = 3.6; ly = 37; geo = 'sphere'; r = 1.5; }
+    if (/sconcebar/i.test(t)) { forward = 1.9; ly = 38; geo = 'cylinderX'; r = 0.38; len = 12.4; }
+    else if (/sconceshade/i.test(t)) { forward = 3.8; ly = 37.6; geo = 'sphere'; r = 1.0; }
+    else if (/sconcearm/i.test(t)) { forward = 6.5; ly = 34.4; geo = 'sphere'; r = 0.9; }
+    else if (/sconcepic/i.test(t)) { forward = 4.6; ly = 44.2; geo = 'cylinderX'; r = 0.28; len = 12.6; }
+    else if (/sconcecyl/i.test(t)) { forward = 2.4; ly = 38; geo = 'updown'; r = 1.2; len = 11.2; }
+    else if (/sconcelantern/i.test(t)) { forward = 3.6; ly = 37.5; geo = 'sphere'; r = 1.05; }
     if (hang === 'n') z = f.y * C + IN + forward;
     else if (hang === 's') z = (f.y + f.h) * C - IN - forward;
     else if (hang === 'w') x = f.x * C + IN + forward;
@@ -3767,6 +3768,7 @@ HP.getLampLightTransform = function (it, def, f, C, lvlWalls, geomEnv) {
       geo,
       r,
       len,
+      rot: hangRot,
       color: '#ffe0a8'
     };
   }
