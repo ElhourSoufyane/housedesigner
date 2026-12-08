@@ -437,7 +437,7 @@ V.update = function (px, pz, force, camFloor) {
     }
     for (const e of entries) {
       if (e.isRoof || e.isCeil) { e.baseVis = true; continue; }
-      if (e.isFloor && e.lvlIdx !== undefined && e.lvlIdx !== camFloor) { e.baseVis = false; continue; }
+      if (e.isFloor && e.lvlIdx !== undefined && e.lvlIdx > camFloor) { e.baseVis = false; continue; }
       if (e.lvlIdx !== undefined && e.lvlIdx !== camFloor) {
         if (e.lvlIdx > camFloor && underSolidCeil && !seesStairHoleAbove) {
           if (!seesOpeningAbove) { e.baseVis = false; continue; }

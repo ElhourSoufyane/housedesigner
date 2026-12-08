@@ -389,14 +389,18 @@ await new Promise(r => setTimeout(r, 150));
   V.setCeilings([cm0, new Uint8Array(gw * gh)], [[], []]);
 
   const f0Inside = { visible: false }, f0Outside = { visible: false }, f1Inside = { visible: false };
+  const f0Floor = { visible: false }, f0YardFloor = { visible: false }, f1Floor = { visible: false };
   V.add(f0Inside, 12 * C, 12 * C, 13 * C, 13 * C, { lvlIdx: 0 });
   V.add(f0Outside, 35 * C, 35 * C, 36 * C, 36 * C, { lvlIdx: 0 });
   V.add(f1Inside, 14 * C, 14 * C, 15 * C, 15 * C, { lvlIdx: 1 });
+  V.add(f0Floor, 12 * C, 12 * C, 13 * C, 13 * C, { lvlIdx: 0, isFloor: true });
+  V.add(f0YardFloor, 30 * C, 14 * C, 31 * C, 15 * C, { lvlIdx: 0, isFloor: true });
+  V.add(f1Floor, 14 * C, 14 * C, 15 * C, 15 * C, { lvlIdx: 1, isFloor: true });
 
   // Enclosed upstairs hallway/room -> Floor 0 hidden
   V.update(15 * C, 15 * C, true, 1);
   t('enclosed upstairs shows Floor 1 and hides enclosed Floor 0 & blocked yard',
-    f1Inside.visible && !f0Inside.visible && !f0Outside.visible);
+    f1Inside.visible && f1Floor.visible && !f0Inside.visible && !f0Outside.visible && !f0Floor.visible);
 
   // Add an east window on Floor 1 looking toward x=35..36 -> visible yard shows, blocked north side stays hidden
   const f0NorthBlocked = { visible: false }, f0EastYard = { visible: false };
@@ -406,14 +410,24 @@ await new Promise(r => setTimeout(r, 150));
   V.setWalls([{ walls: lvl0Walls }, { walls: lvl1Walls }], []);
   V.setCeilings([cm0, new Uint8Array(gw * gh)], [[], []]);
   V.update(15 * C, 15 * C, true, 1);
-  t('upstairs window shows yard through window while keeping blocked Floor 0 side hidden',
-    f0EastYard.visible && !f0NorthBlocked.visible);
+  t('upstairs window shows yard & yard floor through window while keeping blocked Floor 0 side hidden',
+    f0EastYard.visible && f0YardFloor.visible && !f0NorthBlocked.visible);
 
-  // Stair hole visible -> Floor 0 stays visible
+  // Stair hole visible -> Floor 0 and its floor tiles stay visible
   V.setCeilings([cm0, new Uint8Array(gw * gh)], [[], [16 * gw + 15]]);
   V.update(15 * C, 15 * C, true, 1);
-  t('visible stair opening keeps Floor 0 interior visible from upstairs',
-    f0Inside.visible);
+  t('visible stair opening keeps Floor 0 interior & floor tiles visible from upstairs',
+    f0Inside.visible && f0Floor.visible);
+
+  // Elevated outdoors (e.g. treehouse, camFloor=1) -> ground-level terrain/floor tiles remain visible
+  V.update(35 * C, 35 * C, true, 1);
+  t('elevated outdoors keeps Floor 0 terrain/floor tiles visible',
+    f0YardFloor.visible);
+
+  // Downstairs (camFloor=0) -> upper-floor Floor 1 slabs remain culled
+  V.update(15 * C, 15 * C, true, 0);
+  t('downstairs culls upper-level floor slabs',
+    !f1Floor.visible);
 
   // Instanced foliage furniture chunks have per-tile bounds and frustumCulled=true
   const fg = new THREE.Group();
