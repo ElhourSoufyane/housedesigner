@@ -1,7 +1,7 @@
 {
-  "version": "1.3.93",
-  "build": 1796726211638,
-  "updatedAt": "2026-12-08T10:36:51.638Z",
+  "version": "1.3.94",
+  "build": 1796726784008,
+  "updatedAt": "2026-12-08T10:46:24.008Z",
   "notes": "Eliminated 3D transition freeze and in-game 6-8 FPS texture drop by making enter3D non-blocking, caching bump maps, and preventing mid-gameplay WebGL shader recompilation",
   "files": [
     "version.json",
@@ -193,11 +193,11 @@
     "textures/wood4.jpg"
   ],
   "hashes": {
-    "index.html": "15c5ed805e38",
-    "play3d.html": "8936bc214200",
+    "index.html": "eb8eb2fa8381",
+    "play3d.html": "c82a1642cc21",
     "style.css": "15cd30b7bc27",
     "manifest.json": "6b5cec7e7507",
-    "sw.js": "0d5098f1fe41",
+    "sw.js": "4d3a227ea705",
     "preload.js": "145efeb5844e",
     "electron-main.js": "bd1afa27bd27",
     "src/catalog.js": "408223fa2bf2",
@@ -206,7 +206,7 @@
     "src/furniture3d.js": "dc920a71a9f5",
     "src/geom3d.js": "ed3123dd6657",
     "src/graphics3d.js": "ff1efc53ab5f",
-    "src/grid.js": "a72f5a86f1db",
+    "src/grid.js": "177f63cc3e86",
     "src/input.js": "7fc8cdf53c51",
     "src/life3d.js": "64e416fc2aef",
     "src/main.js": "887dac0564d6",
@@ -223,7 +223,7 @@
     "src/ui.js": "2287a3da9c89",
     "src/walk.js": "a09d8d143009",
     "src/walk3d.js": "f05fc8b5b9fe",
-    "src/world3d.js": "42155b0abe64",
+    "src/world3d.js": "f719b8861993",
     "src/play3d-inpage.js": "86eed434faf9",
     "3d.html": "b3d6890c0be9",
     "lib/peerjs.min.js": "a1470acbb661",

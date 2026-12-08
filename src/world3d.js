@@ -41,8 +41,8 @@ W3.init = function (canvas) {
   sun = new THREE.DirectionalLight(0xffe5bc, 1.05);
   sun.position.copy(sunDir).multiplyScalar(1200);
   /* shadow box follows the player (see W3.render) — sized per tier   */
-  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.35;
-  sun.shadow.camera.near = 1; sun.shadow.camera.far = 2800;
+  sun.shadow.bias = -0.0012; sun.shadow.normalBias = 1.8;
+  sun.shadow.camera.near = 200; sun.shadow.camera.far = 2600;
   scene.add(sun); scene.add(sun.target);
   const fit = () => {
     if (!renderer) return;
@@ -5466,6 +5466,7 @@ W3.render = function () {
     _c.applyMatrix4(_li);
     const texel = 2 * R / sun.shadow.mapSize.x;
     _c.x = Math.round(_c.x / texel) * texel; _c.y = Math.round(_c.y / texel) * texel;
+    _c.z = Math.round(_c.z / 512) * 512;
     _c.applyMatrix4(_lm);
     const mobileTouch = HP.graphics3d && HP.graphics3d.touch;
     let shDirty = !!W3._shadowDirty ||
