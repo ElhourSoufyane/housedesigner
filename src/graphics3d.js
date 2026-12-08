@@ -1361,7 +1361,7 @@ G.material = function (kind, color) {
   const m = new THREE.MeshStandardMaterial({
     color: color || 0xffffff,
     roughness: kind === 'glass' ? 0.04 : (kind === 'marble' ? 0.14 : (smooth ? 0.22 : (kind === 'concrete' ? 0.88 : (kind === 'dirt' ? 0.94 : (kind === 'gravel' ? 0.86 : (kind === 'stone' ? 0.76 : (kind === 'brick' || kind === 'brick_white' ? 0.90 : (kind === 'wood' || kind === 'shiplap' ? 0.58 : 0.82)))))))),
-    metalness: kind === 'metal' ? 0.55 : (kind === 'glass' ? 0.04 : (kind === 'marble' ? 0.05 : 0)),
+    metalness: kind === 'metal' ? 0.55 : (kind === 'glass' ? 0.08 : (kind === 'marble' ? 0.05 : 0)),
     map: kind === 'glass' ? null : texture(kind === 'art' ? 'art' : kind === 'water' ? 'water' :
       kind === 'wood' ? 'wood' : kind === 'fabric' ? 'fabric' :
       kind === 'grass' ? 'grass' : kind === 'tile' ? 'tile' :
@@ -1371,7 +1371,7 @@ G.material = function (kind, color) {
       kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : kind === 'foliage' ? 'foliage' : kind === 'leaf_cards' ? 'leaf_cards' : kind === 'sprig_card' ? 'sprig_card' : kind === 'petal' ? 'petal' : 'plaster'),
   });
   /* sky IBL is a fill, not a second sun — keeps shadows readable      */
-  m.envMapIntensity = kind === 'glass' ? 0.45 : (smooth ? 0.95 : (kind === 'stone' || kind === 'gravel' ? 0.60 : (kind === 'dirt' ? 0.35 : (kind === 'concrete' ? 0.55 : (kind === 'brick' || kind === 'brick_white' ? 0.45 : 0.5)))));
+  m.envMapIntensity = kind === 'glass' ? 0.85 : (smooth ? 0.95 : (kind === 'stone' || kind === 'gravel' ? 0.60 : (kind === 'dirt' ? 0.35 : (kind === 'concrete' ? 0.55 : (kind === 'brick' || kind === 'brick_white' ? 0.45 : 0.5)))));
   m.userData.envBase = m.envMapIntensity;
   if (kind === 'leaf_cards' || kind === 'sprig_card') {
     m.side = THREE.DoubleSide;
@@ -1396,7 +1396,7 @@ G.material = function (kind, color) {
     if (kind === 'grass' || kind === 'dirt' || kind === 'gravel' || kind === 'fabric' || kind === 'foliage' || kind === 'shiplap' || kind === 'wood' || kind === 'concrete' || kind === 'marble') m.userData.noPom = true;
   }
   if (kind === 'glass') {
-    m.transparent = true; m.opacity = 0.12; m.depthWrite = false;
+    m.transparent = true; m.opacity = 0.22; m.depthWrite = false;
     m.side = THREE.DoubleSide;
     m.emissive.set(0xffc27a); m.emissiveIntensity = 0;   // warm glow at night
     m.userData.nightGlow = 0.55;
