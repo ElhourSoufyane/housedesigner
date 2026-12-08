@@ -245,7 +245,7 @@ G.init = function (r, onResize) {
 function apply(next) {
   const prev = G.current;
   tier = next; G.current = presets[tier]; G.tier = tier; G.mode = mode;
-  pomUniform.value = (!G.touch && !G.current.lite) ? (tier === 'high' ? 1.0 : 0.75) : 0.0;
+  pomUniform.value = G.current.lite ? 0.0 : (G.touch ? (tier === 'high' ? 1.0 : 0.0) : (tier === 'high' ? 1.0 : 0.75));
   const maxDpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
   const targetDpr = G.touch && G.current.mobileDpr ? G.current.mobileDpr : G.current.dpr;
   renderer.setPixelRatio(Math.min(maxDpr, targetDpr));
@@ -619,24 +619,24 @@ function texture(kind) {
       }
     }
   } else if (kind === 'wood') {
-    // Ultra-realistic vertical architectural timber cladding
+    // Clean, smooth architectural timber cladding
     const planks = 8, pW = size / planks;
-    const woodPal = ['#b7956f', '#c19f79', '#ab8a64', '#bd9c75', '#a5845e', '#ba9872'];
+    const woodPal = ['#b99771', '#bf9d77', '#b2906a', '#bc9a74', '#b08e68', '#ba9872'];
     for (let p = 0; p < planks; p++) {
       const px = p * pW;
       ctx.fillStyle = woodPal[p % woodPal.length];
       ctx.fillRect(px, 0, pW, size);
-      // Fine wood grain fibers
-      for (let g = 0; g < 35; g++) {
-        ctx.fillStyle = rand() > 0.5 ? 'rgba(70,45,22,0.12)' : 'rgba(255,255,255,0.08)';
-        ctx.fillRect(px + rand() * pW, 0, 1.2, size);
+      // Soft, natural wood grain fibers
+      for (let g = 0; g < 28; g++) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(70,45,22,0.055)' : 'rgba(255,255,255,0.04)';
+        ctx.fillRect(px + rand() * pW, 0, 1.5, size);
       }
-      // V-groove shadow between planks
-      ctx.fillStyle = 'rgba(35,20,10,0.65)';
-      ctx.fillRect(px + pW - 2, 0, 2, size);
-      // Edge bevel highlight
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.fillRect(px, 0, 1.2, size);
+      // Subtle seam between planks
+      ctx.fillStyle = 'rgba(45,28,14,0.28)';
+      ctx.fillRect(px + pW - 1.2, 0, 1.2, size);
+      // Soft edge bevel
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.fillRect(px, 0, 1.0, size);
     }
   } else if (kind === 'tile') {
     // Architectural square ceramic floor tiles
@@ -682,37 +682,24 @@ function texture(kind) {
       ctx.stroke();
     }
   } else if (kind === 'concrete') {
-    // Ultra-realistic board-formed architectural cast concrete
-    ctx.fillStyle = '#b8bcbe';
+    // Clean, smooth troweled architectural concrete
+    ctx.fillStyle = '#c4c7c9';
     ctx.fillRect(0, 0, size, size);
-    for (let i = 0; i < size * 14; i++) {
-      const gRand = rand();
-      ctx.fillStyle = gRand > 0.7 ? 'rgba(255,255,255,0.22)' : (gRand > 0.3 ? 'rgba(40,45,50,0.14)' : 'rgba(120,130,135,0.18)');
-      ctx.fillRect(rand() * size, rand() * size, 1.2, 1.2);
+    // Soft troweled mottling
+    for (let i = 0; i < 42; i++) {
+      const cx = rand() * size, cy = rand() * size;
+      const r = size * (0.08 + rand() * 0.14);
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(60,66,72,0.04)';
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      if (cx + r > size) { ctx.beginPath(); ctx.arc(cx - size, cy, r, 0, Math.PI * 2); ctx.fill(); }
+      if (cx - r < 0) { ctx.beginPath(); ctx.arc(cx + size, cy, r, 0, Math.PI * 2); ctx.fill(); }
+      if (cy + r > size) { ctx.beginPath(); ctx.arc(cx, cy - size, r, 0, Math.PI * 2); ctx.fill(); }
+      if (cy - r < 0) { ctx.beginPath(); ctx.arc(cx, cy + size, r, 0, Math.PI * 2); ctx.fill(); }
     }
-    const boards = 6, bH = size / boards;
-    for (let b = 0; b < boards; b++) {
-      const by = b * bH;
-      ctx.fillStyle = (b % 2 === 0) ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.035)';
-      ctx.fillRect(0, by, size, bH);
-      for (let g = 0; g < 20; g++) {
-        ctx.fillStyle = rand() > 0.5 ? 'rgba(0,0,0,0.03)' : 'rgba(255,255,255,0.03)';
-        ctx.fillRect(0, by + rand() * bH, size, 1.2);
-      }
-      ctx.fillStyle = 'rgba(20,25,30,0.45)';
-      ctx.fillRect(0, by + bH - 1.8, size, 1.8);
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(0, by, size, 1.2);
-      for (let t = 0; t < 4; t++) {
-        const tx = (t + 0.5) * (size / 4);
-        const ty = by + bH * 0.5;
-        ctx.fillStyle = 'rgba(25,30,35,0.55)';
-        ctx.beginPath(); ctx.arc(tx, ty, 3.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(10,12,15,0.85)';
-        ctx.beginPath(); ctx.arc(tx, ty, 1.6, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.arc(tx, ty + 1.2, 2.5, 0, Math.PI); ctx.stroke();
-      }
+    // Fine mineral micro-speckle
+    for (let i = 0; i < size * 8; i++) {
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(50,55,60,0.06)';
+      ctx.fillRect(rand() * size, rand() * size, 1.2, 1.2);
     }
   } else if (kind === 'marble') {
     // Ultra-luxurious Calacatta White Marble with delicate branching grey/gold veins & beveled paver seams
@@ -1224,10 +1211,10 @@ function bumpTexture(kind) {
     const planks = 8, pW = size / planks;
     for (let p = 0; p < planks; p++) {
       const px = p * pW;
-      ctx.fillStyle = '#080808';
-      ctx.fillRect(px + pW - 2.5, 0, 2.5, size);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px, 0, 1.5, size);
+      ctx.fillStyle = '#606060';
+      ctx.fillRect(px + pW - 1.5, 0, 1.5, size);
+      ctx.fillStyle = '#e0e0e0';
+      ctx.fillRect(px, 0, 1.0, size);
     }
   } else if (kind === 'tile') {
     // Square floor tile heightmap: dark recessed grout, beveled chamfer, raised face
@@ -1247,19 +1234,9 @@ function bumpTexture(kind) {
   } else if (kind === 'concrete') {
     ctx.fillStyle = '#808080';
     ctx.fillRect(0, 0, size, size);
-    const boards = 6, bH = size / boards;
-    for (let b = 0; b < boards; b++) {
-      const by = b * bH;
-      ctx.fillStyle = '#0a0a0a';
-      ctx.fillRect(0, by + bH - 2, size, 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, by, size, 1.2);
-      for (let t = 0; t < 4; t++) {
-        const tx = (t + 0.5) * (size / 4);
-        const ty = by + bH * 0.5;
-        ctx.fillStyle = '#101010';
-        ctx.beginPath(); ctx.arc(tx, ty, 3.5, 0, Math.PI * 2); ctx.fill();
-      }
+    for (let i = 0; i < size * 5; i++) {
+      ctx.fillStyle = rand() > 0.5 ? '#888888' : '#787878';
+      ctx.fillRect(rand() * size, rand() * size, 2.0, 2.0);
     }
   } else if (kind === 'marble') {
     // Smooth polished marble slab with subtle natural micro-relief
@@ -1385,7 +1362,7 @@ G.material = function (kind, color) {
     color: color || 0xffffff,
     roughness: kind === 'glass' ? 0.04 : (kind === 'marble' ? 0.14 : (smooth ? 0.22 : (kind === 'concrete' ? 0.88 : (kind === 'dirt' ? 0.94 : (kind === 'gravel' ? 0.86 : (kind === 'stone' ? 0.76 : (kind === 'brick' || kind === 'brick_white' ? 0.90 : (kind === 'wood' || kind === 'shiplap' ? 0.58 : 0.82)))))))),
     metalness: kind === 'metal' ? 0.55 : (kind === 'glass' ? 0.12 : (kind === 'marble' ? 0.05 : 0)),
-    map: texture(kind === 'art' ? 'art' : kind === 'water' ? 'water' :
+    map: kind === 'glass' ? null : texture(kind === 'art' ? 'art' : kind === 'water' ? 'water' :
       kind === 'wood' ? 'wood' : kind === 'fabric' ? 'fabric' :
       kind === 'grass' ? 'grass' : kind === 'tile' ? 'tile' :
       kind === 'concrete' ? 'concrete' : kind === 'marble' ? 'marble' :
@@ -1412,9 +1389,11 @@ G.material = function (kind, color) {
     m.envMapIntensity = 0.36;
     m.userData.envBase = m.envMapIntensity;
   }
-  if (!G.touch && (kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'wood' || kind === 'tile' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage')) {
+  const isMasonry = kind === 'brick' || kind === 'brick_white' || kind === 'stone' || kind === 'tile';
+  if (isMasonry || (!G.touch && (kind === 'wood' || kind === 'concrete' || kind === 'shiplap' || kind === 'grass' || kind === 'gravel' || kind === 'dirt' || kind === 'marble' || kind === 'fabric' || kind === 'foliage'))) {
     m.bumpMap = bumpTexture(kind === 'brick_white' ? 'brick' : kind);
-    m.bumpScale = kind === 'foliage' ? 0.28 : (kind === 'grass' ? 0.12 : (kind === 'gravel' ? 0.26 : (kind === 'dirt' ? 0.24 : (kind === 'stone' ? 0.22 : (kind === 'marble' ? 0.18 : (kind === 'fabric' ? 0.028 : (kind === 'concrete' ? 0.14 : (kind === 'shiplap' ? 0.22 : (kind === 'brick' || kind === 'brick_white' ? 0.10 : (kind === 'wood' ? 0.20 : 0.25))))))))));
+    m.bumpScale = kind === 'foliage' ? 0.28 : (kind === 'grass' ? 0.12 : (kind === 'gravel' ? 0.26 : (kind === 'dirt' ? 0.24 : (kind === 'stone' ? 0.22 : (kind === 'marble' ? 0.18 : (kind === 'fabric' ? 0.028 : (kind === 'concrete' ? 0.06 : (kind === 'shiplap' ? 0.22 : (kind === 'brick' || kind === 'brick_white' ? 0.10 : (kind === 'wood' ? 0.10 : 0.25))))))))));
+    if (kind === 'grass' || kind === 'dirt' || kind === 'gravel' || kind === 'fabric' || kind === 'foliage' || kind === 'shiplap' || kind === 'wood' || kind === 'concrete' || kind === 'marble') m.userData.noPom = true;
   }
   if (kind === 'glass') {
     m.transparent = true; m.opacity = 0.26; m.depthWrite = false;
@@ -1610,6 +1589,7 @@ G.worldUV = function (mat, scale, opts) {
   G.withWallOcclusion(mat);
   const sVal = Number(scale) || 1;
   const isOrganic = !!(opts && opts.organic) || !!(mat && mat.userData && mat.userData.organicTile);
+  const usePom = !isOrganic && !(mat && mat.userData && mat.userData.noPom);
   mat.userData.worldScale = sVal;
   if (isOrganic) mat.userData.organicTile = true;
   const prevCompile = mat.onBeforeCompile;
@@ -1724,19 +1704,19 @@ G.worldUV = function (mat, scale, opts) {
       }
       gBaseUV = wProj / max(uWorldScale, 0.001);
       gPomUV = gBaseUV;
-      #ifdef USE_BUMPMAP
-        float distFade = clamp(1.0 - (length(cameraPosition - vSurfaceP) - 160.0) / 180.0, 0.0, 1.0);
-        float pomDepth = clamp(bumpScale * 0.16, 0.0, 0.045) * uPomEnabled * distFade;
+      ${usePom ? `#ifdef USE_BUMPMAP
+        float distFade = clamp(1.0 - (length(cameraPosition - vSurfaceP) - ${G.touch ? '100.0' : '160.0'}) / ${G.touch ? '120.0' : '180.0'}, 0.0, 1.0);
+        float pomDepth = clamp(bumpScale * 0.16, 0.0, 0.024) * uPomEnabled * distFade;
         if (pomDepth > 0.0005) {
-          vec2 maxOffset = -(wView2 / max(wVAxis, 0.22)) * pomDepth;
-          float layerStep = 1.0 / 8.0;
+          vec2 maxOffset = -(wView2 / max(wVAxis, 0.28)) * pomDepth;
+          float layerStep = 1.0 / ${G.touch ? '6.0' : '12.0'};
           vec2 deltaUV = maxOffset * layerStep;
           float layerD = 0.0;
           vec2 curUV = gBaseUV;
           float curH = 1.0 - texture2D(bumpMap, curUV).x;
           float prevD = 0.0;
           float prevH = curH;
-          for (int i = 0; i < 8; i++) {
+          for (int i = 0; i < ${G.touch ? '6' : '12'}; i++) {
             if (curH <= layerD) break;
             prevD = layerD;
             prevH = curH;
@@ -1753,22 +1733,23 @@ G.worldUV = function (mat, scale, opts) {
             gPomUV = curUV;
           }
         }
-      #endif
+      #endif` : ''}
       #ifdef USE_MAP
         diffuseColor *= ${isOrganic ? 'sampleOrganicMap(map, gPomUV)' : 'texture2D(map, gPomUV)'};
       #endif${isOrganic ? `
       float macroN = orgNoise(wProj / (max(uWorldScale, 0.001) * 3.5));
       diffuseColor.rgb *= mix(vec3(0.93, 0.95, 0.91), vec3(1.06, 1.04, 0.97), macroN);` : ''}
-      #ifdef USE_BUMPMAP
+      ${usePom ? `#ifdef USE_BUMPMAP
         if (uPomEnabled > 0.01 && distFade > 0.01) {
           float pomH = texture2D(bumpMap, gPomUV).x;
-          float creviceAO = mix(0.84, 1.0, smoothstep(0.22, 0.72, pomH));
+          float creviceAO = mix(0.80, 1.0, smoothstep(0.22, 0.72, pomH));
           diffuseColor.rgb *= mix(1.0, creviceAO, distFade * uPomEnabled);
         }
-      #endif
+      #endif` : ''}
     `);
   };
-  mat.customProgramCacheKey = chainCacheKey(prevKey, isOrganic ? 'world-uv-organic' : 'world-uv');
+  const uvTag = (isOrganic ? 'world-uv-organic' : 'world-uv') + (usePom ? '-pom' : '');
+  mat.customProgramCacheKey = chainCacheKey(prevKey, uvTag);
   return mat;
 };
 let floorStyle = '3d'; // '3d' (Architectural 3D Relief) | 'photo' (Photographic Slabs)

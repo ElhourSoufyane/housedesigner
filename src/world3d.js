@@ -2776,9 +2776,11 @@ W3.buildLevel = function () {
     W3._wallMats = W3._wallMats || {};
     const s = style || 'plaster';
     if (W3._wallMats[s]) return W3._wallMats[s];
+    const baseMat = HP.graphics3d ? HP.graphics3d.material(s).clone() : new THREE.MeshLambertMaterial({ color: 0xffffff });
     const mat = HP.graphics3d
-      ? HP.graphics3d.worldUV(HP.graphics3d.material(s).clone(), C * 2)
-      : new THREE.MeshLambertMaterial({ color: 0xffffff });
+      ? (s === 'glass' ? HP.graphics3d.withWallOcclusion(baseMat) : HP.graphics3d.worldUV(baseMat, C * 2))
+      : baseMat;
+    if (s === 'glass') mat.side = THREE.FrontSide;
     mat.userData.shared3d = true;
     if (HP.graphics3d) HP.graphics3d.track(mat);
     W3._wallMats[s] = mat;
@@ -3176,22 +3178,54 @@ W3.buildLevel = function () {
       const parts = wallPartsByMat[st];
       if (!parts || !parts.length) continue;
       const mat = getWallMat(st);
-      V.instanced(sg, unitBox(), mat, parts, { cast: st !== 'glass', receive: true, lvlIdx: lIdx, isWall: true });
-      if (st === 'glass' && HP.graphics3d) {
-        const frameMat = HP.graphics3d.material('metal', '#1e2023');
+      if (st === 'glass') {
         const channelParts = [];
+        const panes = [];
         for (const p of parts) {
-          if (p.y0 <= bY + 2) {
-            channelParts.push(boxPart({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: bY, y1: bY + 1.8 }, '#1e2023'));
+          let y0 = p.y0, y1 = p.y1;
+          if (y0 <= bY + 2) {
+            if (HP.graphics3d) channelParts.push(boxPart({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: bY, y1: bY + 1.8 }, '#1e2023'));
+            y0 = Math.max(y0, bY + 1.8);
           }
-          if (p.y1 >= bY + WALL_H - 2) {
-            channelParts.push(boxPart({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: bY + 72.2, y1: bY + 74 }, '#1e2023'));
+          if (y1 >= bY + WALL_H - 2) {
+            if (HP.graphics3d) channelParts.push(boxPart({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: bY + WALL_H - 1.8, y1: bY + WALL_H }, '#1e2023'));
+            y1 = Math.min(y1, bY + WALL_H - 1.8);
           }
+          if (y1 <= y0 + 0.1) continue;
+          let x0 = p.x0, x1 = p.x1, z0 = p.z0, z1 = p.z1;
+          const dx = x1 - x0, dz = z1 - z0;
+          if (dx > dz + 0.5 && dz > 1.4) { const zm = (z0 + z1) * 0.5; z0 = zm - 0.6; z1 = zm + 0.6; }
+          else if (dz > dx + 0.5 && dx > 1.4) { const xm = (x0 + x1) * 0.5; x0 = xm - 0.6; x1 = xm + 0.6; }
+          panes.push({ x0, x1, y0, y1, z0, z1, c: p.c });
         }
-        if (channelParts.length) {
+        const eq = (a, b) => Math.abs(a - b) < 0.05;
+        panes.sort((a, b) => a.y0 - b.y0 || a.z0 - b.z0 || a.x0 - b.x0);
+        const mergedX = [];
+        for (const q of panes) {
+          const prev = mergedX[mergedX.length - 1];
+          if (prev && prev.c === q.c && eq(prev.y0, q.y0) && eq(prev.y1, q.y1) && eq(prev.z0, q.z0) && eq(prev.z1, q.z1) && eq(prev.x1, q.x0)) {
+            prev.x1 = q.x1;
+          } else mergedX.push({ ...q });
+        }
+        mergedX.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0 || a.z0 - b.z0);
+        const merged = [];
+        for (const q of mergedX) {
+          const prev = merged[merged.length - 1];
+          if (prev && prev.c === q.c && eq(prev.y0, q.y0) && eq(prev.y1, q.y1) && eq(prev.x0, q.x0) && eq(prev.x1, q.x1) && eq(prev.z1, q.z0)) {
+            prev.z1 = q.z1;
+          } else merged.push(q);
+        }
+        const glassParts = merged.map(q => boxPart(q, q.c));
+        if (glassParts.length) {
+          V.instanced(sg, unitBox(), mat, glassParts, { cast: false, receive: false, lvlIdx: lIdx, isWall: true });
+        }
+        if (channelParts.length && HP.graphics3d) {
+          const frameMat = HP.graphics3d.material('metal', '#1e2023');
           V.instanced(sg, unitBox(), frameMat, channelParts, { cast: true, receive: true, lvlIdx: lIdx, isWall: true });
         }
+        continue;
       }
+      V.instanced(sg, unitBox(), mat, parts, { cast: st !== 'glass', receive: true, lvlIdx: lIdx, isWall: true });
     }
     mark('instancedWalls_' + lIdx);
 
