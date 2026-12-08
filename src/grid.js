@@ -1,7 +1,7 @@
 /* grid.js — core constants, shared state, coordinate math */
 window.HP = {};
 
-HP.VERSION = 'v1.3.111';
+HP.VERSION = 'v1.3.112';
 HP.GRID_W = 64;          // cells wide  (32 m)
 HP.GRID_H = 44;          // cells tall  (22 m)
 HP.CELL   = 28;          // world px per cell (1 cell = 0.5 m)
@@ -866,6 +866,13 @@ HP.isSwitchableLight = function (it) {
 HP.isWallSwitch = function (it) {
   return !!(it && /^wallswitch$/i.test(it.type));
 };
+HP.initLightState = function (it) {
+  if (!it) return it;
+  if (HP.isWallSwitch(it) || HP.isSwitchableLight(it)) {
+    it.on = false;
+  }
+  return it;
+};
 HP.switchLinks = function (sw, lvl) {
   if (!HP.isWallSwitch(sw) || !Array.isArray(sw.links) || !sw.links.length) return [];
   const list = (lvl && lvl.furniture) || (HP.cur && HP.cur() && HP.cur().furniture) || [];
@@ -886,6 +893,7 @@ HP.toggleSwitchLink = function (sw, light) {
   let linked;
   if (idx >= 0) {
     sw.links.splice(idx, 1);
+    if (!HP.lightSwitches(light).length) light.on = false;
     linked = false;
   } else {
     sw.links.push(light.id);
@@ -897,12 +905,37 @@ HP.toggleSwitchLink = function (sw, light) {
   if (HP.refreshContext) HP.refreshContext();
   return linked;
 };
-HP.pruneSwitchLinks = function (removedIds, lvl) {
+HP.clearSwitchLinks = function (sw) {
+  if (!HP.isWallSwitch(sw)) return;
+  if (HP.pushUndo) HP.pushUndo();
+  const prev = HP.switchLinks(sw);
+  sw.links = [];
+  for (const lt of prev) {
+    if (!HP.lightSwitches(lt).length) lt.on = false;
+  }
+  if (HP.saveState) HP.saveState();
+  if (HP.markDirty) HP.markDirty();
+  if (HP.refreshContext) HP.refreshContext();
+};
+HP.pruneSwitchLinks = function (removedIds, lvl, removedItems) {
   if (!removedIds || !removedIds.size) return;
   const list = (lvl && lvl.furniture) || (HP.cur && HP.cur() && HP.cur().furniture) || [];
   for (const f of list) {
     if (HP.isWallSwitch(f) && Array.isArray(f.links)) {
       f.links = f.links.filter(id => !removedIds.has(id));
+    }
+  }
+  if (Array.isArray(removedItems) && removedItems.length) {
+    const byId = new Map();
+    for (const f of list) if (f && f.id !== undefined) byId.set(f.id, f);
+    for (const rm of removedItems) {
+      if (!HP.isWallSwitch(rm) || !Array.isArray(rm.links)) continue;
+      for (const lid of rm.links) {
+        const lt = byId.get(lid);
+        if (lt && HP.isSwitchableLight(lt) && !HP.lightSwitches(lt, lvl).length) {
+          lt.on = false;
+        }
+      }
     }
   }
 };

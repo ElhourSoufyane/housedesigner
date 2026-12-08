@@ -574,7 +574,7 @@ const eraseTool = {
       const members = HP.groupOf(it);               // connected pieces erase as one
       const removedIds = new Set(members.map(m => m.id).filter(id => id !== undefined));
       HP.cur().furniture = HP.cur().furniture.filter(f => !members.includes(f));
-      if (HP.pruneSwitchLinks) HP.pruneSwitchLinks(removedIds);
+      if (HP.pruneSwitchLinks) HP.pruneSwitchLinks(removedIds, null, members);
       if (members.includes(HP.selected)) { HP.selected = null; HP.linkPick = null; }
     }
     if (k && !HP.editingInterior) {
@@ -725,6 +725,7 @@ HP.duplicateSelected = function () {
     if (m.w) { copy.w = m.w; copy.h = m.h; }
     if (HP.itemDef(m.type).hangs) copy.hang = HP.hangSide(copy.type, copy.x, copy.y, copy.rot);
     if (gid) copy.g = gid;
+    if (HP.initLightState) HP.initLightState(copy);
     HP.cur().furniture.push(copy);
     if (m === it) anchor = copy;
   }
@@ -774,7 +775,7 @@ HP.deleteSelected = function () {
   const members = HP.selSet();                      // marquee set or connected piece
   const removedIds = new Set(members.map(m => m.id).filter(id => id !== undefined));
   HP.cur().furniture = HP.cur().furniture.filter(f => !members.includes(f));
-  if (HP.pruneSwitchLinks) HP.pruneSwitchLinks(removedIds);
+  if (HP.pruneSwitchLinks) HP.pruneSwitchLinks(removedIds, null, members);
   HP.selected = null; HP.selectedSet = []; HP.linkPick = null;
   if (members.some(m => /^garagedoor/i.test(m.type))) HP.invalidateRegions();
   HP.saveState(); HP.markDirty(); HP.refreshContext();
@@ -892,6 +893,7 @@ HP.pasteSelected = function () {
       if (!gMap.has(key)) gMap.set(key, baseG + gMap.size + 1);
       copy.g = gMap.get(key);
     }
+    if (HP.initLightState) HP.initLightState(copy);
     HP.cur().furniture.push(copy);
     created.push(copy);
   }

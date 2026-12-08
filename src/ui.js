@@ -477,9 +477,7 @@ function itemUI(it) {
     swRow.appendChild(pb);
     if (linked.length > 0) {
       swRow.appendChild(btn('Clear Links', '', () => {
-        HP.pushUndo();
-        it.links = [];
-        HP.saveState(); HP.markDirty(); HP.refreshContext();
+        if (HP.clearSwitchLinks) HP.clearSwitchLinks(it);
         HP.status('Cleared switch links');
       }));
     }
