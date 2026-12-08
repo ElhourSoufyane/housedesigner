@@ -866,10 +866,10 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
       for (let b = 1; b < nBays; b++) {
         const bx = -w * 0.48 + (b + 0.5) * bayW;
         const dw = (bayW - 0.8) / 2;
-        addHingedDoor(bx - dw - 0.15, h * 0.48, fz, dw, h * 0.77, 0.75, 1, woodMat, metalMat, 'far', 'left cabinet door');
-        addHingedDoor(bx + dw + 0.15, h * 0.48, fz, dw, h * 0.77, 0.75, -1, woodMat, metalMat, 'far', 'right cabinet door');
-        const st = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.0, 2.2, 12), ceramicMat);
-        st.position.set(bx, h * 0.50 + 1.4, 0);
+        addHingedDoor(bx - dw - 0.15, h * 0.48, fz, dw, h * 0.79, 0.75, 1, woodMat, metalMat, 'far', 'left cabinet door');
+        addHingedDoor(bx + dw + 0.15, h * 0.48, fz, dw, h * 0.79, 0.75, -1, woodMat, metalMat, 'far', 'right cabinet door');
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 2.0, 12), ceramicMat);
+        st.position.set(bx, h * 0.48 + 1.1, -2.5);
         g.add(st);
       }
     } else {
