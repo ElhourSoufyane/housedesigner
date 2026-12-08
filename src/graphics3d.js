@@ -1371,7 +1371,7 @@ G.material = function (kind, color) {
       kind === 'gravel' ? 'gravel' : kind === 'dirt' ? 'dirt' : kind === 'foliage' ? 'foliage' : kind === 'leaf_cards' ? 'leaf_cards' : kind === 'sprig_card' ? 'sprig_card' : kind === 'petal' ? 'petal' : 'plaster'),
   });
   /* sky IBL is a fill, not a second sun — keeps shadows readable      */
-  m.envMapIntensity = kind === 'glass' ? 0.85 : (smooth ? 0.95 : (kind === 'stone' || kind === 'gravel' ? 0.60 : (kind === 'dirt' ? 0.35 : (kind === 'concrete' ? 0.55 : (kind === 'brick' || kind === 'brick_white' ? 0.45 : 0.5)))));
+  m.envMapIntensity = kind === 'glass' ? 0.9 : (smooth ? 0.95 : (kind === 'stone' || kind === 'gravel' ? 0.60 : (kind === 'dirt' ? 0.35 : (kind === 'concrete' ? 0.55 : (kind === 'brick' || kind === 'brick_white' ? 0.45 : 0.5)))));
   m.userData.envBase = m.envMapIntensity;
   if (kind === 'leaf_cards' || kind === 'sprig_card') {
     m.side = THREE.DoubleSide;
@@ -1396,7 +1396,7 @@ G.material = function (kind, color) {
     if (kind === 'grass' || kind === 'dirt' || kind === 'gravel' || kind === 'fabric' || kind === 'foliage' || kind === 'shiplap' || kind === 'wood' || kind === 'concrete' || kind === 'marble') m.userData.noPom = true;
   }
   if (kind === 'glass') {
-    m.transparent = true; m.opacity = 0.22; m.depthWrite = false;
+    m.transparent = true; m.opacity = 0.24; m.depthWrite = false;
     m.side = THREE.DoubleSide;
     m.emissive.set(0xffc27a); m.emissiveIntensity = 0;   // warm glow at night
     m.userData.nightGlow = 0.55;

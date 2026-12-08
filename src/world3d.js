@@ -3212,7 +3212,7 @@ W3.buildLevel = function () {
         }
         const glassParts = merged.map(q => boxPart(q, q.c));
         if (glassParts.length) {
-          V.instanced(sg, unitBox(), mat, glassParts, { cast: false, receive: false, lvlIdx: lIdx, isWall: true });
+          V.instanced(sg, unitGlassBox(), mat, glassParts, { cast: false, receive: false, lvlIdx: lIdx, isWall: true });
         }
         continue;
       }
@@ -5206,6 +5206,16 @@ function floorColor(id) {
 function unitBox() {
   if (!W3._ub) { W3._ub = new THREE.BoxGeometry(1, 1, 1); }
   return W3._ub;
+}
+function unitGlassBox() {
+  if (!W3._ugb) {
+    const g = new THREE.BoxGeometry(1, 1, 1);
+    const idx = Array.from(g.index.array);
+    // Drop +Y (12..17) and -Y (18..23) horizontal cap faces so glass sills/headers never show horizontal rails
+    g.setIndex([...idx.slice(0, 12), ...idx.slice(24, 36)]);
+    W3._ugb = g;
+  }
+  return W3._ugb;
 }
 function unitCyl() {
   if (!W3._uCyl) { W3._uCyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 8); }
