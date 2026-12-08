@@ -657,6 +657,9 @@ const H3D = [
   [/microwave|toaster|kettle|coffee|blender|airfryer|mixer|ricecooker/i, 12],
   [/trashbin|bin\b/i, 18],
   [/table|desk|counter|dresser|nightstand|vanity|island|bar\b/i, 25],
+  [/ceilingshelf/i, 74],
+  [/^oven$/i, 52],
+  [/^top(spoon|fork|knife|plate)/i, 8],
   [/bookshelf|bookcase|wardrobe|closet|shelf|cabinet|pantry|locker|armoire|fridge|refrigerator/i, 52],
   [/floorlamp/i, 46],
   [/lamp|torchiere/i, 34],
@@ -1581,19 +1584,16 @@ function buildDoorFrame(a, s0, s1, parentGroup) {
     rightSpShape.closePath();
 
     if (sa === sb) {
-      if (!(wallMat && wallMat.transparent)) {
-        const lSpGeo = toOrientedExtrudeGeo(leftSpShape, wThick, isH);
-        lSpGeo.translate(isH ? midU : wMid, 0, isH ? wMid : midU);
-        spandrelGeos.push(lSpGeo);
+      const lSpGeo = toOrientedExtrudeGeo(leftSpShape, wThick, isH);
+      lSpGeo.translate(isH ? midU : wMid, 0, isH ? wMid : midU);
+      spandrelGeos.push(lSpGeo);
 
-        const rSpGeo = toOrientedExtrudeGeo(rightSpShape, wThick, isH);
-        rSpGeo.translate(isH ? midU : wMid, 0, isH ? wMid : midU);
-        spandrelGeos.push(rSpGeo);
-      }
+      const rSpGeo = toOrientedExtrudeGeo(rightSpShape, wThick, isH);
+      rSpGeo.translate(isH ? midU : wMid, 0, isH ? wMid : midU);
+      spandrelGeos.push(rSpGeo);
     } else {
       const halfT = wThick / 2;
       for (const [off, mat] of [[-wThick / 4, wallMatA], [wThick / 4, wallMatB]]) {
-        if (mat && mat.transparent) continue;
         const geos = [];
         for (const sh of [leftSpShape, rightSpShape]) {
           const sg2 = toOrientedExtrudeGeo(sh, halfT, isH);
@@ -3740,17 +3740,24 @@ HP.getLampLightTransform = function (it, def, f, C, lvlWalls, geomEnv) {
     const IN = (HP.geom3d && HP.geom3d.wallInset) ? HP.geom3d.wallInset(hang, f, lvlWalls, geomEnv) : 7.0;
     let x = (f.x + f.w / 2) * C;
     let z = (f.y + f.h / 2) * C;
-    const forward = 2.2; // exactly matches sconce glass cylinder & filament center in furniture3d
+    let forward = 2.2; // matches sconce glass cylinder & filament center in furniture3d
+    let ly = 38, geo = 'cylinder', r = 0.38, len = 12.0;
+    if (/sconcebar/i.test(t)) { forward = 1.8; ly = 38; len = 10.0; }
+    else if (/sconceshade/i.test(t)) { forward = 3.8; ly = 36; geo = 'sphere'; r = 1.4; }
+    else if (/sconcearm/i.test(t)) { forward = 6.5; ly = 35; geo = 'sphere'; r = 1.4; }
+    else if (/sconcepic/i.test(t)) { forward = 4.6; ly = 45; geo = 'sphere'; r = 1.0; }
+    else if (/sconcecyl/i.test(t)) { forward = 2.4; ly = 38; geo = 'sphere'; r = 1.2; }
+    else if (/sconcelantern/i.test(t)) { forward = 3.6; ly = 37; geo = 'sphere'; r = 1.5; }
     if (hang === 'n') z = f.y * C + IN + forward;
     else if (hang === 's') z = (f.y + f.h) * C - IN - forward;
     else if (hang === 'w') x = f.x * C + IN + forward;
     else if (hang === 'e') x = (f.x + f.w) * C - IN - forward;
     return {
-      x, y: bY + 38, z,
+      x, y: bY + ly, z,
       power: 0.9,
-      geo: 'cylinder',
-      r: 0.38,
-      len: 12.0,
+      geo,
+      r,
+      len,
       color: '#ffe0a8'
     };
   }
