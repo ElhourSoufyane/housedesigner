@@ -808,7 +808,8 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
   };
 
   const addCutleryInside = (p, bw, bh, boxD, dt) => {
-    const tray = box(bw * 0.86, 0.28, boxD * 0.84, woodTexMat(HP.shade(col || '#c8bfae', 0.88)));
+    const trayCol = HP.shade((cab && cab.box) || col || '#c8bfae', 0.90);
+    const tray = box(bw * 0.86, 0.28, boxD * 0.84, cabMat(trayCol, true));
     tray.position.set(0, -bh * 0.28, -boxD * 0.5 - dt / 2);
     p.add(tray);
     for (let i = -2; i <= 2; i++) {

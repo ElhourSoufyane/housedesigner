@@ -1313,12 +1313,15 @@ F.builder = function (group) {
     for (const x of [-0.36, 0.36]) for (const z of [-0.34, 0.34])
       box('wood', x, top / 2, z, thick || 0.07, top, thick || 0.07);
   }
-  function cabinet(color) {
-    box(boxK, 0, 0.48, 0, 0.94, 0.88, 0.9, boxCol);
+  function cabinet(color, cabBoxK, cabBoxCol, cabDoorK, cabDoorCol, cabHwCol) {
+    const bk = cabBoxK || 'wood', bc = cabBoxCol || color;
+    const dk = cabDoorK || bk, dc = cabDoorCol || bc;
+    const hc = cabHwCol || null;
+    box(bk, 0, 0.48, 0, 0.94, 0.88, 0.9, bc);
     box('ceramic', 0, 0.94, 0, 0.98, 0.07, 0.94, '#fafaf8');
     for (const x of [-0.23, 0.23]) {
-      box(doorK, x, 0.49, 0.458, 0.445, 0.81, 0.025, doorCol);
-      box('metal', x > 0 ? x - 0.14 : x + 0.14, 0.58, 0.482, 0.025, 0.13, 0.025, hwCol, true);
+      box(dk, x, 0.49, 0.458, 0.445, 0.81, 0.025, dc);
+      box('metal', x > 0 ? x - 0.14 : x + 0.14, 0.58, 0.482, 0.025, 0.13, 0.025, hc, true);
     }
     box('dark', 0, 0.035, 0, 0.78, 0.07, 0.72);
   }
@@ -11086,7 +11089,7 @@ F.builder = function (group) {
         // Clean translucent basin water surface (no static white vertical stick!)
         box('glass', 0, 0.430, 0.02, 0.540, 0.020, 0.560, '#bfeaf1');
       } else if (/sink|vanity|basin/.test(t)) {
-        cabinet(color);
+        cabinet(color, boxK, boxCol, doorK, doorCol, hwCol);
         round('ceramic', 0, 0.99, 0, 0.68, 0.08, 0.6);
         round('dark', 0, 1.02, 0, 0.43, 0.018, 0.33, '#798e8f');
         cyl('metal', 0, 1.13, -0.29, 0.035, 0.27, 0.035);
@@ -11941,7 +11944,7 @@ F.builder = function (group) {
         box('metal', 0, 0.44, 0.142, 0.60, 0.035, 0.005, '#334155', true);     // acoustic grille
       } else {
         // Architectural fallback: feet, a top and front panels, never a featureless cube.
-        cabinet(color);
+        cabinet(color, boxK, boxCol, doorK, doorCol, hwCol);
       }
     },
     finish() {
