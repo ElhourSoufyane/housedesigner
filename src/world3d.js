@@ -1600,7 +1600,7 @@ function buildDoorFrame(a, s0, s1, parentGroup) {
         const mergedHalf = mergeGeometries(geos);
         if (mergedHalf) {
           const spMesh = new THREE.Mesh(mergedHalf, mat || frameMat);
-          spMesh.castShadow = spMesh.receiveShadow = true;
+          spMesh.castShadow = spMesh.receiveShadow = !(mat && mat.transparent);
           group.add(spMesh);
         }
       }
@@ -1662,8 +1662,9 @@ function buildDoorFrame(a, s0, s1, parentGroup) {
 
     const mergedSpandrel = mergeGeometries(spandrelGeos);
     if (mergedSpandrel) {
-      const spandrelMesh = new THREE.Mesh(mergedSpandrel, wallMat || frameMat);
-      spandrelMesh.castShadow = spandrelMesh.receiveShadow = true;
+      const spMat = wallMat || frameMat;
+      const spandrelMesh = new THREE.Mesh(mergedSpandrel, spMat);
+      spandrelMesh.castShadow = spandrelMesh.receiveShadow = !(spMat && spMat.transparent);
       group.add(spandrelMesh);
     }
 
@@ -3250,18 +3251,30 @@ W3.buildLevel = function () {
         }
         const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
         const isH = b.d ? b.d === 'h' : (b.x1 - b.x0) >= (b.z1 - b.z0);
+        let saGlass = false, sbGlass = false;
+        if (b.tag === 'wall' && b.line !== undefined && curLvl.walls) {
+          const ci = Math.floor((isH ? cx : cz) / C);
+          const wk = b.d + ',' + (isH ? ci : b.line) + ',' + (isH ? b.line : ci);
+          const w = curLvl.walls[wk];
+          if (w) {
+            const sa = w.sa || w.style || w._resolvedStyle;
+            const sb = w.sb || w.style || w._resolvedStyle;
+            saGlass = sa === 'glass';
+            sbGlass = sb === 'glass';
+          }
+        }
         if (isH) {
-          if (env.rAt(Math.floor(cx / C), Math.floor((b.z0 - 1.5) / C)) >= 0) {
+          if (!saGlass && env.rAt(Math.floor(cx / C), Math.floor((b.z0 - 1.5) / C)) >= 0) {
             rails.push({ x0: b.x0, x1: b.x1, z0: b.z0 - 0.25, z1: b.z0 + 0.01, y0: bY, y1: bY + 2.2 });
           }
-          if (env.rAt(Math.floor(cx / C), Math.floor((b.z1 + 1.5) / C)) >= 0) {
+          if (!sbGlass && env.rAt(Math.floor(cx / C), Math.floor((b.z1 + 1.5) / C)) >= 0) {
             rails.push({ x0: b.x0, x1: b.x1, z0: b.z1 - 0.01, z1: b.z1 + 0.25, y0: bY, y1: bY + 2.2 });
           }
         } else {
-          if (env.rAt(Math.floor((b.x0 - 1.5) / C), Math.floor(cz / C)) >= 0) {
+          if (!saGlass && env.rAt(Math.floor((b.x0 - 1.5) / C), Math.floor(cz / C)) >= 0) {
             rails.push({ x0: b.x0 - 0.25, x1: b.x0 + 0.01, z0: b.z0, z1: b.z1, y0: bY, y1: bY + 2.2 });
           }
-          if (env.rAt(Math.floor((b.x1 + 1.5) / C), Math.floor(cz / C)) >= 0) {
+          if (!sbGlass && env.rAt(Math.floor((b.x1 + 1.5) / C), Math.floor(cz / C)) >= 0) {
             rails.push({ x0: b.x1 - 0.01, x1: b.x1 + 0.25, z0: b.z0, z1: b.z1, y0: bY, y1: bY + 2.2 });
           }
         }
