@@ -1486,9 +1486,18 @@ function buildDoorFrame(a, s0, s1, parentGroup) {
   const sa = ws.sa || wallStyle;
   const sb = ws.sb || wallStyle;
 
-  const getMatFor = (st, col) => (HP.world3d && HP.world3d.getWallMat)
-    ? HP.world3d.getWallMat(st)
-    : (HP.graphics3d ? HP.graphics3d.worldUV(HP.graphics3d.material(st, col).clone(), (HP.CELL || 28) * 2) : null);
+  const getMatFor = (st, col) => {
+    if (st === 'glass' && HP.graphics3d) {
+      const gm = HP.graphics3d.withWallOcclusion(HP.graphics3d.material('glass', col || '#cde5eb').clone());
+      gm.side = THREE.FrontSide;
+      gm.userData.shared3d = true;
+      HP.graphics3d.track(gm);
+      return gm;
+    }
+    return (HP.world3d && HP.world3d.getWallMat)
+      ? HP.world3d.getWallMat(st)
+      : (HP.graphics3d ? HP.graphics3d.worldUV(HP.graphics3d.material(st, col).clone(), (HP.CELL || 28) * 2) : null);
+  };
 
   let frameMat, wallMat, wallMatA, wallMatB;
   if (doorStyle === 'archway') {
