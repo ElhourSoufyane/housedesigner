@@ -132,7 +132,7 @@ const selectTool = {
       if (!src) { HP.linkPick = null; HP.refreshContext(); HP.markDirty(); }
       else {
         const fx = p.wx / HP.CELL, fy = p.wy / HP.CELL;
-        const isTarget = lp.kind === 'pick-lights' ? HP.isCeilingLight : HP.isWallSwitch;
+        const isTarget = lp.kind === 'pick-lights' ? (HP.isSwitchableLight || HP.isCeilingLight) : HP.isWallSwitch;
         const targets = HP.cur().furniture.filter(isTarget);
         const hit = targets.find(t => {
           const f = HP.footprint(t);

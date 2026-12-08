@@ -1698,7 +1698,7 @@ function drawOverlays(g) {
       }
       return { x: cx, y: cy };
     };
-    if (activeItem && (HP.isWallSwitch(activeItem) || HP.isCeilingLight(activeItem))) {
+    if (activeItem && (HP.isWallSwitch(activeItem) || (HP.isSwitchableLight && HP.isSwitchableLight(activeItem)))) {
       const pairs = [];
       if (HP.isWallSwitch(activeItem)) {
         for (const lt of HP.switchLinks(activeItem)) pairs.push([activeItem, lt]);
@@ -1730,7 +1730,7 @@ function drawOverlays(g) {
         g.strokeStyle = '#f59e0b';
         g.lineWidth = 2.8;
         g.strokeRect(sf.x * C - 4, sf.y * C - 4, sf.w * C + 8, sf.h * C + 8);
-        const isTarget = lp.kind === 'pick-lights' ? HP.isCeilingLight : HP.isWallSwitch;
+        const isTarget = lp.kind === 'pick-lights' ? (HP.isSwitchableLight || HP.isCeilingLight) : HP.isWallSwitch;
         const linkedSet = new Set(
           lp.kind === 'pick-lights'
             ? HP.switchLinks(src).map(x => x.id)

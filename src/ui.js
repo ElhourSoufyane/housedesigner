@@ -470,8 +470,8 @@ function itemUI(it) {
     const pb = btn(picking ? (ic('check') + 'Done Picking Lights') : (ic('bulb') + 'Pick Lights'), picking ? 'primary' : '', () => {
       HP.linkPick = picking ? null : { source: it, kind: 'pick-lights' };
       HP.status(HP.linkPick
-        ? 'Green boxes show ceiling lights — tap any to link or unlink, Esc when done'
-        : 'Finished picking ceiling lights');
+        ? 'Green boxes show lights — tap any to link or unlink, Esc when done'
+        : 'Finished picking lights');
       HP.markDirty(); HP.refreshContext();
     });
     swRow.appendChild(pb);
@@ -487,10 +487,10 @@ function itemUI(it) {
     const lHint = document.createElement('div');
     lHint.className = 'hint';
     lHint.textContent = picking
-      ? 'Tap green-highlighted ceiling lights on the floor plan.'
-      : (linked.length ? `Controls ${linked.length} ceiling light${linked.length > 1 ? 's' : ''}.` : 'No lights linked — tap Pick Lights to choose.');
+      ? 'Tap green-highlighted lights on the floor plan.'
+      : (linked.length ? `Controls ${linked.length} light${linked.length > 1 ? 's' : ''}.` : 'No lights linked — tap Pick Lights to choose.');
     s.appendChild(lHint);
-  } else if (HP.isCeilingLight && HP.isCeilingLight(it)) {
+  } else if (HP.isSwitchableLight && HP.isSwitchableLight(it)) {
     const sws = HP.lightSwitches ? HP.lightSwitches(it) : [];
     const picking = HP.linkPick && HP.linkPick.source === it && HP.linkPick.kind === 'pick-switch';
     const ltRow = document.createElement('div');

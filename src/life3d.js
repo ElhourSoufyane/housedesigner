@@ -505,7 +505,6 @@ function addLampBulb(cx, cy, cz, it, cfg) {
   const lp = { mesh, shadeMesh, src, on: isOn, x: cx, z: cz, it };
   if (src) src.lampRef = lp;
   lampBulbs.push(lp);
-  if (!isCeil) L.interactables.push({ x: cx, y: cy, z: cz, kind: 'lamp', ref: lp });
 }
 
 function addWallSwitch(mx, mz, rot, it, baseY) {
@@ -659,6 +658,19 @@ function resolveItemColor(it, def, fallback) {
     fallback || '#c8bfae';
 }
 
+const _woodMatCache = new Map();
+function woodTexMat(col) {
+  const k = col || '#c8bfae';
+  if (_woodMatCache.has(k)) return _woodMatCache.get(k);
+  const G = HP.graphics3d;
+  const base = G && G.material ? G.material('wood', '#c3a383') : null;
+  const tinted = new THREE.Color('#c3a383').multiply(new THREE.Color(k));
+  const m = base ? base.clone() : new THREE.MeshStandardMaterial({ roughness: 0.58 });
+  m.color.copy(tinted);
+  _woodMatCache.set(k, m);
+  return m;
+}
+
 function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
   if (!group) return;
   const g = new THREE.Group();
@@ -667,8 +679,8 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
   g.rotation.y = rotRad;
   group.add(g);
 
-  const woodMat = std(col || '#c8bfae', { roughness: 0.45 });
-  const woodAltMat = std(HP.shade(col || '#c8bfae', 1.04), { roughness: 0.45 });
+  const woodMat = woodTexMat(col || '#c8bfae');
+  const woodAltMat = woodTexMat(HP.shade(col || '#c8bfae', 1.04));
   const brassMat = std('#c9a44e', { metalness: 0.78, roughness: 0.25 });
   const metalMat = std('#c5ccd2', { metalness: 0.75, roughness: 0.28 });
   const darkMetal = std('#3a3f47', { metalness: 0.7, roughness: 0.35 });
@@ -720,7 +732,7 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
     door.position.set(dir * dw / 2, 0, 0);
     p.add(door);
     if (handleMat) {
-      const hBar = box(Math.max(0.45, dw * 0.06), Math.min(dh * 0.42, 7.2), 0.65, handleMat);
+      const hBar = box(0.55, Math.min(dh * 0.40, 5.8), 0.65, handleMat);
       hBar.position.set(dir * dw * (handleSide === 'near' ? 0.14 : 0.86), 0, dt / 2 + 0.42);
       p.add(hBar);
     }
@@ -759,35 +771,38 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
     g.add(p);
     const front = box(dw, dh, dt, mat);
     p.add(front);
-    // Real hollow 3D drawer box (left, right, back, bottom walls)
-    const boxD = Math.min(10, Math.max(5.5, dep * 0.42));
-    const bw = Math.max(2, dw - 1.2);
-    const bh = Math.max(1.2, dh * 0.68);
-    const bot = box(bw, 0.35, boxD, drawerSideMat);
-    bot.position.set(0, -dh * 0.32, -boxD / 2 - dt / 2);
-    const back = box(bw, bh, 0.35, drawerSideMat);
+    // Real deep hollow 3D drawer box (left, right, back, bottom walls)
+    const boxD = Math.min(dep * 0.80, Math.max(13.0, dep * 0.76));
+    const bw = Math.max(2, dw - 1.4);
+    const bh = Math.max(1.4, dh * 0.74);
+    const bot = box(bw, 0.4, boxD, drawerSideMat);
+    bot.position.set(0, -dh * 0.34, -boxD / 2 - dt / 2);
+    const back = box(bw, bh, 0.4, drawerSideMat);
     back.position.set(0, 0, -boxD - dt / 2);
-    const lSide = box(0.35, bh, boxD, drawerSideMat);
-    lSide.position.set(-bw / 2 + 0.18, 0, -boxD / 2 - dt / 2);
-    const rSide = box(0.35, bh, boxD, drawerSideMat);
-    rSide.position.set(bw / 2 - 0.18, 0, -boxD / 2 - dt / 2);
+    const lSide = box(0.4, bh, boxD, drawerSideMat);
+    lSide.position.set(-bw / 2 + 0.2, 0, -boxD / 2 - dt / 2);
+    const rSide = box(0.4, bh, boxD, drawerSideMat);
+    rSide.position.set(bw / 2 - 0.2, 0, -boxD / 2 - dt / 2);
     p.add(bot, back, lSide, rSide);
     if (addContents) addContents(p, bw, bh, boxD, dt);
     if (handleMat) {
-      const hBar = box(dw * 0.52, 0.5, 0.65, handleMat);
+      const hBar = box(Math.min(dw * 0.50, 12.0), 0.5, 0.65, handleMat);
       hBar.position.set(0, dh * 0.22, dt / 2 + 0.38);
       p.add(hBar);
     }
-    const sd = slideDist || 8.0;
+    const sd = slideDist || Math.min(boxD * 0.78, Math.max(11.5, dep * 0.54));
     const spec = { pivot: p, axis: 'z', amount: sd, basePos: z };
     regPart(spec, x, y, z + dt / 2 + 0.4, partLabel || 'drawer');
     return { p, spec };
   };
 
   const addCutleryInside = (p, bw, bh, boxD, dt) => {
-    for (let i = -1; i <= 1; i++) {
-      const u = box(0.55, 0.25, boxD * 0.62, metalMat);
-      u.position.set(i * Math.min(2.2, bw * 0.22), -bh * 0.28, -boxD * 0.5 - dt / 2);
+    const tray = box(bw * 0.86, 0.28, boxD * 0.84, woodTexMat(HP.shade(col || '#c8bfae', 0.88)));
+    tray.position.set(0, -bh * 0.28, -boxD * 0.5 - dt / 2);
+    p.add(tray);
+    for (let i = -2; i <= 2; i++) {
+      const u = box(0.5, 0.28, boxD * 0.66, metalMat);
+      u.position.set(i * Math.min(2.4, bw * 0.16), -bh * 0.16, -boxD * 0.5 - dt / 2);
       p.add(u);
     }
   };
@@ -801,22 +816,26 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
   };
 
   if (kind === 'wallcab') {
-    const numDoors = w >= 48 ? 3 : 2;
+    const numDoors = Math.max(2, Math.round(w / 24));
     const doorW = (w - (numDoors - 1) * 0.4) / numDoors;
+    const Y_CAB = 51;
     for (let di = 0; di < numDoors; di++) {
       const dx = -w / 2 + di * (doorW + 0.4);
-      const isRight = di === numDoors - 1 && di > 0;
+      const isRight = (di % 2 === 1) || (di === numDoors - 1 && di > 0);
       const hingeX = isRight ? dx + doorW : dx;
       const dir = isRight ? -1 : 1;
-      const { p } = addHingedDoor(hingeX, 43.6, 9.6, doorW - 0.3, 21.2, 0.7, dir, woodAltMat, null, null, numDoors === 2 ? (isRight ? 'right cabinet door' : 'left cabinet door') : 'cabinet door');
+      const { p } = addHingedDoor(hingeX, Y_CAB - 0.4, 9.6, doorW - 0.3, 21.2, 0.7, dir, woodAltMat, null, null, numDoors === 2 ? (isRight ? 'right cabinet door' : 'left cabinet door') : 'cabinet door');
       const lip = box(doorW - 0.8, 0.35, 0.45, metalMat);
       lip.position.set(dir * (doorW - 0.3) / 2, -10.8, 0);
-      p.add(lip);
+      // Sleek vertical handle near lower inner edge of each wall cabinet door
+      const handle = box(0.55, 5.0, 0.65, metalMat);
+      handle.position.set(dir * (doorW - 0.3) * 0.84, -4.8, 0.72);
+      p.add(lip, handle);
       const bayX = dx + doorW / 2;
       const pl = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(3.2, doorW * 0.26), Math.min(3.2, doorW * 0.26), 1.8, 12), ceramicMat);
-      pl.position.set(bayX, 36.2, 4.8);
+      pl.position.set(bayX, Y_CAB - 7.8, 4.8);
       const bowl = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(2.4, doorW * 0.2), Math.min(1.6, doorW * 0.14), 1.6, 12), ceramicMat);
-      bowl.position.set(bayX, 45.2, 4.8);
+      bowl.position.set(bayX, Y_CAB + 1.2, 4.8);
       g.add(pl, bowl);
     }
   } else if (kind === 'mirrorcab') {
@@ -829,36 +848,52 @@ function addOpenable(cx, cz, rot, w, dep, h, col, it, baseY, kind) {
   } else if (kind === 'counter' || kind === 'counter3') {
     const fz = dep * 0.465;
     if (kind === 'counter3') {
-      addDrawer(-w * 0.325, h * 0.77, fz, w * 0.31, h * 0.18, 0.75, woodMat, metalMat, 8.0, 'top drawer', addCutleryInside);
-      addDrawer(-w * 0.325, h * 0.52, fz, w * 0.31, h * 0.26, 0.75, woodMat, metalMat, 8.0, 'middle drawer');
-      addDrawer(-w * 0.325, h * 0.23, fz, w * 0.31, h * 0.26, 0.75, woodMat, metalMat, 8.0, 'bottom drawer');
-      addHingedDoor(-w * 0.155, h * 0.48, fz, w * 0.155, h * 0.77, 0.75, 1, woodMat, metalMat, 'far', 'cabinet door');
-      addHingedDoor(w * 0.155, h * 0.48, fz, w * 0.155, h * 0.77, 0.75, -1, woodMat, metalMat, 'far', 'cabinet door');
-      addHingedDoor(w * 0.165, h * 0.48, fz, w * 0.155, h * 0.77, 0.75, 1, woodMat, metalMat, 'far', 'cabinet door');
-      addHingedDoor(w * 0.48, h * 0.48, fz, w * 0.155, h * 0.77, 0.75, -1, woodMat, metalMat, 'far', 'cabinet door');
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.1, 3.2, 12), metalMat);
-      pot.position.set(0, h * 0.50 + 1.9, 0);
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.0, 2.2, 12), ceramicMat);
-      st.position.set(w * 0.32, h * 0.50 + 1.4, 0);
-      g.add(pot, st);
+      const nBays = Math.max(3, Math.round(w / 26));
+      const bayW = (w * 0.96) / nBays;
+      const dBayX = -w * 0.48 + bayW / 2;
+      addDrawer(dBayX, h * 0.77, fz, bayW - 0.6, h * 0.18, 0.75, woodMat, metalMat, null, 'top drawer', addCutleryInside);
+      addDrawer(dBayX, h * 0.52, fz, bayW - 0.6, h * 0.26, 0.75, woodMat, metalMat, null, 'middle drawer');
+      addDrawer(dBayX, h * 0.23, fz, bayW - 0.6, h * 0.26, 0.75, woodMat, metalMat, null, 'bottom drawer');
+      for (let b = 1; b < nBays; b++) {
+        const bx = -w * 0.48 + (b + 0.5) * bayW;
+        const dw = (bayW - 0.8) / 2;
+        addHingedDoor(bx - dw - 0.15, h * 0.48, fz, dw, h * 0.77, 0.75, 1, woodMat, metalMat, 'far', 'left cabinet door');
+        addHingedDoor(bx + dw + 0.15, h * 0.48, fz, dw, h * 0.77, 0.75, -1, woodMat, metalMat, 'far', 'right cabinet door');
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.0, 2.2, 12), ceramicMat);
+        st.position.set(bx, h * 0.50 + 1.4, 0);
+        g.add(st);
+      }
     } else {
-      addDrawer(-w * 0.24, h * 0.75, fz, w * 0.465, h * 0.22, 0.75, woodMat, metalMat, 8.0, 'left drawer', addCutleryInside);
-      addDrawer(w * 0.24, h * 0.75, fz, w * 0.465, h * 0.22, 0.75, woodMat, metalMat, 8.0, 'right drawer', addCutleryInside);
-      addHingedDoor(-w * 0.47, h * 0.35, fz, w * 0.465, h * 0.51, 0.75, 1, woodMat, metalMat, 'far', 'left cabinet door');
-      addHingedDoor(w * 0.47, h * 0.35, fz, w * 0.465, h * 0.51, 0.75, -1, woodMat, metalMat, 'far', 'right cabinet door');
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.0, 3.0, 12), metalMat);
-      pot.position.set(-w * 0.24, h * 0.37 + 1.8, 0);
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 2.0, 12), ceramicMat);
-      st.position.set(w * 0.24, h * 0.37 + 1.3, 0);
-      g.add(pot, st);
+      const nBays = Math.max(2, Math.round(w / 26));
+      const bayW = (w * 0.94) / nBays;
+      for (let b = 0; b < nBays; b++) {
+        const bx = -w * 0.47 + (b + 0.5) * bayW;
+        addDrawer(bx, h * 0.75, fz, bayW - 0.6, h * 0.22, 0.75, woodMat, metalMat, null, 'drawer', addCutleryInside);
+        const dw = (bayW - 0.8) / 2;
+        addHingedDoor(bx - dw - 0.15, h * 0.35, fz, dw, h * 0.51, 0.75, 1, woodMat, metalMat, 'far', 'left cabinet door');
+        addHingedDoor(bx + dw + 0.15, h * 0.35, fz, dw, h * 0.51, 0.75, -1, woodMat, metalMat, 'far', 'right cabinet door');
+        const item = b % 2 === 0
+          ? new THREE.Mesh(new THREE.CylinderGeometry(3.0, 2.8, 3.0, 12), metalMat)
+          : new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 2.0, 12), ceramicMat);
+        item.position.set(bx, h * 0.37 + 1.6, 0);
+        g.add(item);
+      }
     }
   } else if (kind === 'island') {
     const fz = dep * 0.46;
-    addHingedDoor(-w * 0.455, h * 0.41, fz, w * 0.225, h * 0.48, 0.75, 1, woodMat, metalMat, 'far', 'sink cabinet door');
-    addHingedDoor(-w * 0.005, h * 0.41, fz, w * 0.225, h * 0.48, 0.75, -1, woodMat, metalMat, 'far', 'sink cabinet door');
-    addDrawer(w * 0.23, h * 0.77, fz, w * 0.455, h * 0.20, 0.75, woodMat, metalMat, 8.0, 'top drawer', addCutleryInside);
-    addDrawer(w * 0.23, h * 0.52, fz, w * 0.455, h * 0.26, 0.75, woodMat, metalMat, 8.0, 'middle drawer');
-    addDrawer(w * 0.23, h * 0.23, fz, w * 0.455, h * 0.26, 0.75, woodMat, metalMat, 8.0, 'bottom drawer');
+    addHingedDoor(-w * 0.455, h * 0.41, fz, w * 0.225, h * 0.48, 0.75, 1, woodMat, metalMat, 'far', 'left sink door');
+    addHingedDoor(-w * 0.005, h * 0.41, fz, w * 0.225, h * 0.48, 0.75, -1, woodMat, metalMat, 'far', 'right sink door');
+    if (w >= 96) {
+      for (const rx of [w * 0.12, w * 0.35]) {
+        addDrawer(rx, h * 0.77, fz, w * 0.22, h * 0.20, 0.75, woodMat, metalMat, null, 'top drawer', addCutleryInside);
+        addDrawer(rx, h * 0.52, fz, w * 0.22, h * 0.26, 0.75, woodMat, metalMat, null, 'middle drawer');
+        addDrawer(rx, h * 0.23, fz, w * 0.22, h * 0.26, 0.75, woodMat, metalMat, null, 'bottom drawer');
+      }
+    } else {
+      addDrawer(w * 0.23, h * 0.77, fz, w * 0.455, h * 0.20, 0.75, woodMat, metalMat, null, 'top drawer', addCutleryInside);
+      addDrawer(w * 0.23, h * 0.52, fz, w * 0.455, h * 0.26, 0.75, woodMat, metalMat, null, 'middle drawer');
+      addDrawer(w * 0.23, h * 0.23, fz, w * 0.455, h * 0.26, 0.75, woodMat, metalMat, null, 'bottom drawer');
+    }
   } else if (kind === 'ksink') {
     const fz = dep * 0.465;
     addHingedDoor(-w * 0.465, h * 0.41, fz, w * 0.46, h * 0.48, 0.75, 1, woodMat, metalMat, 'far', 'left sink door');
@@ -1529,7 +1564,8 @@ L.tick = function (dt, t, s, cam) {
   for (const lp of lampBulbs) {
     if (lp.src) lp.src.on = lp.on;
     const isCeil = !!(lp.it && HP.isCeilingLight && HP.isCeilingLight(lp.it));
-    const vis = lp.on && (night > 0.15 || isCeil);
+    const hasSw = !!(lp.it && HP.lightSwitches && HP.lightSwitches(lp.it).length);
+    const vis = lp.on && (night > 0.15 || isCeil || hasSw);
     lp.mesh.visible = vis;
     if (lp.shadeMesh) lp.shadeMesh.visible = vis;
   }
@@ -1624,7 +1660,7 @@ L.label = function (g2) {
     const linked = (HP.switchLinks && g2.ref.it) ? HP.switchLinks(g2.ref.it) : [];
     if (!linked.length) return 'light switch (no lights linked)';
     const n = linked.length;
-    return (g2.ref.on ? 'turn off ' : 'turn on ') + (n === 1 ? 'ceiling light' : n + ' ceiling lights');
+    return (g2.ref.on ? 'turn off ' : 'turn on ') + (n === 1 ? 'light' : n + ' lights');
   }
   const on = g2.kind === 'tv' ? g2.ref.on : g2.ref.on;
   const name = g2.kind === 'lamp' ? 'lamp' : g2.kind === 'tv' ? 'TV' : 'fireplace';

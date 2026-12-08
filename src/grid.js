@@ -1,7 +1,7 @@
 /* grid.js — core constants, shared state, coordinate math */
 window.HP = {};
 
-HP.VERSION = 'v1.3.108';
+HP.VERSION = 'v1.3.109';
 HP.GRID_W = 64;          // cells wide  (32 m)
 HP.GRID_H = 44;          // cells tall  (22 m)
 HP.CELL   = 28;          // world px per cell (1 cell = 0.5 m)
@@ -852,10 +852,16 @@ HP.disconnectSelected = function () {
   HP.saveState(); HP.markDirty(); HP.refreshContext();
 };
 
-/* ---------- wall switch <-> ceiling light manual linking ---------- */
+/* ---------- wall switch <-> light manual linking ---------- */
 HP.isCeilingLight = function (it) {
   const d = it && HP.itemDef && HP.itemDef(it.type);
   return !!(d && d.ceilingLight);
+};
+HP.isSwitchableLight = function (it) {
+  if (!it) return false;
+  if (HP.isCeilingLight(it)) return true;
+  if (HP.isLamp && HP.isLamp(it.type)) return !/fireplace|firepit|topcandles/i.test(it.type);
+  return /lamp|chandelier|pendant|cascade|sconce|lantern|nightlight|lamppost|pathlight|artneon/i.test(it.type || '');
 };
 HP.isWallSwitch = function (it) {
   return !!(it && /^wallswitch$/i.test(it.type));
@@ -865,15 +871,15 @@ HP.switchLinks = function (sw, lvl) {
   const list = (lvl && lvl.furniture) || (HP.cur && HP.cur() && HP.cur().furniture) || [];
   const byId = new Map();
   for (const f of list) if (f && f.id !== undefined) byId.set(f.id, f);
-  return sw.links.map(id => byId.get(id)).filter(f => f && HP.isCeilingLight(f));
+  return sw.links.map(id => byId.get(id)).filter(f => f && HP.isSwitchableLight(f));
 };
 HP.lightSwitches = function (light, lvl) {
-  if (!HP.isCeilingLight(light) || light.id === undefined) return [];
+  if (!HP.isSwitchableLight(light) || light.id === undefined) return [];
   const list = (lvl && lvl.furniture) || (HP.cur && HP.cur() && HP.cur().furniture) || [];
   return list.filter(f => HP.isWallSwitch(f) && Array.isArray(f.links) && f.links.includes(light.id));
 };
 HP.toggleSwitchLink = function (sw, light) {
-  if (!HP.isWallSwitch(sw) || !HP.isCeilingLight(light) || light.id === undefined) return false;
+  if (!HP.isWallSwitch(sw) || !HP.isSwitchableLight(light) || light.id === undefined) return false;
   if (HP.pushUndo) HP.pushUndo();
   if (!Array.isArray(sw.links)) sw.links = [];
   const idx = sw.links.indexOf(light.id);

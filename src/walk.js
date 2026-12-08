@@ -12,7 +12,9 @@ const R = 9;                   // player radius in world px
 /* furniture that lights up / toggles in walk mode */
 const LIGHTS = new Set(['floorlamp', 'lamppost', 'pathlight', 'lamparc', 'lamptripod',
   'lamptorch', 'lamptable', 'lamppaper', 'lampmush', 'lampcandle', 'lampbanker',
-  'artneon', 'topcandles', 'fllantern', 'nightlight', 'sconce', 'fireplace', 'firepit',
+  'artneon', 'topcandles', 'fllantern', 'nightlight', 'sconce', 'sconcebar',
+  'sconceshade', 'sconcearm', 'sconcepic', 'sconcecyl', 'sconcelantern',
+  'fireplace', 'firepit',
   'chandeliersputnik', 'pendantcage', 'chandelierrglobe', 'chandeliercrystal', 'cascadestd', 'cascadetall']);
 HP.isLamp = t => LIGHTS.has(t);
 
@@ -280,7 +282,7 @@ function nearestUse() {
       best = { kind: 'switch', it, label: linked.length ? ((it.on !== false ? 'Turn off ' : 'Turn on ') + linked.length + ' light(s)') : 'Light Switch (no links)' };
       continue;
     }
-    if (HP.isLamp(it.type) && !(HP.isCeilingLight && HP.isCeilingLight(it)) && distToItem(px, py, it) < bd) {
+    if (/fireplace|firepit/i.test(it.type) && distToItem(px, py, it) < bd) {
       const p = itemReach(it);
       if (!clearShot(px, py, p.x, p.y)) continue;
       bd = distToItem(px, py, it);

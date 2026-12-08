@@ -1850,27 +1850,27 @@ F.builder = function (group) {
           box('metal', -21.8, 26, 1.2, 0.4, 4.2, 3.2, '#64748b', true);              // left metal end-cap
           box('metal', 21.8, 26, 1.2, 0.4, 4.2, 3.2, '#64748b', true);               // right metal end-cap
         } else if (/wallcab|uppercab/.test(t)) {
-          // Hollow Upper Kitchen Wall Cabinet Carcass + LED Strip (interactive doors in life3d)
+          // Hollow Upper Kitchen Wall Cabinet Carcass + LED Strip (mounted higher at y=51; interactive doors in life3d)
           const H_CAB = 20;
           const D_CAB = 10;
+          const Y_CAB = 51;
           const CW = W - 0.8;
           const intCol = HP.shade(color, 0.82);
-          box('wood', 0, 44, 0.6, CW, H_CAB - 0.8, 0.8, HP.shade(color, 0.78));               // back wall
-          box('wood', -CW / 2 + 0.45, 44, 4.9, 0.9, H_CAB - 0.8, D_CAB - 1.2, color);        // left wall
-          box('wood', CW / 2 - 0.45, 44, 4.9, 0.9, H_CAB - 0.8, D_CAB - 1.2, color);         // right wall
-          box('wood', 0, 34.85, 4.9, CW - 1.4, 0.9, D_CAB - 1.2, intCol);                    // bottom board
-          box('wood', 0, 53.15, 4.9, CW - 1.4, 0.9, D_CAB - 1.2, intCol);                    // top board
-          box('wood', 0, 44.0, 4.7, CW - 1.8, 0.65, D_CAB - 1.8, HP.shade(color, 0.95));     // middle shelf
-          if (W >= 48) {
-            box('wood', -W / 6, 44, 4.9, 0.7, H_CAB - 2.4, D_CAB - 1.4, intCol);
-            box('wood', W / 6, 44, 4.9, 0.7, H_CAB - 2.4, D_CAB - 1.4, intCol);
-          } else {
-            box('wood', 0, 44, 4.9, 0.7, H_CAB - 2.4, D_CAB - 1.4, intCol);
+          box('wood', 0, Y_CAB, 0.6, CW, H_CAB - 0.8, 0.8, HP.shade(color, 0.78));               // back wall
+          box('wood', -CW / 2 + 0.45, Y_CAB, 4.9, 0.9, H_CAB - 0.8, D_CAB - 1.2, color);        // left wall
+          box('wood', CW / 2 - 0.45, Y_CAB, 4.9, 0.9, H_CAB - 0.8, D_CAB - 1.2, color);         // right wall
+          box('wood', 0, Y_CAB - 9.15, 4.9, CW - 1.4, 0.9, D_CAB - 1.2, intCol);                // bottom board
+          box('wood', 0, Y_CAB + 9.15, 4.9, CW - 1.4, 0.9, D_CAB - 1.2, intCol);                // top board
+          box('wood', 0, Y_CAB, 4.7, CW - 1.8, 0.65, D_CAB - 1.8, HP.shade(color, 0.95));       // middle shelf
+          const numCabBays = Math.max(2, Math.round(W / 24));
+          for (let di = 1; di < numCabBays; di++) {
+            const dx = -W / 2 + di * (W / numCabBays);
+            box('wood', dx, Y_CAB, 4.9, 0.7, H_CAB - 2.4, D_CAB - 1.4, intCol);
           }
-          box('dark', 0, 44 + H_CAB / 2 + 0.3, 4.5, W, 0.6, D_CAB, '#181b20');
+          box('dark', 0, Y_CAB + H_CAB / 2 + 0.3, 4.5, W, 0.6, D_CAB, '#181b20');
           // Integrated Flush Diffused LED Task Strip Channel
-          box('metal', 0, 33.6, 5.0, W - 2.0, 0.4, 2.8, '#475569');
-          box('glow', 0, 33.3, 5.0, W - 2.8, 0.3, 2.2, '#fff2d1');
+          box('metal', 0, Y_CAB - 10.4, 5.0, W - 2.0, 0.4, 2.8, '#475569');
+          box('glow', 0, Y_CAB - 10.7, 5.0, W - 2.8, 0.3, 2.2, '#fff2d1');
         } else if (/wallshelf/.test(t)) {
           for (let i = 0; i < 3; i++) {
             box('wood', 0, 26 + i * 12, 3.5, W, 1.2, 7, color);         // boards
@@ -11382,27 +11382,35 @@ F.builder = function (group) {
         box('metal', -0.05, 0.46, -0.265, 0.015, 0.12, 0.015, '#c9a44e');
         box('metal', 0.05, 0.46, -0.265, 0.015, 0.12, 0.015, '#c9a44e');
       } else if (/counter3|counterlong/.test(t)) {
-        // Modern Minimal Counter Long (True hollow 3-bay carcass; interactive drawers & doors in life3d)
+        // Modern Minimal Counter Long (Dynamic multi-bay hollow carcass; interactive drawers & split doors in life3d)
         const intCol = HP.shade(color, 0.82);
+        const nBays = Math.max(3, Math.round(width / 26));
+        const bayW = 0.96 / nBays;
         box('dark', 0, 0.035, 0.04, 0.98, 0.07, 0.88, '#1e2226');
         box('wood', 0, 0.48, -0.43, 0.98, 0.82, 0.06, HP.shade(color, 0.78)); // back wall
         box('wood', -0.47, 0.48, 0, 0.04, 0.82, 0.92, color);                  // left wall
         box('wood', 0.47, 0.48, 0, 0.04, 0.82, 0.92, color);                   // right wall
         box('wood', 0, 0.09, 0, 0.94, 0.04, 0.88, intCol);                     // bottom floor
-        box('wood', -0.165, 0.48, 0, 0.025, 0.80, 0.88, intCol);               // drawer/cab divider
-        box('wood', 0.16, 0.48, 0, 0.025, 0.80, 0.88, intCol);                 // cab/cab divider
-        box('wood', 0.16, 0.48, 0, 0.62, 0.03, 0.80, HP.shade(color, 0.92));   // lower cabinet shelf
+        for (let b = 1; b < nBays; b++) {
+          box('wood', -0.48 + b * bayW, 0.48, 0, 0.025, 0.80, 0.88, intCol);   // bay divider
+        }
+        const cabW = 0.94 - bayW;
+        box('wood', bayW / 2, 0.48, 0, cabW, 0.03, 0.80, HP.shade(color, 0.92)); // lower cabinet shelf
         box('ceramic', 0, 0.935, 0.01, 0.995, 0.07, 0.98, '#fafaf8');
         box('dark', 0, 0.885, 0.455, 0.98, 0.03, 0.03, '#22252a');
       } else if (/counter/.test(t)) {
-        // Modern Minimal Counter (True hollow 2-bay carcass; interactive drawers & doors in life3d)
+        // Modern Minimal Counter (Dynamic multi-bay hollow carcass; interactive drawers & split doors in life3d)
         const intCol = HP.shade(color, 0.82);
+        const nBays = Math.max(2, Math.round(width / 26));
+        const bayW = 0.94 / nBays;
         box('dark', 0, 0.035, 0.04, 0.96, 0.07, 0.88, '#1e2226');
         box('wood', 0, 0.48, -0.43, 0.96, 0.82, 0.06, HP.shade(color, 0.78)); // back wall
         box('wood', -0.46, 0.48, 0, 0.04, 0.82, 0.92, color);                  // left wall
         box('wood', 0.46, 0.48, 0, 0.04, 0.82, 0.92, color);                   // right wall
         box('wood', 0, 0.09, 0, 0.92, 0.04, 0.88, intCol);                     // bottom floor
-        box('wood', 0, 0.48, 0, 0.025, 0.80, 0.88, intCol);                    // center divider
+        for (let b = 1; b < nBays; b++) {
+          box('wood', -0.47 + b * bayW, 0.48, 0, 0.025, 0.80, 0.88, intCol);   // bay divider
+        }
         box('wood', 0, 0.62, 0, 0.90, 0.03, 0.84, intCol);                     // drawer divider shelf
         box('wood', 0, 0.35, 0, 0.88, 0.03, 0.80, HP.shade(color, 0.92));      // lower cabinet shelf
         box('ceramic', 0, 0.935, 0.01, 0.99, 0.07, 0.98, '#fafaf8');
