@@ -3183,9 +3183,15 @@ W3.buildLevel = function () {
       if (!parts || !parts.length) continue;
       const mat = getWallMat(st);
       if (st === 'glass') {
+        const flushJoints = [];
         const panes = [];
         for (const p of parts) {
-          const y0 = p.y0, y1 = p.y1;
+          let y0 = p.y0;
+          const y1 = p.y1;
+          if (y0 <= bY + 2) {
+            if (HP.graphics3d) flushJoints.push(boxPart({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: bY + 0.06, y1: bY + 0.24 }, '#1e2023'));
+            y0 = Math.max(y0, bY + 0.24);
+          }
           if (y1 <= y0 + 0.1) continue;
           panes.push({ x0: p.x0, x1: p.x1, y0, y1, z0: p.z0, z1: p.z1, c: p.c });
         }
@@ -3209,6 +3215,10 @@ W3.buildLevel = function () {
         const glassParts = merged.map(q => boxPart(q, q.c));
         if (glassParts.length) {
           V.instanced(sg, unitGlassBox(), mat, glassParts, { cast: false, receive: false, lvlIdx: lIdx, isWall: true });
+        }
+        if (flushJoints.length && HP.graphics3d) {
+          const jointMat = HP.graphics3d.material('metal', '#1e2023');
+          V.instanced(sg, unitBox(), jointMat, flushJoints, { cast: false, receive: true, lvlIdx: lIdx, isWall: true });
         }
         continue;
       }
